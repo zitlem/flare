@@ -22,6 +22,43 @@ pub struct Layout {
     pub size: (f64, f64),
 }
 
+/// Families that cover the scripts in a text, for when its own font does not. Names that a
+/// system does not have are simply not found.
+pub fn fallback_families(text: &str) -> Vec<&'static str> {
+    let mut families = Vec::new();
+    for c in text.chars() {
+        let covering: &[&str] = match u32::from(c) {
+            0x0590..=0x05ff | 0xfb1d..=0xfb4f => &["Arial Hebrew", "Segoe UI"],
+            0x0600..=0x06ff
+            | 0x0750..=0x077f
+            | 0x08a0..=0x08ff
+            | 0xfb50..=0xfdff
+            | 0xfe70..=0xfeff => &["Geeza Pro", "Segoe UI"],
+            0x0900..=0x097f => &["Kohinoor Devanagari", "Nirmala UI"],
+            0x0980..=0x09ff => &["Kohinoor Bangla", "Nirmala UI"],
+            0x0a80..=0x0aff => &["Kohinoor Gujarati", "Nirmala UI"],
+            0x0c00..=0x0c7f => &["Kohinoor Telugu", "Nirmala UI"],
+            0x0e00..=0x0e7f => &["Thonburi", "Leelawadee UI"],
+            0x1100..=0x11ff | 0xac00..=0xd7af => &["Apple SD Gothic Neo", "Malgun Gothic"],
+            0x3040..=0x30ff => &["Hiragino Sans", "Yu Gothic"],
+            0x2e80..=0x303f | 0x3400..=0x9fff | 0xf900..=0xfaff | 0xff00..=0xffef => {
+                &["Hiragino Sans GB", "Microsoft YaHei"]
+            }
+            // Anything else beyond Latin, Greek, Cyrillic and common signs.
+            0x0530..=0x058f | 0x0700..=0x074f | 0x0780..=0x08ff | 0x0a00..=0x1cff => {
+                &["Arial Unicode MS"]
+            }
+            _ => &[],
+        };
+        for family in covering {
+            if !families.contains(family) {
+                families.push(*family);
+            }
+        }
+    }
+    families
+}
+
 /// All the glyphs together.
 fn joined(inks: &[BezPath]) -> BezPath {
     inks.iter()
@@ -434,5 +471,95 @@ mod tests {
             ink.height() > ink.width() * 2.0 && ink.x0 >= 49.0,
             "{ink:?}"
         );
+    }
+
+    /// An engine holding the given system fonts, or `None` away from macOS.
+    fn engine(files: &[&str]) -> Option<TextEngine> {
+        let mut engine = TextEngine::new();
+        for file in files {
+            engine.add_font(std::fs::read(format!("/System/Library/Fonts/{file}")).ok()?);
+        }
+        Some(engine)
+    }
+
+    fn width(engine: &mut TextEngine, font: &str, text: &str) -> f64 {
+        engine
+            .layout(&TextSpec {
+                font: font.into(),
+                ..spec(text)
+            })
+            .size
+            .0
+    }
+
+    /// Where the ink of the first character lies, and that of the rest.
+    fn first_and_rest(engine: &mut TextEngine, font: &str, text: &str) -> (f64, f64) {
+        let mut marked = TextSpec {
+            font: font.into(),
+            ..spec(text)
+        };
+        marked.restyle(
+            0,
+            1,
+            &RunStyle {
+                color: Some(Color([255, 0, 0, 255])),
+                ..RunStyle::default()
+            },
+        );
+        let colors = engine.layout(&marked).colors;
+        let center = |first: bool| {
+            let ink = colors.iter().find(|(c, _)| c.is_some() == first).unwrap();
+            ink.1.bounding_box().center().x
+        };
+        (center(true), center(false))
+    }
+
+    #[test]
+    fn right_to_left_text_starts_at_the_right() {
+        let Some(mut engine) = engine(&["ArialHB.ttc", "Geneva.ttf"]) else {
+            return;
+        };
+        let (first, rest) = first_and_rest(&mut engine, "Arial Hebrew", "\u{5d0}\u{5d1}");
+        assert!(first > rest, "Hebrew runs right to left: {first} {rest}");
+        let (first, rest) = first_and_rest(&mut engine, "Geneva", "ab");
+        assert!(first < rest);
+    }
+
+    #[test]
+    fn arabic_letters_join_and_thai_marks_stack() {
+        let Some(mut engine) = engine(&["GeezaPro.ttc", "ThonburiUI.ttc"]) else {
+            return;
+        };
+        let beh = "\u{628}";
+        let alone = width(&mut engine, "Geeza Pro", beh);
+        let joined = width(&mut engine, "Geeza Pro", &beh.repeat(3));
+        assert!(alone > 0.0 && joined < alone * 2.5, "{alone} {joined}");
+        // A consonant with a vowel and a tone mark above it is no wider than the consonant.
+        let bare = width(&mut engine, ".Thonburi UI", "\u{e17}");
+        let marked = width(&mut engine, ".Thonburi UI", "\u{e17}\u{e35}\u{e48}");
+        assert!((bare - marked).abs() <= 1.0, "{bare} {marked}");
+    }
+
+    #[test]
+    fn devanagari_forms_conjuncts() {
+        let Some(mut engine) = engine(&["Kohinoor.ttc"]) else {
+            return;
+        };
+        let font = "Kohinoor Devanagari";
+        let apart = width(&mut engine, font, "\u{915}") + width(&mut engine, font, "\u{937}");
+        let together = width(&mut engine, font, "\u{915}\u{94d}\u{937}");
+        assert!(together > 0.0 && together < apart, "{together} {apart}");
+    }
+
+    #[test]
+    fn a_script_the_font_lacks_comes_from_a_fallback() {
+        let Some(mut engine) = engine(&["Geneva.ttf", "GeezaPro.ttc"]) else {
+            return;
+        };
+        let arabic = "\u{645}\u{631}\u{62d}\u{628}\u{627}";
+        assert_eq!(fallback_families(arabic), ["Geeza Pro", "Segoe UI"]);
+        assert!(fallback_families("Hello, Ω €").is_empty());
+        let layout = engine.layout(&spec(arabic));
+        assert!(!layout.outline.elements().is_empty());
     }
 }

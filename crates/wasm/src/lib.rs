@@ -170,6 +170,12 @@ impl Engine {
                 visit(std::slice::from_ref(layer), &mut |node| {
                     if let Content::Text { text, .. } = &node.content {
                         names.push(text.font.clone());
+                        names.extend(text.runs.iter().filter_map(|r| r.style.font.clone()));
+                        names.extend(
+                            flare_text::fallback_families(&text.text)
+                                .into_iter()
+                                .map(String::from),
+                        );
                     }
                 });
             }
