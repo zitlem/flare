@@ -113,7 +113,7 @@ fn appearance() -> Document {
             10.0 + 45.0 * i as f64,
             90.0,
         );
-        d.update(id, |n| n.effects = vec![effect.clone()]);
+        d.update(id, |n| n.effects = vec![effect]);
     }
     let star = Geometry::Star {
         width: 60.0,
