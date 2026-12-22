@@ -13,7 +13,7 @@ mod style;
 pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use kurbo;
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
-pub use style::{Color, GradientStop, Paint, Stroke, Style};
+pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, Style, arrow_size};
 
 use kurbo::{Affine, Point, Rect};
 use serde::{Deserialize, Serialize};

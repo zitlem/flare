@@ -97,10 +97,7 @@ pub fn scene(width: f64, height: f64, count: usize) -> Document {
         } else {
             Paint::solid(rng.color(if i % 3 == 0 { 160 } else { 255 }))
         };
-        let stroke = (i % 2 == 0).then(|| Stroke {
-            paint: Paint::solid(rng.color(255)),
-            width: 3.0,
-        });
+        let stroke = (i % 2 == 0).then(|| Stroke::new(Paint::solid(rng.color(255)), 3.0));
         let style = Style {
             fill: Some(fill),
             stroke,

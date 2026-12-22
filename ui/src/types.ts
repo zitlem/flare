@@ -27,6 +27,21 @@ export type EditText = {
   color: Color;
 };
 
+export type Line = {
+  dash: [number, number] | null;
+  cap: "butt" | "round" | "square";
+  join: "miter" | "round" | "bevel";
+  start_arrow: boolean;
+  end_arrow: boolean;
+  width: number;
+};
+
+export type Effect =
+  | { type: "shadow"; dx: number; dy: number; blur: number; color: Color }
+  | { type: "glow"; blur: number; color: Color }
+  | { type: "blur"; radius: number }
+  | { type: "adjust"; brightness: number; contrast: number; saturation: number };
+
 export type Selection = {
   count: number;
   kind: string;
@@ -45,6 +60,9 @@ export type Selection = {
   fill: Paint | null;
   stroke: Paint | null;
   strokeWidth: number;
+  line: Line | null;
+  blend: string;
+  effects: Effect[];
   text: TextSpec | null;
 };
 

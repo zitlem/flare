@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 const CHUNK: [u8; 4] = *b"flDC";
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// Largest side of a picture that is opened.
 pub const MAX_SIDE: u32 = 16_384;
 /// Largest total size of what a file may unpack to.

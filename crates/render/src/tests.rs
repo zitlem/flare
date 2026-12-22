@@ -1,4 +1,5 @@
 use super::*;
+use flare_model::kurbo::Point;
 use flare_model::{Geometry, ImageAsset, Stroke};
 
 const RED: Color = Color([255, 0, 0, 255]);
@@ -149,10 +150,7 @@ fn opacity_applies_to_the_object_as_a_whole() {
     let mut d = Document::new(20.0, 20.0);
     let style = Style {
         fill: Some(Paint::solid(RED)),
-        stroke: Some(Stroke {
-            paint: Paint::solid(RED),
-            width: 4.0,
-        }),
+        stroke: Some(Stroke::new(Paint::solid(RED), 4.0)),
     };
     let geometry = Geometry::Rect {
         width: 10.0,
@@ -189,4 +187,140 @@ fn draws_the_cropped_part_of_a_picture() {
     let mut r = Renderer::new();
     draw(&mut r, Some(&d), ONE, &Screen::default());
     assert_eq!(r.pixel(5.0, 5.0), Some(Color([0, 0, 255, 255])));
+}
+
+fn shape(d: &mut Document, width: f64, height: f64, style: Style, x: f64, y: f64) -> u64 {
+    add(
+        d,
+        Content::shape(
+            Geometry::Rect {
+                width,
+                height,
+                radius: 0.0,
+            },
+            style,
+        ),
+        x,
+        y,
+    );
+    d.layers[0].children().last().unwrap().id
+}
+
+fn red() -> Style {
+    Style {
+        fill: Some(Paint::solid(RED)),
+        stroke: None,
+    }
+}
+
+#[test]
+fn shadows_follow_the_zoom() {
+    use flare_model::Effect;
+    let mut d = Document::new(40.0, 40.0);
+    let id = shape(&mut d, 8.0, 8.0, red(), 4.0, 4.0);
+    d.update(id, |n| {
+        n.effects = vec![Effect::Shadow {
+            dx: 12.0,
+            dy: 0.0,
+            blur: 0.0,
+            color: Color::BLACK,
+        }]
+    });
+    for scale in [1.0, 2.0] {
+        let mut r = Renderer::new();
+        let view = View {
+            scale,
+            tx: 0.0,
+            ty: 0.0,
+        };
+        r.render(Some(&d), &mut NoText, view, 80, 80, &Screen::default());
+        let at = |x: f64, y: f64| r.pixel(x * scale, y * scale).unwrap();
+        assert_eq!(at(8.0, 8.0), RED, "object at {scale}");
+        assert_eq!(at(20.0, 8.0), Color::BLACK, "shadow at {scale}");
+        assert_eq!(at(30.0, 8.0), Color::WHITE, "beyond at {scale}");
+    }
+}
+
+#[test]
+fn blur_softens_and_blend_mixes() {
+    use flare_model::{Blend, Effect};
+    let mut d = Document::new(40.0, 40.0);
+    d.background = Color([0, 255, 0, 255]);
+    let id = shape(&mut d, 20.0, 20.0, red(), 10.0, 10.0);
+    let mut r = Renderer::new();
+    d.update(id, |n| n.blend = Blend::Screen);
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    assert_eq!(
+        r.pixel(20.0, 20.0),
+        Some(Color([255, 255, 0, 255])),
+        "red screened on green"
+    );
+    d.update(id, |n| {
+        n.blend = Blend::Normal;
+        n.effects = vec![Effect::Blur { radius: 3.0 }];
+    });
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    let edge = r.pixel(10.0, 20.0).unwrap().0;
+    assert!(edge[0] > 40 && edge[0] < 215, "{edge:?}");
+}
+
+#[test]
+fn adjustments_change_colors_without_changing_the_object() {
+    use flare_model::Effect;
+    let mut d = Document::new(20.0, 20.0);
+    let id = shape(&mut d, 20.0, 20.0, red(), 0.0, 0.0);
+    d.update(id, |n| {
+        n.effects = vec![Effect::Adjust {
+            brightness: 0.0,
+            contrast: 0.0,
+            saturation: -1.0,
+        }];
+    });
+    let mut r = Renderer::new();
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    assert_eq!(r.pixel(5.0, 5.0), Some(Color([54, 54, 54, 255])));
+    assert_eq!(
+        d.node(id).unwrap().style().unwrap().fill,
+        Some(Paint::solid(RED))
+    );
+}
+
+#[test]
+fn draws_dashes_and_arrowheads() {
+    use flare_model::{Anchor, Cap, Path};
+    let mut d = Document::new(40.0, 40.0);
+    let line = Path::single(
+        vec![
+            Anchor::corner(Point::new(0.0, 0.0)),
+            Anchor::corner(Point::new(30.0, 0.0)),
+        ],
+        false,
+    );
+    let stroke = Stroke {
+        dash: Some([5.0, 5.0]),
+        cap: Cap::Butt,
+        end_arrow: true,
+        ..Stroke::new(Paint::solid(RED), 2.0)
+    };
+    add(
+        &mut d,
+        Content::shape(
+            Geometry::Path { path: line },
+            Style {
+                fill: None,
+                stroke: Some(stroke),
+            },
+        ),
+        2.0,
+        20.0,
+    );
+    let mut r = Renderer::new();
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    assert_eq!(r.pixel(4.0, 20.0), Some(RED), "dash");
+    assert_eq!(r.pixel(9.0, 20.0), Some(Color::WHITE), "gap");
+    assert_eq!(
+        r.pixel(28.0, 21.0),
+        Some(RED),
+        "arrowhead is wider than the line"
+    );
 }

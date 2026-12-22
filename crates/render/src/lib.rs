@@ -9,10 +9,14 @@ mod tests;
 pub use marks::Mark;
 
 use flare_model::kurbo::{self, Affine, BezPath, Circle, Point, Rect, Shape as _};
-use flare_model::{Color, Content, Document, ImageSpec, Node, NodeId, Paint, Style, TextSpec};
+use flare_model::{
+    Blend, Cap, Color, Content, Document, Effect, ImageSpec, Join, Node, NodeId, Paint, Stroke,
+    Style, TextSpec, arrow_size,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
-use vello_cpu::peniko::{self, Gradient, ImageQuality, ImageSampler};
+use vello_cpu::filter_effects::{EdgeMode, Filter, FilterPrimitive};
+use vello_cpu::peniko::{self, BlendMode, Compose, Gradient, ImageQuality, ImageSampler, Mix};
 use vello_cpu::{Image, ImageSource, Pixmap, RenderContext, Resources};
 
 /// The area around the canvas, in the dark theme.
@@ -85,7 +89,7 @@ pub struct Renderer {
     resources: Resources,
     pixmap: Pixmap,
     /// Decoded pictures ready to paint, by the address of their asset.
-    pictures: HashMap<usize, Arc<Pixmap>>,
+    pictures: Pictures,
 }
 
 impl Default for Renderer {
@@ -129,34 +133,229 @@ fn set_paint(context: &mut RenderContext, paint: &Paint, area: Rect) {
     }
 }
 
-fn paint_path(context: &mut RenderContext, path: &BezPath, style: &Style, area: Rect) {
+/// A color after the adjustments of the objects it is inside.
+fn adjusted(color: Color, adjust: &[[f64; 3]]) -> Color {
+    let mut rgb = [color.0[0], color.0[1], color.0[2]].map(f64::from);
+    for &[brightness, contrast, saturation] in adjust {
+        let gray = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        rgb = rgb.map(|c| {
+            let c = gray + (c - gray) * (1.0 + saturation.clamp(-1.0, 1.0));
+            let c = (c - 128.0) * (1.0 + contrast.clamp(-1.0, 1.0)) + 128.0;
+            c + brightness.clamp(-1.0, 1.0) * 255.0
+        });
+        rgb = rgb.map(|c| c.clamp(0.0, 255.0));
+    }
+    let [r, g, b] = rgb.map(|c| c.round() as u8);
+    Color([r, g, b, color.0[3]])
+}
+
+fn adjusted_paint(paint: &Paint, adjust: &[[f64; 3]]) -> Paint {
+    let mut paint = paint.clone();
+    if !adjust.is_empty() {
+        match &mut paint {
+            Paint::Solid { color } => *color = adjusted(*color, adjust),
+            Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => {
+                stops
+                    .iter_mut()
+                    .for_each(|s| s.color = adjusted(s.color, adjust));
+            }
+        }
+    }
+    paint
+}
+
+fn line_style(stroke: &Stroke) -> kurbo::Stroke {
+    let cap = match stroke.cap {
+        Cap::Butt => kurbo::Cap::Butt,
+        Cap::Round => kurbo::Cap::Round,
+        Cap::Square => kurbo::Cap::Square,
+    };
+    let join = match stroke.join {
+        Join::Miter => kurbo::Join::Miter,
+        Join::Round => kurbo::Join::Round,
+        Join::Bevel => kurbo::Join::Bevel,
+    };
+    let style = kurbo::Stroke::new(stroke.width)
+        .with_caps(cap)
+        .with_join(join);
+    match stroke.dash {
+        Some([on, off]) if on >= 0.0 && off > 0.0 && on + off >= 0.5 => {
+            style.with_dashes(0.0, [on, off])
+        }
+        _ => style,
+    }
+}
+
+/// Triangles at the ends of the open runs of a path, pointing along it.
+fn arrowheads(path: &BezPath, stroke: &Stroke) -> BezPath {
+    let size = arrow_size(stroke.width);
+    let mut heads = BezPath::new();
+    let mut head = |end: Point, from: Point| {
+        let along = end - from;
+        if along.hypot() < 1e-9 {
+            return;
+        }
+        let along = along / along.hypot();
+        let across = kurbo::Vec2::new(-along.y, along.x);
+        // The tip reaches a little past the end, so that the line does not show beyond it.
+        let tip = end + along * (size * 0.4);
+        heads.move_to(tip);
+        heads.line_to(tip - along * size + across * (size * 0.5));
+        heads.line_to(tip - along * size - across * (size * 0.5));
+        heads.close_path();
+    };
+    let mut runs: Vec<(Vec<kurbo::PathSeg>, bool)> = Vec::new();
+    for element in path.elements() {
+        if matches!(element, kurbo::PathEl::MoveTo(_)) {
+            runs.push((Vec::new(), false));
+        }
+    }
+    let mut at = 0;
+    let mut start = Point::ZERO;
+    let mut last = Point::ZERO;
+    for element in path.elements() {
+        let segment = match *element {
+            kurbo::PathEl::MoveTo(p) => {
+                (start, last) = (p, p);
+                at += 1;
+                continue;
+            }
+            kurbo::PathEl::LineTo(p) => kurbo::PathSeg::Line(kurbo::Line::new(last, p)),
+            kurbo::PathEl::QuadTo(a, p) => kurbo::PathSeg::Quad(kurbo::QuadBez::new(last, a, p)),
+            kurbo::PathEl::CurveTo(a, b, p) => {
+                kurbo::PathSeg::Cubic(kurbo::CubicBez::new(last, a, b, p))
+            }
+            kurbo::PathEl::ClosePath => {
+                if let Some(run) = runs.get_mut(at - 1) {
+                    run.1 = true;
+                }
+                last = start;
+                continue;
+            }
+        };
+        last = kurbo::ParamCurve::end(&segment);
+        if let Some(run) = at.checked_sub(1).and_then(|i| runs.get_mut(i)) {
+            run.0.push(segment);
+        }
+    }
+    for (segments, closed) in runs {
+        if closed {
+            continue;
+        }
+        use kurbo::ParamCurve as _;
+        if stroke.start_arrow
+            && let Some(s) = segments.first()
+        {
+            head(s.start(), s.eval(0.02));
+        }
+        if stroke.end_arrow
+            && let Some(s) = segments.last()
+        {
+            head(s.end(), s.eval(0.98));
+        }
+    }
+    heads
+}
+
+fn paint_path(
+    context: &mut RenderContext,
+    path: &BezPath,
+    style: &Style,
+    area: Rect,
+    adjust: &[[f64; 3]],
+) {
     if let Some(fill) = &style.fill {
-        set_paint(context, fill, area);
+        set_paint(context, &adjusted_paint(fill, adjust), area);
         context.fill_path(path);
     }
     if let Some(stroke) = style.stroke.as_ref().filter(|s| s.width > 0.0) {
-        set_paint(context, &stroke.paint, area);
-        context.set_stroke(kurbo::Stroke::new(stroke.width));
+        set_paint(context, &adjusted_paint(&stroke.paint, adjust), area);
+        context.set_stroke(line_style(stroke));
         context.stroke_path(path);
+        if stroke.start_arrow || stroke.end_arrow {
+            context.fill_path(&arrowheads(path, stroke));
+        }
     }
 }
+
+fn blend_mode(blend: Blend) -> Option<BlendMode> {
+    let mix = match blend {
+        Blend::Normal => return None,
+        Blend::Multiply => Mix::Multiply,
+        Blend::Screen => Mix::Screen,
+        Blend::Overlay => Mix::Overlay,
+        Blend::Darken => Mix::Darken,
+        Blend::Lighten => Mix::Lighten,
+        Blend::ColorDodge => Mix::ColorDodge,
+        Blend::ColorBurn => Mix::ColorBurn,
+        Blend::HardLight => Mix::HardLight,
+        Blend::SoftLight => Mix::SoftLight,
+        Blend::Difference => Mix::Difference,
+        Blend::Exclusion => Mix::Exclusion,
+        Blend::Hue => Mix::Hue,
+        Blend::Saturation => Mix::Saturation,
+        Blend::Color => Mix::Color,
+        Blend::Luminosity => Mix::Luminosity,
+    };
+    Some(BlendMode::new(mix, Compose::SrcOver))
+}
+
+/// The filter for an effect, at `scale` buffer pixels per document pixel.
+fn filter(effect: &Effect, scale: f64) -> Option<Filter> {
+    let px = |v: f64| (v * scale).clamp(-2000.0, 2000.0) as f32;
+    let soft = |v: f64| px(v.abs()).min(500.0);
+    let primitive = match *effect {
+        Effect::Shadow {
+            dx,
+            dy,
+            blur,
+            color: c,
+        } => FilterPrimitive::DropShadow {
+            dx: px(dx),
+            dy: px(dy),
+            std_deviation: soft(blur),
+            color: color(c),
+            edge_mode: EdgeMode::None,
+        },
+        Effect::Glow { blur, color: c } => FilterPrimitive::DropShadow {
+            dx: 0.0,
+            dy: 0.0,
+            std_deviation: soft(blur),
+            color: color(c),
+            edge_mode: EdgeMode::None,
+        },
+        Effect::Blur { radius } => FilterPrimitive::GaussianBlur {
+            std_deviation_x: soft(radius),
+            std_deviation_y: soft(radius),
+            edge_mode: EdgeMode::None,
+        },
+        Effect::Adjust { .. } => return None,
+    };
+    Some(Filter::from_primitive(primitive))
+}
+
+/// Decoded pictures ready to paint, by the address of their asset and their adjustments.
+type Pictures = HashMap<(usize, Vec<u64>), Arc<Pixmap>>;
 
 /// Everything needed while walking the document.
 struct Walk<'a> {
     context: &'a mut RenderContext,
-    pictures: &'a mut HashMap<usize, Arc<Pixmap>>,
+    pictures: &'a mut Pictures,
     document: &'a Document,
     text: &'a mut dyn Outlines,
     /// The part on screen, in buffer pixels.
     screen: Rect,
     drawn: u32,
     hide: Option<NodeId>,
+    /// Color adjustments in force, outermost first.
+    adjust: Vec<[f64; 3]>,
 }
 
 impl Walk<'_> {
     fn picture(&mut self, spec: &ImageSpec) -> Option<Arc<Pixmap>> {
         let asset = self.document.images.get(&spec.image)?;
-        let key = Arc::as_ptr(asset) as usize;
+        let adjustments: Vec<u64> = self.adjust.iter().flatten().map(|v| v.to_bits()).collect();
+        let key = (Arc::as_ptr(asset) as usize, adjustments);
         if let Some(found) = self.pictures.get(&key) {
             return Some(found.clone());
         }
@@ -181,22 +380,60 @@ impl Walk<'_> {
         Some(pixmap)
     }
 
+    /// Opens the layers that effects, blending and opacity need, and returns how many.
+    fn push(&mut self, node: &Node, scale: f64) -> usize {
+        let mut layers = 0;
+        if let Some(mode) = blend_mode(node.blend) {
+            self.context.push_blend_layer(mode);
+            layers += 1;
+        }
+        if node.opacity < 1.0 {
+            self.context.push_opacity_layer(node.opacity as f32);
+            layers += 1;
+        }
+        // The last effect goes outermost, so effects apply in their listed order.
+        for effect in node.effects.iter().rev() {
+            if let Some(filter) = filter(effect, scale) {
+                // The filter's sizes are in buffer pixels, so no transform applies to them.
+                self.context.set_transform(Affine::IDENTITY);
+                self.context.push_filter_layer(filter);
+                layers += 1;
+            }
+        }
+        layers
+    }
+
+    fn pop(&mut self, layers: usize) {
+        (0..layers).for_each(|_| self.context.pop_layer());
+    }
+
     fn node(&mut self, node: &Node, parent: Affine) {
         if !node.visible || node.opacity <= 0.0 || self.hide == Some(node.id) {
             return;
         }
         let to = parent * node.transform;
-        let faded = node.opacity < 1.0;
+        let scale = parent.determinant().abs().sqrt();
+        let adjustments = self.adjust.len();
+        self.adjust
+            .extend(node.effects.iter().filter_map(|e| match *e {
+                Effect::Adjust {
+                    brightness,
+                    contrast,
+                    saturation,
+                } => Some([brightness, contrast, saturation]),
+                _ => None,
+            }));
         if let Content::Group { children, .. } = &node.content {
-            if faded {
-                self.context.push_opacity_layer(node.opacity as f32);
-            }
+            let layers = self.push(node, scale);
             children.iter().for_each(|c| self.node(c, to));
-            if faded {
-                self.context.pop_layer();
-            }
-            return;
+            self.pop(layers);
+        } else {
+            self.leaf(node, to, scale);
         }
+        self.adjust.truncate(adjustments);
+    }
+
+    fn leaf(&mut self, node: &Node, to: Affine, scale: f64) {
         // The outline is needed both to skip what is off screen and to draw.
         let (outline, area) = match &node.content {
             Content::Shape { geometry, .. } => {
@@ -209,25 +446,28 @@ impl Walk<'_> {
         let reach = node
             .style()
             .and_then(|s| s.stroke.as_ref())
-            .map_or(0.0, |s| s.width.max(0.0) * 2.0);
+            .map_or(0.0, Stroke::reach);
         // Glyphs may overhang their box.
         let spill = match &node.content {
             Content::Text { text, .. } => text.size,
             _ => 0.0,
         };
-        let covered = to.transform_rect_bbox(area.inflate(reach + spill, reach + spill));
+        let effects: f64 = node.effects.iter().map(Effect::reach).sum();
+        let covered = to
+            .transform_rect_bbox(area.inflate(reach + spill, reach + spill))
+            .inflate(effects * scale, effects * scale);
         if !covered.overlaps(self.screen) {
             return;
         }
-        if faded {
-            self.context.push_opacity_layer(node.opacity as f32);
-        }
+        let layers = self.push(node, scale);
         self.context.set_transform(to);
         match &node.content {
-            Content::Shape { style, .. } => paint_path(self.context, &outline, style, area),
+            Content::Shape { style, .. } => {
+                paint_path(self.context, &outline, style, area, &self.adjust);
+            }
             Content::Text { text, style } => {
                 let glyphs = self.text.outline(text);
-                paint_path(self.context, &glyphs, style, area);
+                paint_path(self.context, &glyphs, style, area, &self.adjust);
             }
             Content::Image { image } => {
                 if let Some(pixmap) = self.picture(image) {
@@ -250,9 +490,7 @@ impl Walk<'_> {
             }
             Content::Group { .. } => {}
         }
-        if faded {
-            self.context.pop_layer();
-        }
+        self.pop(layers);
         self.drawn += 1;
     }
 
@@ -378,6 +616,7 @@ impl Renderer {
                         screen: shown,
                         drawn: 0,
                         hide: screen.hide,
+                        adjust: Vec::new(),
                     };
                     walk.document(transform);
                     drawn = walk.drawn;
@@ -410,6 +649,7 @@ impl Renderer {
             screen: Rect::new(0.0, 0.0, width.into(), height.into()),
             drawn: 0,
             hide: None,
+            adjust: Vec::new(),
         };
         walk.document(view);
         context.flush();

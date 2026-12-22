@@ -66,10 +66,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let stroke = |width| Stroke {
-            paint: Paint::solid(Color::BLACK),
-            width,
-        };
+        let stroke = |width| Stroke::new(Paint::solid(Color::BLACK), width);
         Settings {
             style: Style {
                 fill: Some(Paint::solid(Color([74, 144, 226, 255]))),

@@ -2,7 +2,7 @@
 
 use crate::{Session, Tool};
 use flare_model::kurbo::Shape as _;
-use flare_model::{Color, Content, Geometry, Node, NodeId, Paint, TextSpec};
+use flare_model::{Blend, Color, Content, Effect, Geometry, Node, NodeId, Paint, Stroke, TextSpec};
 use serde::Serialize;
 
 /// The selected objects. Settings that differ between them show the first one's.
@@ -27,6 +27,9 @@ pub struct SelectionInfo {
     pub fill: Option<Paint>,
     pub stroke: Option<Paint>,
     pub stroke_width: f64,
+    pub line: Option<Stroke>,
+    pub blend: Blend,
+    pub effects: Vec<Effect>,
     pub text: Option<TextSpec>,
 }
 
@@ -168,6 +171,9 @@ impl Session {
             fill: style.and_then(|s| s.fill.clone()),
             stroke: stroke.map(|s| s.paint.clone()),
             stroke_width: stroke.map_or(0.0, |s| s.width),
+            line: stroke.cloned(),
+            blend: node.blend,
+            effects: node.effects.clone(),
             text: match &node.content {
                 Content::Text { text, .. } => Some(text.clone()),
                 _ => None,

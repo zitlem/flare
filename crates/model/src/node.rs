@@ -1,6 +1,6 @@
 //! One thing in the document.
 
-use crate::{Geometry, NodeId, Style};
+use crate::{Blend, Effect, Geometry, NodeId, Style};
 use kurbo::{Affine, ParamCurveNearest as _, Point, Rect, Shape as _};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -119,6 +119,12 @@ pub struct Node {
     pub opacity: f64,
     /// Placement within the parent.
     pub transform: Affine,
+    /// How it mixes with what is behind it.
+    #[serde(default)]
+    pub blend: Blend,
+    /// Live effects, applied in order.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
     /// What it is.
     pub content: Content,
 }
@@ -133,6 +139,8 @@ impl Node {
             locked: false,
             opacity: 1.0,
             transform: Affine::IDENTITY,
+            blend: Blend::default(),
+            effects: Vec::new(),
             content,
         }
     }

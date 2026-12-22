@@ -2,7 +2,7 @@
 
 import { convert, css, hex, parse, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
-import type { Color, Command, Paint, State } from "./types";
+import type { Color, Command, Effect, Line, Paint, State } from "./types";
 
 type Run = (command: Command) => void;
 
@@ -161,8 +161,10 @@ export function properties(state: State, run: Run, fonts: string[]): Node[] {
     out.push(paintEditor("Fill", fill, (paint) => run({ cmd: "setFill", paint })));
     const editor = paintEditor("Stroke", stroke, (paint) => run({ cmd: "setStroke", paint }));
     if (stroke) editor.append(number("Width", width, (value) => run({ cmd: "setStrokeWidth", value }), { min: "0" }));
+    if (stroke && s?.line) editor.append(...lineStyle(s.line, run));
     out.push(editor);
   }
+  if (s) out.push(appearance(s.blend, s.effects, run));
   return out;
 }
 
@@ -195,4 +197,71 @@ function textSection(text: NonNullable<NonNullable<State["selection"]>["text"]>,
       }),
     ),
   );
+}
+
+function lineStyle(line: Line, run: Run): Node[] {
+  const set = (change: Record<string, unknown>) => run({ cmd: "setStrokeStyle", ...change });
+  const pattern = !line.dash ? "solid" : line.dash[0] === 0 ? "dotted" : "dashed";
+  const options = (values: string[]): [string, string][] => values.map((v) => [v, v[0].toUpperCase() + v.slice(1)]);
+  return [
+    row(
+      select(options(["solid", "dashed", "dotted"]), pattern, (p) => set({ pattern: p })),
+      select(options(["round", "butt", "square"]), line.cap, (cap) => set({ cap })),
+      select(options(["round", "miter", "bevel"]), line.join, (join) => set({ join })),
+    ),
+    row(
+      check("Start arrow", line.start_arrow, (startArrow) => set({ startArrow })),
+      check("End arrow", line.end_arrow, (endArrow) => set({ endArrow })),
+    ),
+  ];
+}
+
+const BLENDS = [
+  "normal", "multiply", "screen", "overlay", "darken", "lighten", "colorDodge", "colorBurn",
+  "hardLight", "softLight", "difference", "exclusion", "hue", "saturation", "color", "luminosity",
+];
+
+const NEW_EFFECTS: Record<string, Effect> = {
+  shadow: { type: "shadow", dx: 6, dy: 6, blur: 4, color: [0, 0, 0, 128] },
+  glow: { type: "glow", blur: 8, color: [255, 200, 40, 255] },
+  blur: { type: "blur", radius: 4 },
+  adjust: { type: "adjust", brightness: 0, contrast: 0, saturation: 0 },
+};
+
+/** Blend mode and the list of live effects. */
+function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
+  const label = (v: string) => (v[0].toUpperCase() + v.slice(1)).replace(/([a-z])([A-Z])/g, "$1 $2");
+  const all = (next: Effect[]) => run({ cmd: "setEffects", effects: next });
+  const box = h(
+    "section",
+    {},
+    h("div", { className: "row" }, h("h3", {}, "Effects"), select(
+      [["", "Add…"], ...Object.keys(NEW_EFFECTS).map((k) => [k, label(k)] as [string, string])],
+      "",
+      (kind) => kind && all([...effects, NEW_EFFECTS[kind]]),
+    )),
+  );
+  effects.forEach((effect, i) => {
+    const change = (part: object) => all(effects.map((e, j) => (j === i ? ({ ...e, ...part } as Effect) : e)));
+    const field = (name: string, value: number, key: string, scale = 1) =>
+      number(name, value * scale, (v) => change({ [key]: v / scale }));
+    box.append(row(h("h3", {}, label(effect.type)), button("×", "Remove effect", () => all(effects.filter((_, j) => j !== i)))));
+    if (effect.type === "shadow") {
+      box.append(row(field("X", effect.dx, "dx"), field("Y", effect.dy, "dy"), field("Blur", effect.blur, "blur")));
+    } else if (effect.type === "glow") {
+      box.append(row(field("Blur", effect.blur, "blur")));
+    } else if (effect.type === "blur") {
+      box.append(row(field("Radius", effect.radius, "radius")));
+    } else {
+      box.append(
+        row(field("Bright %", effect.brightness, "brightness", 100), field("Contrast %", effect.contrast, "contrast", 100)),
+        row(field("Saturation %", effect.saturation, "saturation", 100)),
+      );
+    }
+    if (effect.type === "shadow" || effect.type === "glow") {
+      box.append(colorField(effect.color, (color) => change({ color })));
+    }
+  });
+  box.append(row(select(BLENDS.map((b) => [b, `Blend: ${label(b)}`]), blend, (b) => run({ cmd: "setBlend", blend: b }))));
+  return box;
 }

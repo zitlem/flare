@@ -4,7 +4,8 @@ use crate::transform::{apply_world, lift, translate};
 use crate::{Clipboard, MAX_DEPTH, Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect, Vec2};
 use flare_model::{
-    Color, Content, Document, Geometry, Guide, Node, NodeId, Paint, Stroke, TextAlign, usable_size,
+    Blend, Cap, Color, Content, Document, Effect, Geometry, Guide, Join, Node, NodeId, Paint,
+    Stroke, TextAlign, usable_size,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -123,6 +124,20 @@ pub enum Command {
     },
     SetStrokeWidth {
         value: f64,
+    },
+    SetStrokeStyle {
+        /// "solid", "dashed" or "dotted".
+        pattern: Option<String>,
+        cap: Option<Cap>,
+        join: Option<Join>,
+        start_arrow: Option<bool>,
+        end_arrow: Option<bool>,
+    },
+    SetBlend {
+        blend: Blend,
+    },
+    SetEffects {
+        effects: Vec<Effect>,
     },
     SetText {
         id: Option<NodeId>,
@@ -356,17 +371,24 @@ impl Session {
                 });
             }
             Command::SetStroke { paint } => {
-                let with = |width: f64| paint.clone().map(|paint| Stroke { paint, width });
-                let width = self.settings.style.stroke.as_ref().map_or(1.0, |s| s.width);
-                self.settings.style.stroke = with(width);
+                // Changing the color keeps the rest of the line as it was.
+                let with = |old: Option<&Stroke>| {
+                    paint.clone().map(|paint| match old {
+                        Some(old) => Stroke {
+                            paint,
+                            ..old.clone()
+                        },
+                        None => Stroke::new(paint, 1.0),
+                    })
+                };
+                self.settings.style.stroke = with(self.settings.style.stroke.as_ref());
                 if let Some(p) = &paint {
                     self.settings.line.paint = p.clone();
                     self.settings.brush.paint = p.clone();
                 }
                 self.change_leaves("Stroke", |n| {
                     if let Some(style) = n.style_mut() {
-                        let width = style.stroke.as_ref().map_or(1.0, |s| s.width);
-                        style.stroke = with(width);
+                        style.stroke = with(style.stroke.as_ref());
                     }
                 });
             }
@@ -384,6 +406,44 @@ impl Session {
                         s.width = width;
                     }
                 });
+            }
+            Command::SetStrokeStyle {
+                pattern,
+                cap,
+                join,
+                start_arrow,
+                end_arrow,
+            } => {
+                let change = |s: &mut Stroke| {
+                    match pattern.as_deref() {
+                        Some("solid") => s.dash = None,
+                        // Dashes are sized from the line, and round ends make dots.
+                        Some("dashed") => s.dash = Some([s.width * 3.0, s.width * 2.5]),
+                        Some("dotted") => {
+                            s.dash = Some([0.0, s.width * 2.0]);
+                            s.cap = Cap::Round;
+                        }
+                        _ => {}
+                    }
+                    s.cap = cap.unwrap_or(s.cap);
+                    s.join = join.unwrap_or(s.join);
+                    s.start_arrow = start_arrow.unwrap_or(s.start_arrow);
+                    s.end_arrow = end_arrow.unwrap_or(s.end_arrow);
+                };
+                change(&mut self.settings.line);
+                if let Some(s) = &mut self.settings.style.stroke {
+                    change(s);
+                }
+                self.change_leaves("Line style", |n| {
+                    if let Some(s) = n.style_mut().and_then(|s| s.stroke.as_mut()) {
+                        change(s);
+                    }
+                });
+            }
+            Command::SetBlend { blend } => self.change_selected("Blend mode", |n| n.blend = blend),
+            Command::SetEffects { effects } => {
+                let effects: Vec<Effect> = effects.into_iter().take(8).collect();
+                self.change_selected("Effects", |n| n.effects = effects.clone());
             }
             Command::SetText {
                 id,

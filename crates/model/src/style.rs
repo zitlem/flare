@@ -62,6 +62,32 @@ impl Paint {
     }
 }
 
+/// How the ends of an open line look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Cap {
+    /// Cut off at the end.
+    Butt,
+    /// Rounded.
+    #[default]
+    Round,
+    /// Squared, reaching past the end.
+    Square,
+}
+
+/// How corners of a line look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Join {
+    /// Sharp.
+    Miter,
+    /// Rounded.
+    #[default]
+    Round,
+    /// Cut off.
+    Bevel,
+}
+
 /// The outline of an object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stroke {
@@ -69,6 +95,126 @@ pub struct Stroke {
     pub paint: Paint,
     /// Line width in document pixels.
     pub width: f64,
+    /// Lengths of dash and gap; solid when absent.
+    #[serde(default)]
+    pub dash: Option<[f64; 2]>,
+    /// Ends of open lines and of dashes.
+    #[serde(default)]
+    pub cap: Cap,
+    /// Corners.
+    #[serde(default)]
+    pub join: Join,
+    /// An arrowhead where an open path starts.
+    #[serde(default)]
+    pub start_arrow: bool,
+    /// An arrowhead where an open path ends.
+    #[serde(default)]
+    pub end_arrow: bool,
+}
+
+impl Stroke {
+    /// A solid line with round ends and corners.
+    pub fn new(paint: Paint, width: f64) -> Self {
+        Stroke {
+            paint,
+            width,
+            dash: None,
+            cap: Cap::default(),
+            join: Join::default(),
+            start_arrow: false,
+            end_arrow: false,
+        }
+    }
+
+    /// How far beyond the path the line and its arrowheads can reach.
+    pub fn reach(&self) -> f64 {
+        let width = self.width.max(0.0);
+        let arrows = if self.start_arrow || self.end_arrow {
+            arrow_size(width)
+        } else {
+            0.0
+        };
+        (width * 2.0).max(arrows)
+    }
+}
+
+/// Length of an arrowhead for a line width.
+pub fn arrow_size(width: f64) -> f64 {
+    (width * 4.0).max(8.0)
+}
+
+/// How an object mixes with what is behind it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum Blend {
+    #[default]
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    ColorDodge,
+    ColorBurn,
+    HardLight,
+    SoftLight,
+    Difference,
+    Exclusion,
+    Hue,
+    Saturation,
+    Color,
+    Luminosity,
+}
+
+/// A live effect: drawn from the object every time, so the object stays editable.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Effect {
+    /// A soft copy offset behind the object.
+    Shadow {
+        /// Offset to the right.
+        dx: f64,
+        /// Offset down.
+        dy: f64,
+        /// Softness.
+        blur: f64,
+        /// Shadow color.
+        color: Color,
+    },
+    /// A soft halo around the object.
+    Glow {
+        /// Softness.
+        blur: f64,
+        /// Halo color.
+        color: Color,
+    },
+    /// The object itself out of focus.
+    Blur {
+        /// Amount.
+        radius: f64,
+    },
+    /// Changes to the object's colors, each from -1 to 1 with 0 leaving them alone.
+    Adjust {
+        /// Darker or lighter.
+        brightness: f64,
+        /// Flatter or stronger.
+        contrast: f64,
+        /// Grayer or richer.
+        saturation: f64,
+    },
+}
+
+impl Effect {
+    /// How far outside the object the effect can paint.
+    pub fn reach(&self) -> f64 {
+        match *self {
+            Effect::Shadow { dx, dy, blur, .. } => dx.abs().max(dy.abs()) + blur.abs() * 3.0,
+            Effect::Glow { blur, .. } => blur.abs() * 3.0,
+            Effect::Blur { radius } => radius.abs() * 3.0,
+            Effect::Adjust { .. } => 0.0,
+        }
+    }
 }
 
 /// Fill and outline.
