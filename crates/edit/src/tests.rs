@@ -610,3 +610,24 @@ fn reshape_pushes_the_outline_near_the_pointer_only() {
     s.run(Command::Undo);
     assert_eq!(bounds(&s, id).y0, 100.0);
 }
+
+#[test]
+fn distort_moves_one_corner_at_a_time() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (100.0, 100.0), (200.0, 200.0));
+    s.set_tool(Tool::Distort);
+    drag(&mut s, (100.0, 100.0), (130.0, 100.0));
+    drag(&mut s, (200.0, 100.0), (180.0, 90.0));
+    let b = bounds(&s, id);
+    assert!((b.x0 - 100.0).abs() < 1e-6 && (b.y0 - 90.0).abs() < 1e-6);
+    assert!((b.x1 - 200.0).abs() < 1e-6 && (b.y1 - 200.0).abs() < 1e-6);
+    // The top edge runs from the first moved corner to the second.
+    let node = s.document().node(id).unwrap();
+    let outline = s.document().world_transform(id) * node.outline().unwrap();
+    use flare_model::kurbo::Shape as _;
+    assert_eq!(outline.winding((110.0, 105.0).into()), 0);
+    assert_ne!(outline.winding((150.0, 150.0).into()), 0);
+    s.run(Command::Undo);
+    s.run(Command::Undo);
+    assert_eq!(bounds(&s, id).y0, 100.0);
+}

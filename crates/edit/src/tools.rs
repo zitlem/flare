@@ -1,5 +1,6 @@
 //! What the pointer does with each tool.
 
+use crate::distort::Distortion;
 use crate::snap::Targets;
 use crate::transform::{apply_world, resize_local, translate};
 use crate::{Session, paths};
@@ -46,6 +47,8 @@ pub enum Tool {
     Knife,
     /// Push and pull the outline of a path.
     Reshape,
+    /// Drag the corners of a box independently.
+    Distort,
     /// Paint on a bitmap.
     Paint,
     /// Erase from a bitmap.
@@ -173,6 +176,10 @@ enum Kind {
         path: Path,
     },
     Paint,
+    Distort {
+        from: Box<Distortion>,
+        corner: usize,
+    },
     PixelBox {
         id: NodeId,
     },
@@ -331,6 +338,7 @@ impl Session {
             },
             Tool::Pen => self.press_pen(p, zoom),
             Tool::Knife => Some(Kind::Knife),
+            Tool::Distort => self.press_distort(p, zoom),
             Tool::Reshape => self.press_reshape(p, zoom),
             Tool::Slice => Some(Kind::Slice),
             Tool::Paint | Tool::Eraser => self.press_paint(p),
@@ -670,6 +678,24 @@ impl Session {
         });
     }
 
+    /// Takes hold of a corner; elsewhere, picks what to distort.
+    fn press_distort(&mut self, p: Point, zoom: f64) -> Option<Kind> {
+        if let Some(from) = self.distortion()
+            && let Some(corner) = from
+                .corners
+                .iter()
+                .position(|c| c.distance(p) * zoom <= GRAB)
+        {
+            self.keep_before();
+            return Some(Kind::Distort {
+                from: Box::new(from),
+                corner,
+            });
+        }
+        self.selection = self.hit(p, GRAB / zoom).into_iter().collect();
+        None
+    }
+
     fn press_pen(&mut self, p: Point, zoom: f64) -> Option<Kind> {
         if let Some(id) = self.pen.filter(|&id| self.document.node(id).is_some()) {
             let (mut path, to_world) = self.pen_path(id)?;
@@ -956,6 +982,12 @@ impl Session {
             // The cut happens on release; until then only its line shows.
             Kind::Knife | Kind::PixelBox { .. } | Kind::Slice => {}
             Kind::Paint => self.extend_stroke(p),
+            Kind::Distort { from, corner } => {
+                let mut corners = from.corners;
+                corners[*corner] += p - start;
+                // Crossed or flat corners are refused, which leaves the objects as they were.
+                self.apply_distortion(from, corners);
+            }
             Kind::Reshape { id, path } => {
                 self.document = drag.before.clone();
                 self.reshape(*id, path, start, p - start);
@@ -1191,6 +1223,7 @@ impl Session {
                 return;
             }
             Kind::Reshape { .. } => "Reshape",
+            Kind::Distort { .. } => "Distort",
             Kind::Paint => {
                 self.stroke = None;
                 "Paint"
@@ -1266,6 +1299,7 @@ impl Session {
                 label
             };
             self.commit(label, drag.before, drag.selection);
+            self.keep_distortion();
         }
     }
 
@@ -1475,6 +1509,17 @@ impl Session {
                     marks.push(Mark::Line(from, to));
                     marks.push(Mark::Knob { at: from });
                     marks.push(Mark::Knob { at: to });
+                }
+            }
+            Tool::Distort => {
+                if let Some(d) = self.distortion() {
+                    for (i, &corner) in d.corners.iter().enumerate() {
+                        marks.push(Mark::Line(corner, d.corners[(i + 1) % 4]));
+                        marks.push(Mark::Handle {
+                            at: corner,
+                            active: false,
+                        });
+                    }
                 }
             }
             _ => {

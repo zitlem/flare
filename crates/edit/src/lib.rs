@@ -5,6 +5,7 @@
 
 mod commands;
 mod cut;
+mod distort;
 mod history;
 mod paths;
 mod pixels;
@@ -122,6 +123,7 @@ pub struct Session {
     pub(crate) snapped: Vec<(bool, f64)>,
     /// The node whose mask the paint tools work on.
     pub(crate) mask_edit: Option<NodeId>,
+    pub(crate) distorting: Option<distort::Distortion>,
     /// Counts committed changes, to tell when there is something new to save.
     pub(crate) revision: u64,
     /// A text object the interface should start editing.
@@ -151,6 +153,7 @@ impl Session {
             anchor: None,
             snapped: Vec::new(),
             mask_edit: None,
+            distorting: None,
             revision: 0,
             edit_text: None,
             pixels: None,

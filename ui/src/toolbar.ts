@@ -16,6 +16,7 @@ export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[]
   { id: "crop", name: "Crop picture", keys: ["c"], icon: "M5 2 V15 H18 M2 5 H15 V18" },
   { id: "knife", name: "Knife", keys: ["k"], icon: "M3 17 L12 8 M12 8 L17 3 C18 7 16 10 13 11 Z" },
   { id: "reshape", name: "Reshape path", keys: ["o"], icon: "M3 14 C7 14 7 5 10 5 C13 5 13 14 17 14 M10 2 V5 M8 3.5 L10 1.5 L12 3.5" },
+  { id: "distort", name: "Distort", keys: ["'"], icon: "M5 4 L17 3 L14 17 L3 14 Z M3 3 h3 v3 h-3 Z" },
   { id: "paint", name: "Paint on bitmap", keys: ["j"], icon: "M12 3 L17 8 L9 16 H4 V11 Z M9 6 L14 11" },
   { id: "eraser", name: "Eraser", keys: ["d"], icon: "M3 13 L11 4 L17 10 L11 16 H6 Z M7 9 L13 14" },
   { id: "bucket", name: "Fill", keys: ["f"], icon: "M4 9 L10 3 L16 9 L10 15 Z M17 12 C19 15 19 17 17 17 C15 17 15 15 17 12 Z" },
