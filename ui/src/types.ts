@@ -88,6 +88,9 @@ export type State = {
   width: number;
   height: number;
   background: Color;
+  pages: string[];
+  page: number;
+  master: boolean;
   selection: Selection | null;
   fill: Paint | null;
   stroke: Paint | null;

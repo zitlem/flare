@@ -8,6 +8,7 @@
 mod boolean;
 mod geometry;
 mod node;
+mod pages;
 pub mod sample;
 mod style;
 
@@ -15,6 +16,7 @@ pub use boolean::{BoolOp, Cache};
 pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use kurbo;
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
+pub use pages::Page;
 pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, Style, arrow_size};
 
 use kurbo::{Affine, Point, Rect};
@@ -65,9 +67,25 @@ pub struct Document {
     #[serde(default)]
     pub guides: Vec<Guide>,
     next_id: NodeId,
+    /// Name of the current page.
+    #[serde(default = "first_name")]
+    pub page_name: String,
+    /// The current page is the master.
+    #[serde(default)]
+    pub master: bool,
+    /// The pages not being worked on, in order.
+    #[serde(default)]
+    others: Vec<Page>,
+    /// Where the current page belongs among them.
+    #[serde(default)]
+    page: usize,
     /// Placed pictures by number. Saved beside the description, not inside it.
     #[serde(skip)]
     pub images: BTreeMap<u32, Arc<ImageAsset>>,
+}
+
+fn first_name() -> String {
+    "Page 1".into()
 }
 
 /// Keeps a canvas side between 1 and `MAX_SIZE`.
@@ -89,6 +107,10 @@ impl Document {
             layers: Vec::new(),
             guides: Vec::new(),
             next_id: 1,
+            page_name: first_name(),
+            master: false,
+            others: Vec::new(),
+            page: 0,
             images: BTreeMap::new(),
         };
         let layer = document.new_node("Layer 1", Content::layer(Vec::new()));
@@ -302,7 +324,20 @@ impl Document {
                 .max()
                 .unwrap_or(0)
         }
-        self.next_id = self.next_id.max(highest(&self.layers) + 1);
+        let elsewhere = self
+            .others
+            .iter()
+            .map(|p| highest(&p.layers))
+            .max()
+            .unwrap_or(0);
+        self.next_id = self.next_id.max(highest(&self.layers).max(elsewhere) + 1);
+        for page in &mut self.others {
+            page.width = usable_size(page.width);
+            page.height = usable_size(page.height);
+            page.layers
+                .retain(|l| matches!(l.content, Content::Group { .. }));
+        }
+        self.page = self.page.min(self.others.len());
         self.width = usable_size(self.width);
         self.height = usable_size(self.height);
         // Only groups can be layers.

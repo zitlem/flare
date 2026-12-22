@@ -163,11 +163,13 @@ impl Engine {
     pub fn missing_fonts(&mut self, id: u32) -> Result<String, JsError> {
         let mut names = Vec::new();
         if let Some(session) = self.sessions.get(&id) {
-            visit(&session.document().layers, &mut |node| {
-                if let Content::Text { text, .. } = &node.content {
-                    names.push(text.font.clone());
-                }
-            });
+            for layer in session.document().all_layers() {
+                visit(std::slice::from_ref(layer), &mut |node| {
+                    if let Content::Text { text, .. } = &node.content {
+                        names.push(text.font.clone());
+                    }
+                });
+            }
         }
         names.sort();
         names.dedup();
@@ -224,15 +226,17 @@ impl Engine {
             .get(&id)
             .ok_or_else(|| JsError::new("no such drawing"))?;
         let document = session.document();
+        // The preview shows the first page.
+        let first = document.first_page();
         // The preview of a very large canvas is made smaller.
-        let longest = document.width.max(document.height);
+        let longest = first.width.max(first.height);
         let by_side = f64::from(flare_format::MAX_SIDE) / longest;
-        let by_area = (MAX_AREA as f64 / (document.width * document.height)).sqrt();
+        let by_area = (MAX_AREA as f64 / (first.width * first.height)).sqrt();
         // A little under the limit, so that rounding cannot pass it.
         let scale = (by_side.min(by_area) * 0.999).min(1.0);
         let (width, height, rgba) = self
             .renderer
-            .export(document, &mut self.text, scale, None)
+            .export(&first, &mut self.text, scale, None)
             .ok_or_else(|| JsError::new("the canvas cannot be drawn"))?;
         flare_format::save(
             document,
@@ -414,6 +418,7 @@ impl Engine {
         // Show one layer alone, on a clear canvas.
         document.layers.retain(|l| l.id == node as u64);
         document.background = Color::CLEAR;
+        document.set_master(false);
         let scale = side / document.width.max(document.height);
         match self.renderer.export(&document, &mut self.text, scale, None) {
             Some((w, h, pixels)) => {

@@ -513,6 +513,10 @@ impl Walk<'_> {
         self.context.fill_rect(&canvas);
         self.context.push_clip_path(&canvas.to_path(0.1));
         let document = self.document;
+        document
+            .master_layers()
+            .iter()
+            .for_each(|l| self.node(l, view));
         document.layers.iter().for_each(|l| self.node(l, view));
         self.context.pop_clip();
     }

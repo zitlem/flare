@@ -82,6 +82,9 @@ pub struct State {
     pub fill: Option<Paint>,
     pub stroke: Option<Paint>,
     pub stroke_width: f64,
+    pub pages: Vec<String>,
+    pub page: usize,
+    pub master: bool,
     /// Front first. Left out while dragging, when it cannot change.
     pub layers: Option<Vec<LayerRow>>,
     pub history: Option<Vec<String>>,
@@ -277,6 +280,18 @@ impl Session {
             width: self.document.width,
             height: self.document.height,
             background: self.document.background,
+            pages: self
+                .document
+                .page_list()
+                .into_iter()
+                .map(
+                    |(name, master)| {
+                        if master { format!("{name} ★") } else { name }
+                    },
+                )
+                .collect(),
+            page: self.document.page_index(),
+            master: self.document.master,
             selection: self.info(),
             fill,
             stroke: stroke_paint,

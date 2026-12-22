@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { Core } from "./core";
 import { ask, choose, popup } from "./dialogs";
-import { button, h } from "./dom";
+import { button, h, select } from "./dom";
 import * as Files from "./files";
 import { families, listFonts, loadFont } from "./fonts";
 import { Layers } from "./layers";
@@ -107,14 +107,16 @@ function receive(id: number, state: State | null) {
   if (!doc || !state) return;
   const committed = doc.state?.revision !== state.revision;
   doc.state = state;
+  const turned = doc.state !== null && doc.state.page !== state.page;
   doc.width = state.width;
   doc.height = state.height;
+  if (turned) doc.view = View.fit(doc, stageSize());
   if (committed) queueMicrotask(tabNames);
   if (state.layers) doc.layers = state.layers;
   if (state.history) doc.history = state.history;
   if (doc.id !== tabs.active) return;
   showState(doc, state.layers !== null);
-  if (committed) {
+  if (committed || turned) {
     refreshThumbnails(doc);
     needFonts(doc);
   }
@@ -156,9 +158,37 @@ function showState(doc: Doc, lists: boolean) {
     element("properties").replaceChildren(...properties(state, run, families));
   }
   if (lists) {
+    showPages(state);
     layers.show(doc.layers ?? []);
     showHistory(doc);
   }
+}
+
+/** The page list above the properties. */
+function showPages(state: State) {
+  element("pages").replaceChildren(
+    select(state.pages.map((name, i) => [String(i), name]), String(state.page), (i) =>
+      run({ cmd: "goToPage", index: Number(i) }),
+    ),
+    button("+", "New page", () => run({ cmd: "addPage" })),
+    button("⋯", "Page options", () => {
+      const box = element("pages").getBoundingClientRect();
+      popup(box.right - 180, box.bottom, [
+        ["Duplicate page", () => run({ cmd: "duplicatePage" })],
+        ["Rename page…", () => void renamePage()],
+        [state.master ? "Stop using as master page" : "Use as master page", () => run({ cmd: "setMaster", value: !state.master })],
+        ["Delete page", () => run({ cmd: "deletePage" })],
+      ]);
+    }),
+  );
+}
+
+async function renamePage() {
+  const state = current()?.state;
+  if (!state) return;
+  const name = state.pages[state.page].replace(/ ★$/, "");
+  const answer = await ask("Rename page", [{ key: "name", label: "Name", value: name, type: "text" }]);
+  if (answer) run({ cmd: "renamePage", name: answer.name.trim() });
 }
 
 function showHistory(doc: Doc) {
@@ -223,7 +253,7 @@ function show(next: Tabs.Tabs<Doc>) {
   thumbnails.clear();
   shownPanel = "";
   if (!doc) {
-    for (const id of ["properties", "layers", "history"]) element(id).replaceChildren();
+    for (const id of ["pages", "properties", "layers", "history"]) element(id).replaceChildren();
     return;
   }
   // The tool belongs to the window, so tell the document about it.
@@ -574,6 +604,7 @@ const commands: Record<string, () => void> = {
   "place-image": chooseImage,
   "trim-canvas": command({ cmd: "trimCanvas" }),
   "add-layer": command({ cmd: "addLayer" }),
+  "add-page": command({ cmd: "addPage" }),
   "add-sublayer": command({ cmd: "addSublayer" }),
   "delete-row": () => {
     const active = current()?.layers?.find((r) => r.active);

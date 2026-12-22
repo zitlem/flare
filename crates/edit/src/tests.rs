@@ -339,3 +339,21 @@ fn outlining_a_stroke_and_converting_to_paths() {
     s.convert_to_paths(&mut flare_render::NoText);
     assert!(matches!(geometry(&s, circle), Geometry::Path { .. }));
 }
+
+#[test]
+fn each_page_keeps_its_own_objects() {
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (0.0, 0.0), (10.0, 10.0));
+    s.run(Command::AddPage);
+    assert!(s.document().node(a).is_none());
+    let b = draw(&mut s, Tool::Rect, (0.0, 0.0), (20.0, 20.0));
+    s.run(Command::GoToPage { index: 0 });
+    assert!(s.document().node(a).is_some() && s.selection().is_empty());
+    // Undo goes back to where the undone change was made.
+    s.undo();
+    assert!(s.document().node(b).is_none());
+    assert_eq!(s.document().page_index(), 1);
+    s.undo();
+    assert_eq!(s.document().page_count(), 1);
+    assert!(s.document().node(a).is_some());
+}

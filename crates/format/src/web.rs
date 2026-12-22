@@ -330,7 +330,7 @@ pub fn svg(document: &Document, text: &mut dyn Outlines) -> Result<String, Error
         );
         let _ = write!(svg.body, "<rect width=\"{w}\" height=\"{h}\"{paint}/>");
     }
-    for layer in &document.layers {
+    for layer in document.master_layers().iter().chain(&document.layers) {
         svg.node(layer)?;
     }
     let definitions = if svg.definitions.is_empty() {

@@ -128,6 +128,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             Some(("rotate-right", "Rotate 90° Clockwise", "CmdOrCtrl+9")),
             Some(("rotate-left", "Rotate 90° Counterclockwise", "CmdOrCtrl+7")),
             None,
+            Some(("add-page", "New Page", "")),
             Some(("add-layer", "New Layer", "")),
             Some(("add-sublayer", "New Sublayer", "")),
         ],

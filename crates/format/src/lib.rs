@@ -200,7 +200,9 @@ pub fn save(document: &Document, preview: &Pixels) -> Result<Vec<u8>, Error> {
     zip.write_all(&serde_json::to_vec(document).map_err(error)?)
         .map_err(error)?;
     let mut used = BTreeSet::new();
-    used_images(&document.layers, &mut used);
+    document
+        .all_layers()
+        .for_each(|l| used_images(std::slice::from_ref(l), &mut used));
     for id in used {
         if let Some(asset) = document.images.get(&id) {
             zip.start_file(format!("images/{id}"), raw).map_err(error)?;
@@ -265,7 +267,9 @@ fn load(data: &[u8]) -> Result<(Document, u32), Error> {
             .map_err(error)?;
     document.repair();
     let mut used = BTreeSet::new();
-    used_images(&document.layers, &mut used);
+    document
+        .all_layers()
+        .for_each(|l| used_images(std::slice::from_ref(l), &mut used));
     for id in used {
         let asset = decode(read_entry(&mut zip, &format!("images/{id}"), &mut budget)?)?;
         budget = budget

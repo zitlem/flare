@@ -1,0 +1,35 @@
+# Format, lint, tests, build and licences on every push.
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            .tools
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      # Installs the toolchain named in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - run: test -x .tools/bin/wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.130 --root .tools --locked
+      - run: npm ci
+        working-directory: ui
+      - run: npm run check
+        working-directory: ui

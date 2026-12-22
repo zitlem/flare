@@ -160,6 +160,18 @@ pub enum Command {
     },
     AddLayer,
     AddSublayer,
+    AddPage,
+    DuplicatePage,
+    DeletePage,
+    GoToPage {
+        index: usize,
+    },
+    RenamePage {
+        name: String,
+    },
+    SetMaster {
+        value: bool,
+    },
     Select {
         id: NodeId,
         add: bool,
@@ -537,6 +549,35 @@ impl Session {
                     self.commit(label, before, selection);
                 }
             }
+            Command::AddPage => self.page_edit("Add page", |d| {
+                d.add_page();
+                true
+            }),
+            Command::DuplicatePage => self.page_edit("Duplicate page", |d| {
+                d.duplicate_page();
+                true
+            }),
+            Command::DeletePage => self.page_edit("Delete page", Document::remove_page),
+            Command::GoToPage { index } => {
+                // Looking at another page changes nothing, so it is not a step to undo.
+                self.cancel();
+                self.finish_pen();
+                if self.document.go_to_page(index) {
+                    self.leave_page();
+                }
+            }
+            Command::RenamePage { name } => self.edit("Rename page", |s| {
+                let changed = s.document.page_name != name && !name.is_empty();
+                if changed {
+                    s.document.rename_page(name);
+                }
+                changed
+            }),
+            Command::SetMaster { value } => self.edit("Master page", |s| {
+                let changed = s.document.master != value;
+                s.document.set_master(value);
+                changed
+            }),
             Command::AddLayer => self.edit("Add layer", |s| {
                 let name = format!("Layer {}", s.document.layers.len() + 1);
                 let node = s.document.new_node(&name, Content::layer(Vec::new()));
@@ -618,6 +659,27 @@ impl Session {
                 set.snap = snap.unwrap_or(set.snap);
             }
         }
+    }
+
+    /// Forgets what referred to the page that was left.
+    fn leave_page(&mut self) {
+        self.selection.clear();
+        self.scope = None;
+        self.anchor = None;
+        self.pen = None;
+        self.layer = self.document.layers.last().map_or(0, |l| l.id);
+    }
+
+    fn page_edit(&mut self, label: &str, change: impl FnOnce(&mut Document) -> bool) {
+        self.cancel();
+        self.finish_pen();
+        self.edit(label, |s| {
+            let changed = change(&mut s.document);
+            if changed {
+                s.leave_page();
+            }
+            changed
+        });
     }
 
     /// Changes every selected node, as one step.

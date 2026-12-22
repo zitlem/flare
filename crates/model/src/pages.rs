@@ -1,0 +1,196 @@
+//! Several pages in one file. The page being worked on lives in the document's own fields, so
+//! everything that edits a document edits the current page; the others wait in `others`.
+
+use crate::{Color, Content, Document, Guide, Node};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// A page that is not being worked on.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Page {
+    /// Name in the page list.
+    pub name: String,
+    /// Canvas width.
+    pub width: f64,
+    /// Canvas height.
+    pub height: f64,
+    /// Canvas color.
+    pub background: Color,
+    /// Layers, back to front.
+    pub layers: Vec<Arc<Node>>,
+    /// Ruler guides.
+    pub guides: Vec<Guide>,
+    /// Shown beneath every other page.
+    pub master: bool,
+}
+
+impl Document {
+    /// How many pages there are.
+    pub fn page_count(&self) -> usize {
+        self.others.len() + 1
+    }
+
+    /// The number of the current page, from 0.
+    pub fn page_index(&self) -> usize {
+        self.page.min(self.others.len())
+    }
+
+    /// Name and master flag of every page, in order.
+    pub fn page_list(&self) -> Vec<(String, bool)> {
+        let mut list: Vec<_> = self
+            .others
+            .iter()
+            .map(|p| (p.name.clone(), p.master))
+            .collect();
+        list.insert(self.page_index(), (self.page_name.clone(), self.master));
+        list
+    }
+
+    /// The current page as a value.
+    fn current(&self) -> Page {
+        Page {
+            name: self.page_name.clone(),
+            width: self.width,
+            height: self.height,
+            background: self.background,
+            layers: self.layers.clone(),
+            guides: self.guides.clone(),
+            master: self.master,
+        }
+    }
+
+    fn show(&mut self, page: Page) {
+        self.page_name = page.name;
+        self.width = page.width;
+        self.height = page.height;
+        self.background = page.background;
+        self.layers = page.layers;
+        self.guides = page.guides;
+        self.master = page.master;
+    }
+
+    /// Makes another page the current one. Returns false if nothing changes.
+    pub fn go_to_page(&mut self, index: usize) -> bool {
+        let now = self.page_index();
+        if index == now || index >= self.page_count() {
+            return false;
+        }
+        let current = self.current();
+        self.others.insert(now, current);
+        let next = self.others.remove(index);
+        self.page = index;
+        self.show(next);
+        true
+    }
+
+    /// Adds an empty page of the same size after the current one and goes to it.
+    pub fn add_page(&mut self) {
+        let now = self.page_index();
+        let current = self.current();
+        let name = format!("Page {}", self.page_count() + 1);
+        let layer = self.new_node("Layer 1", Content::layer(Vec::new()));
+        self.others.insert(now, current);
+        self.page = now + 1;
+        self.page_name = name;
+        self.layers = vec![Arc::new(layer)];
+        self.guides.clear();
+        self.master = false;
+    }
+
+    /// Copies the current page, with new numbers for its objects.
+    pub fn duplicate_page(&mut self) {
+        let now = self.page_index();
+        let current = self.current();
+        let layers = current
+            .layers
+            .iter()
+            .map(|l| Arc::new(self.duplicate(l)))
+            .collect();
+        self.others.insert(now, current);
+        self.page = now + 1;
+        self.page_name = format!("{} copy", self.page_name);
+        self.layers = layers;
+        self.master = false;
+    }
+
+    /// Removes the current page, unless it is the only one.
+    pub fn remove_page(&mut self) -> bool {
+        if self.others.is_empty() {
+            return false;
+        }
+        let index = self.page_index().min(self.others.len() - 1);
+        let next = self.others.remove(index);
+        self.page = index;
+        self.show(next);
+        true
+    }
+
+    /// Names the current page.
+    pub fn rename_page(&mut self, name: String) {
+        self.page_name = name;
+    }
+
+    /// Makes the current page the one shown beneath the others, or stops it being that.
+    pub fn set_master(&mut self, master: bool) {
+        self.others.iter_mut().for_each(|p| p.master = false);
+        self.master = master;
+    }
+
+    /// Layers of the master page, when it is not the current one.
+    pub fn master_layers(&self) -> &[Arc<Node>] {
+        self.others
+            .iter()
+            .find(|p| p.master)
+            .map_or(&[], |p| &p.layers)
+    }
+
+    /// The layers of every page.
+    pub fn all_layers(&self) -> impl Iterator<Item = &Arc<Node>> {
+        self.layers
+            .iter()
+            .chain(self.others.iter().flat_map(|p| &p.layers))
+    }
+
+    /// This document with its first page current, as the file preview shows it.
+    pub fn first_page(&self) -> Document {
+        let mut copy = self.clone();
+        copy.go_to_page(0);
+        copy
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_are_added_switched_and_removed() {
+        let mut d = Document::new(100.0, 50.0);
+        d.set_master(true);
+        let first = d.layers[0].id;
+        d.add_page();
+        d.width = 300.0;
+        assert_eq!((d.page_count(), d.page_index()), (2, 1));
+        assert_eq!(d.master_layers()[0].id, first);
+        assert!(d.go_to_page(0));
+        assert_eq!((d.width, d.layers[0].id), (100.0, first));
+        assert!(
+            d.master_layers().is_empty(),
+            "the master is not drawn under itself"
+        );
+        d.duplicate_page();
+        assert_eq!(
+            d.page_list()
+                .iter()
+                .map(|p| p.0.as_str())
+                .collect::<Vec<_>>(),
+            ["Page 1", "Page 1 copy", "Page 2"]
+        );
+        assert_ne!(d.layers[0].id, first);
+        assert!(d.remove_page());
+        assert_eq!(d.page_name, "Page 2");
+        assert_eq!(d.width, 300.0);
+        assert!(d.remove_page());
+        assert!(!d.remove_page());
+    }
+}

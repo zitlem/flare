@@ -91,3 +91,6 @@ dialog .field span { min-width: 80px; }
 .popup hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 3px 0; }
 dialog .message { margin: 0 0 4px; max-width: 360px; white-space: pre-line; }
 dialog .recent { text-align: left; }
+#pages { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+#pages select { flex: 1; }
+#pages:empty { display: none; }
