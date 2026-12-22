@@ -982,6 +982,7 @@ dependencies = [
  "flare-model",
  "flare-render",
  "flare-text",
+ "flate2",
  "image",
  "png",
  "serde",

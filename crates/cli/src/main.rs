@@ -134,30 +134,43 @@ fn write(path: &Path, bytes: &[u8], input: &Path, force: bool) -> Result<(), Str
     Ok(())
 }
 
-/// Loads the fonts a drawing names from the system.
+/// Loads the fonts a drawing names from the system. When one is missing, a common font is
+/// loaded to stand in for it, so its text is not left out.
 fn load_fonts(document: &Document, system: &fontdb::Database, text: &mut TextEngine) {
+    let mut missing = false;
     for family in families_needed(document) {
-        if text.has_family(&family) {
-            continue;
-        }
-        let mut read = Vec::new();
-        for face in system
-            .faces()
-            .filter(|f| f.families.iter().any(|(n, _)| *n == family))
-        {
-            if let fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) = &face.source
-                && !read.contains(path)
-            {
-                read.push(path.clone());
-                if let Ok(data) = std::fs::read(path) {
-                    text.add_font(data);
-                }
-            }
-        }
-        if read.is_empty() {
+        if !load_family(&family, system, text) {
             eprintln!("font not found: {family}");
+            missing = true;
         }
     }
+    if missing {
+        ["Helvetica Neue", "Arial", "Segoe UI", "DejaVu Sans"]
+            .iter()
+            .any(|family| load_family(family, system, text));
+    }
+}
+
+/// True if the family is loaded, now or already.
+fn load_family(family: &str, system: &fontdb::Database, text: &mut TextEngine) -> bool {
+    if text.has_family(family) {
+        return true;
+    }
+    let mut read = Vec::new();
+    for face in system
+        .faces()
+        .filter(|f| f.families.iter().any(|(n, _)| n == family))
+    {
+        if let fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) = &face.source
+            && !read.contains(path)
+        {
+            read.push(path.clone());
+            if let Ok(data) = std::fs::read(path) {
+                text.add_font(data);
+            }
+        }
+    }
+    !read.is_empty()
 }
 
 fn convert(

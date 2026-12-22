@@ -52,7 +52,12 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
 
 ## Limits
 
-- Fireworks `.fw.png` files open as a flat picture. Their layers and objects are not imported.
+- Fireworks `.fw.png` files open with their objects: shapes, paths, text, groups, bitmaps,
+  layers, pages and states. Tested only against drawings scripted in Fireworks CS6
+  (`crates/format/tests/fireworks`), not against hand-made files. Lines drawn inside or
+  outside a shape are centred, soft brush edges are sharp, and some effects, blend modes,
+  masks and symbols are left out; Flare says which when it opens a file. The original file
+  is never written over.
 - When a font lacks a script, a system font for that script is used. Emoji are not drawn.
 - Canvases over 16,384 pixels a side or about 67 million pixels get a smaller preview, and
   cannot be exported at full size.

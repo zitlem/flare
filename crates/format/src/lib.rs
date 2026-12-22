@@ -8,6 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod export;
+mod fireworks;
 mod prototype;
 #[cfg(test)]
 mod stress;
@@ -445,9 +446,23 @@ pub fn open(bytes: Vec<u8>, file_name: &str) -> Result<Opened, Error> {
         Kind::Picture
     };
     if fireworks {
+        if let Some((document, missing)) = fireworks::import(chunks(&bytes)) {
+            if !missing.is_empty() {
+                warnings.push(format!(
+                    "Imported from Fireworks. Not carried over, or only roughly: {}. The \
+                     original file will not be changed.",
+                    missing.join("; ")
+                ));
+            }
+            return Ok(Opened {
+                document,
+                kind,
+                warnings,
+            });
+        }
         warnings.push(
-            "Flare cannot import Fireworks layers and objects yet. This is the flat picture; the \
-             original file will not be changed."
+            "The Fireworks objects in this file could not be read. This is the flat picture; \
+             the original file will not be changed."
                 .into(),
         );
     }
