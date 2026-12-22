@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/desktop"]
+# Each prototype is its own workspace.
+exclude = ["prototypes"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+flare-model = { path = "crates/model" }
+flare-render = { path = "crates/render" }
+# Curves. vello_cpu 0.5 uses the same version.
+kurbo = "0.13"
+# Pinned: Vello is before 1.0.
+vello_cpu = { version = "=0.5.0", default-features = false, features = ["std", "u8_pipeline"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+# The core never panics on bad input.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
+# Keep drawing tests quick in debug builds.
+[profile.dev.package.vello_cpu]
+opt-level = 2

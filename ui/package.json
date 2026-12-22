@@ -1,0 +1,23 @@
+{
+  "name": "flare-ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "setup": "npm install && cargo install wasm-bindgen-cli --version 0.2.130 --root ../.tools --locked",
+    "wasm": "cargo build --release -p flare-wasm --target wasm32-unknown-unknown && ../.tools/bin/wasm-bindgen --target web --out-dir src/pkg ../target/wasm32-unknown-unknown/release/flare_wasm.wasm",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "build": "npm run wasm && npm run typecheck && vite build",
+    "start": "npm run build && cargo run --release -p flare",
+    "check": "npm run build && cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo clippy -p flare-wasm --target wasm32-unknown-unknown -- -D warnings && cargo test && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0"
+  }
+}

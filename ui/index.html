@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Flare</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="tabs" role="tablist"></div>
+    <main id="stage">
+      <canvas id="canvas"></canvas>
+      <p id="empty" hidden>No open drawing. Press ⌘N for a new one.</p>
+    </main>
+    <footer>
+      <span id="status">Loading…</span>
+      <span class="spacer"></span>
+      <button data-command="zoom-out" title="Zoom out (⌘−)">−</button>
+      <button data-command="actual-size" id="zoom" title="Actual size (⌘1)">100%</button>
+      <button data-command="zoom-in" title="Zoom in (⌘+)">+</button>
+      <button data-command="fit" title="Fit canvas (⌘0)">Fit</button>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fit, MAX_ZOOM, percent, step, zoomTo } from "../src/view.ts";
+
+test("fit centres the canvas inside the margin", () => {
+  assert.deepEqual(fit({ width: 100, height: 100 }, { width: 448, height: 248 }), { zoom: 2, x: 124, y: 24 });
+});
+
+test("zoom keeps the point under the pointer", () => {
+  const before = { zoom: 2, x: 30, y: 40 };
+  const after = zoomTo(before, 5, 100, 80);
+  assert.equal((100 - after.x) / after.zoom, (100 - before.x) / before.zoom);
+  assert.equal((80 - after.y) / after.zoom, (80 - before.y) / before.zoom);
+});
+
+test("zoom stays within its limits", () => {
+  assert.equal(zoomTo({ zoom: 1, x: 0, y: 0 }, 1e9, 0, 0).zoom, MAX_ZOOM);
+  assert.equal(step(MAX_ZOOM, 1), MAX_ZOOM);
+});
+
+test("steps go to the neighbouring level", () => {
+  assert.equal(step(1, 1), 1.5);
+  assert.equal(step(1, -1), 2 / 3);
+  assert.equal(step(1.2, 1), 1.5);
+  assert.equal(percent(2 / 3), "67%");
+});
