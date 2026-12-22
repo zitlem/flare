@@ -10,6 +10,7 @@ import { properties } from "./properties";
 import { drawRuler, RULER } from "./rulers";
 import * as Tabs from "./tabs";
 import { editText, type Editor, type TextRange } from "./text-editor";
+import { applyShortcuts, editShortcuts } from "./shortcuts";
 import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
 import type { Command, State } from "./types";
 import * as View from "./view";
@@ -654,6 +655,7 @@ const commands: Record<string, () => void> = {
   "attach-text": command({ cmd: "attachText" }),
   "detach-text": command({ cmd: "detachText" }),
   "tool-keys": () => void toolKeys().catch(report),
+  "menu-keys": () => void editShortcuts().catch(report),
   "new-bitmap": command({ cmd: "newBitmap" }),
   "add-mask": command({ cmd: "addMask" }),
   "flatten-bitmap": command({ cmd: "flattenToBitmap" }),
@@ -695,6 +697,7 @@ const commands: Record<string, () => void> = {
 };
 
 setKeys(savedKeys());
+applyShortcuts().catch(report);
 toolbar(tools, setTool);
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-command]")) {
   b.onclick = () => commands[b.dataset.command!]();

@@ -37,6 +37,8 @@ fn main() {
             files::pick_folder,
             files::write_in_folder,
             files::quit,
+            menu::menu_shortcuts,
+            menu::set_shortcuts,
         ])
         .on_menu_event(|app, event| send(app, event.id().as_ref()))
         .on_window_event(|window, event| {
