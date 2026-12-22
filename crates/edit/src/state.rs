@@ -116,6 +116,7 @@ pub struct State {
     pub brush_size: f64,
     pub hardness: f64,
     pub tolerance: u8,
+    pub reshape_size: f64,
     pub pixel_selection: bool,
     /// Name, width and height of each slice.
     pub slices: Vec<(String, f64, f64)>,
@@ -354,6 +355,7 @@ impl Session {
             brush_size: set.brush_size,
             hardness: set.hardness,
             tolerance: set.tolerance,
+            reshape_size: set.reshape_size,
             pixel_selection: self.pixels.is_some(),
             slices: self
                 .document

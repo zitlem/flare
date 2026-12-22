@@ -117,6 +117,7 @@ export type State = {
   brushSize: number;
   hardness: number;
   tolerance: number;
+  reshapeSize: number;
   pixelSelection: boolean;
   slices: [string, number, number][];
   measures: { from: [number, number]; to: [number, number]; value: number }[];

@@ -3,7 +3,7 @@
 use crate::snap::Targets;
 use crate::transform::{apply_world, resize_local, translate};
 use crate::{Session, paths};
-use flare_model::kurbo::{Affine, BezPath, Point, Rect, Shape as _, Vec2};
+use flare_model::kurbo::{Affine, BezPath, Circle, Point, Rect, Shape as _, Vec2};
 use flare_model::{
     Anchor, Content, Document, Geometry, Node, NodeId, Paint, Path, Style, TextAlign, TextSpec,
 };
@@ -44,6 +44,8 @@ pub enum Tool {
     Crop,
     /// Cut shapes and paths with a straight stroke.
     Knife,
+    /// Push and pull the outline of a path.
+    Reshape,
     /// Paint on a bitmap.
     Paint,
     /// Erase from a bitmap.
@@ -165,6 +167,11 @@ enum Kind {
         index: usize,
     },
     Knife,
+    /// The path to reshape, already given the extra points it needs.
+    Reshape {
+        id: NodeId,
+        path: Path,
+    },
     Paint,
     PixelBox {
         id: NodeId,
@@ -324,6 +331,7 @@ impl Session {
             },
             Tool::Pen => self.press_pen(p, zoom),
             Tool::Knife => Some(Kind::Knife),
+            Tool::Reshape => self.press_reshape(p, zoom),
             Tool::Slice => Some(Kind::Slice),
             Tool::Paint | Tool::Eraser => self.press_paint(p),
             Tool::Bucket => {
@@ -614,6 +622,54 @@ impl Session {
         }
     }
 
+    /// Picks the path to reshape: the selected one, or the one under the pointer. A shape
+    /// becomes a path first.
+    fn press_reshape(&mut self, p: Point, zoom: f64) -> Option<Kind> {
+        let radius = self.settings.reshape_size / 2.0;
+        let shape = |s: &Session, id: NodeId| match &s.document.node(id)?.content {
+            Content::Shape { .. } => Some(id),
+            _ => None,
+        };
+        let id = match self.selection[..] {
+            [id] if shape(self, id).is_some() && self.document.is_editable(id) => id,
+            _ => shape(self, self.hit(p, radius.max(GRAB / zoom))?)?,
+        };
+        self.selection = vec![id];
+        let node = self.document.node(id)?;
+        let Content::Shape { geometry, .. } = &node.content else {
+            return None;
+        };
+        let mut path = match geometry {
+            Geometry::Path { path } => path.clone(),
+            other => Path::from_bez(&other.outline()),
+        };
+        let to_world = self.document.world_transform(id);
+        crate::paths::refine(&mut path, to_world, p, radius);
+        self.keep_before();
+        Some(Kind::Reshape { id, path })
+    }
+
+    /// Moves the points near `at` along with the pointer, those nearest the most.
+    fn reshape(&mut self, id: NodeId, path: &Path, at: Point, by: Vec2) {
+        let to_world = self.document.world_transform(id);
+        if to_world.determinant().abs() < 1e-12 {
+            return;
+        }
+        let to_local = to_world.inverse();
+        let radius = self.settings.reshape_size / 2.0;
+        let mut path = path.clone();
+        path.map(|q| {
+            let world = to_world * q;
+            let near = (1.0 - (world.distance(at) / radius).powi(2)).max(0.0);
+            to_local * (world + by * (near * near))
+        });
+        self.document.update(id, |n| {
+            if let Content::Shape { geometry, .. } = &mut n.content {
+                *geometry = Geometry::Path { path };
+            }
+        });
+    }
+
     fn press_pen(&mut self, p: Point, zoom: f64) -> Option<Kind> {
         if let Some(id) = self.pen.filter(|&id| self.document.node(id).is_some()) {
             let (mut path, to_world) = self.pen_path(id)?;
@@ -900,6 +956,10 @@ impl Session {
             // The cut happens on release; until then only its line shows.
             Kind::Knife | Kind::PixelBox { .. } | Kind::Slice => {}
             Kind::Paint => self.extend_stroke(p),
+            Kind::Reshape { id, path } => {
+                self.document = drag.before.clone();
+                self.reshape(*id, path, start, p - start);
+            }
             Kind::Lasso { points, .. } => {
                 if points.last().is_none_or(|l| l.distance(p) * zoom >= 2.0) {
                     points.push(p);
@@ -1130,6 +1190,7 @@ impl Session {
                 }
                 return;
             }
+            Kind::Reshape { .. } => "Reshape",
             Kind::Paint => {
                 self.stroke = None;
                 "Paint"
@@ -1323,6 +1384,10 @@ impl Session {
             {
                 marks.push(Mark::Marquee(Rect::from_points(*start, *now)));
             }
+        }
+        if let (Tool::Reshape, Some(drag)) = (self.tool, &self.drag) {
+            let area = Circle::new(drag.now, self.settings.reshape_size / 2.0);
+            marks.push(Mark::Outline(area.to_path(0.1)));
         }
         if let Some(Drag {
             kind: Kind::Knife,

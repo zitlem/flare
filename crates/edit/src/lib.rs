@@ -59,6 +59,8 @@ pub struct Settings {
     pub text_size: f64,
     /// Width of the paint brush and eraser.
     pub brush_size: f64,
+    /// Across the area the reshape tool moves, in document units.
+    pub reshape_size: f64,
     /// Sharpness of the brush edge, 0 to 1.
     pub hardness: f64,
     /// How different a color the fill and magic wand accept, 0 to 255.
@@ -90,6 +92,7 @@ impl Default for Settings {
             font: "Helvetica Neue".into(),
             text_size: 32.0,
             brush_size: 20.0,
+            reshape_size: 80.0,
             hardness: 0.8,
             tolerance: 32,
             grid: 10.0,

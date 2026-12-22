@@ -1,6 +1,8 @@
 //! Making and changing paths: fitting freehand strokes and splitting segments.
 
-use flare_model::kurbo::{CubicBez, ParamCurve as _, ParamCurveNearest as _, Point};
+use flare_model::kurbo::{
+    Affine, CubicBez, ParamCurve as _, ParamCurveArclen as _, ParamCurveNearest as _, Point,
+};
 use flare_model::{Anchor, Path, SubPath};
 
 fn distance_to_segment(p: Point, a: Point, b: Point) -> f64 {
@@ -117,6 +119,32 @@ pub(crate) fn split(path: &mut Path, s: usize, i: usize, t: f64) -> Option<usize
     }
     sub.anchors.insert(i + 1, middle);
     Some(i + 1)
+}
+
+/// Adds anchors, without changing the outline, so that every segment passing within
+/// `radius` of `at` is no longer than half of it.
+pub(crate) fn refine(path: &mut Path, to_world: Affine, at: Point, radius: f64) {
+    const MOST: usize = 400;
+    let limit = (radius / 2.0).max(1.0);
+    for s in 0..path.subpaths.len() {
+        let mut i = 0;
+        let mut added = 0;
+        loop {
+            let sub = &path.subpaths[s];
+            let count = sub.anchors.len().saturating_sub(usize::from(!sub.closed));
+            if i >= count {
+                break;
+            }
+            let curve = to_world * segment(sub, i);
+            let near = curve.nearest(at, 0.1).distance_sq <= radius * radius;
+            if near && added < MOST && curve.arclen(0.1) > limit {
+                split(path, s, i, 0.5);
+                added += 1;
+            } else {
+                i += 1;
+            }
+        }
+    }
 }
 
 /// Switches an anchor between a sharp corner and a smooth curve.

@@ -597,3 +597,16 @@ fn painting_a_mask_hides_parts_and_leaves_the_object_alone() {
     assert!(s.document().node(id).unwrap().mask.is_none());
     assert_eq!(bounds(&s, id).x0, 10.0);
 }
+
+#[test]
+fn reshape_pushes_the_outline_near_the_pointer_only() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (50.0, 100.0), (250.0, 200.0));
+    s.set_tool(Tool::Reshape);
+    drag(&mut s, (150.0, 100.0), (150.0, 70.0));
+    let b = bounds(&s, id);
+    assert!((b.y0 - 70.0).abs() < 1.0, "top pulled up: {b:?}");
+    assert_eq!((b.x0, b.y1, b.x1), (50.0, 200.0, 250.0));
+    s.run(Command::Undo);
+    assert_eq!(bounds(&s, id).y0, 100.0);
+}

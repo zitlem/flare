@@ -104,6 +104,7 @@ export function properties(state: State, run: Run, fonts: string[], pattern: () 
   const s = state.selection;
   if (state.tool === "slice" || state.slices.length) out.push(sliceList(state, run));
   if (["paint", "eraser", "bucket", "marquee", "lasso", "wand"].includes(state.tool)) out.push(paintOptions(state, run));
+  if (state.tool === "reshape") out.push(reshapeOptions(state, run));
   if (!s) {
     out.push(
       h(
@@ -344,6 +345,15 @@ function savedStyles(state: State, linked: number | null, run: Run): HTMLElement
         button("Delete style", "Objects keep their look", () => run({ cmd: "deleteStyle", id: linked })),
       ),
     row(name, button("Save", "Save this look as a style", save)),
+  );
+}
+
+function reshapeOptions(state: State, run: Run): HTMLElement {
+  return h(
+    "section",
+    {},
+    h("h3", {}, "Reshape"),
+    row(number("Size", state.reshapeSize, (reshape) => run({ cmd: "setPaint", reshape }), { min: "4" })),
   );
 }
 
