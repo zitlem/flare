@@ -5,7 +5,7 @@ use crate::{Clipboard, MAX_DEPTH, Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect, Vec2};
 use flare_model::{
     Blend, BoolOp, Cap, Color, Content, Document, Effect, Geometry, Guide, Join, Node, NodeId,
-    Paint, Stroke, Style, TextAlign, usable_size,
+    Paint, Slice, Stroke, Style, TextAlign, usable_size,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -83,6 +83,26 @@ pub enum Command {
     ClearPixelSelection,
     /// Flattens the selection into a bitmap. Needs drawing, so the caller carries it out.
     FlattenToBitmap,
+    AddSlice {
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+    },
+    RenameSlice {
+        index: usize,
+        name: String,
+    },
+    DeleteSlice {
+        index: usize,
+    },
+    /// Nine-slice borders of the selected pictures; all zero turns it off.
+    SetNine {
+        left: f64,
+        top: f64,
+        right: f64,
+        bottom: f64,
+    },
     /// Joins open paths, or closes a single one.
     Join,
     /// Slants the selection by angles in degrees.
@@ -261,8 +281,19 @@ pub enum Command {
 }
 
 fn renumber(node: &mut Node, numbers: &std::collections::BTreeMap<u32, u32>) {
+    let new = |old: u32| numbers.get(&old).copied().unwrap_or(old);
     if let Content::Image { image } = &mut node.content {
-        image.image = numbers.get(&image.image).copied().unwrap_or(image.image);
+        image.image = new(image.image);
+    }
+    if let Some(style) = node.style_mut() {
+        for paint in [
+            style.fill.as_mut(),
+            style.stroke.as_mut().map(|s| &mut s.paint),
+        ] {
+            if let Some(Paint::Pattern { image, .. }) = paint {
+                *image = new(*image);
+            }
+        }
     }
     for child in node.children_mut().into_iter().flatten() {
         renumber(Arc::make_mut(child), numbers);
@@ -375,6 +406,46 @@ impl Session {
             Command::Combine { op } => self.group(Some(op)),
             Command::OutlineStroke => self.outline_stroke(),
             Command::Join => self.join(),
+            Command::AddSlice { x0, y0, x1, y1 } => self.edit("Add slice", |s| {
+                let area = Rect::from_points((sane(x0), sane(y0)), (sane(x1), sane(y1)))
+                    .intersect(s.document.canvas())
+                    .round();
+                if area.width() < 1.0 || area.height() < 1.0 {
+                    return false;
+                }
+                let name = format!("slice-{}", s.document.slices.len() + 1);
+                s.document.slices.push(Slice { name, area });
+                true
+            }),
+            Command::RenameSlice { index, name } => self.edit("Rename slice", |s| {
+                let slice = s
+                    .document
+                    .slices
+                    .get_mut(index)
+                    .filter(|_| !name.is_empty());
+                slice.map(|slice| slice.name = name).is_some()
+            }),
+            Command::DeleteSlice { index } => self.edit("Delete slice", |s| {
+                let there = index < s.document.slices.len();
+                if there {
+                    s.document.slices.remove(index);
+                }
+                there
+            }),
+            Command::SetNine {
+                left,
+                top,
+                right,
+                bottom,
+            } => {
+                let borders = [left, top, right, bottom].map(|v| sane(v).max(0.0));
+                let nine = borders.iter().any(|&v| v > 0.0).then_some(borders);
+                self.change_selected("Nine-slice", |n| {
+                    if let Content::Image { image } = &mut n.content {
+                        image.nine = nine;
+                    }
+                });
+            }
             Command::NewBitmap => self.edit("New bitmap", |s| s.add_bitmap().is_some()),
             Command::SetPaint {
                 size,

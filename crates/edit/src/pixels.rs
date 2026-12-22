@@ -300,6 +300,7 @@ impl Session {
             flare_model::Paint::Linear { stops, .. } | flare_model::Paint::Radial { stops, .. } => {
                 stops.first().map_or([0, 0, 0, 255], |s| s.color.0)
             }
+            flare_model::Paint::Pattern { .. } => [0, 0, 0, 255],
         };
         let covered = vec![0; (base.width() * base.height()) as usize];
         let at = to_pixels * p;

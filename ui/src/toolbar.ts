@@ -21,6 +21,7 @@ export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[]
   { id: "marquee", name: "Select pixels: rectangle", keys: ["m"], icon: "M3 3 H6 M8 3 H12 M14 3 H17 V6 M17 8 V12 M17 14 V17 H14 M12 17 H8 M6 17 H3 V14 M3 12 V8 M3 6 V3" },
   { id: "lasso", name: "Select pixels: lasso", keys: ["l"], icon: "M10 3 C19 3 19 13 10 13 C1 13 1 3 10 3 Z M7 13 C5 15 8 17 5 18" },
   { id: "wand", name: "Magic wand", keys: ["w"], icon: "M3 17 L12 8 M14 3 V6 M14 10 V12 M10 8 H11 M17 8 H18 M11 5 L12 6 M16 10 L17 11 M17 5 L16 6" },
+  { id: "slice", name: "Export slice", keys: ["x"], icon: "M2 6 H18 M2 14 H18 M6 2 V18 M14 2 V18" },
   { id: "eyedropper", name: "Eyedropper (Option: stroke)", keys: ["i"], icon: "M3 17 L4 13 L11 6 L14 9 L7 16 Z M11 4 L16 9 M13 6 C15 2 19 5 15 8" },
   { id: "hand", name: "Hand", keys: ["h"], icon: "M6 11 V5 M9 10 V3 M12 10 V4 M15 11 V6 M6 11 L4 9 C2 9 3 11 7 17 H13 C16 14 15 11 15 9" },
   { id: "zoom", name: "Zoom (Option: out)", keys: ["z"], icon: "M8.5 3 C16 3 16 14 8.5 14 C1 14 1 3 8.5 3 Z M12.5 12.5 L17 17" },

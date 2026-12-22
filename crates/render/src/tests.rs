@@ -1,6 +1,6 @@
 use super::*;
 use flare_model::kurbo::Point;
-use flare_model::{Geometry, ImageAsset, Stroke};
+use flare_model::{Geometry, ImageAsset, ImageSpec, Stroke};
 
 const RED: Color = Color([255, 0, 0, 255]);
 const ONE: View = View {
@@ -182,6 +182,7 @@ fn draws_the_cropped_part_of_a_picture() {
         width: 10.0,
         height: 10.0,
         crop: Rect::new(1.0, 0.0, 2.0, 1.0),
+        nine: None,
     };
     add(&mut d, Content::Image { image: spec }, 0.0, 0.0);
     let mut r = Renderer::new();
@@ -323,4 +324,26 @@ fn draws_dashes_and_arrowheads() {
         Some(RED),
         "arrowhead is wider than the line"
     );
+}
+
+#[test]
+fn a_pattern_repeats_the_picture_across_the_fill() {
+    let mut d = Document::new(20.0, 20.0);
+    // Two pixels: red, then blue.
+    let rgba = vec![255, 0, 0, 255, 0, 0, 255, 255];
+    let image = d.add_image(ImageAsset {
+        bytes: Vec::new(),
+        width: 2,
+        height: 1,
+        rgba,
+    });
+    let style = Style {
+        fill: Some(Paint::Pattern { image, scale: 4.0 }),
+        stroke: None,
+    };
+    shape(&mut d, 20.0, 20.0, style, 0.0, 0.0);
+    let mut r = Renderer::new();
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    let red_at = |x: f64| r.pixel(x, 10.0).unwrap().0[0] > 200;
+    assert!(red_at(2.0) && !red_at(6.0) && red_at(10.0) && !red_at(14.0));
 }

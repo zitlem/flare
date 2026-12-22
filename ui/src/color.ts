@@ -15,15 +15,17 @@ export function parse(text: string, alpha = 255): Color | null {
 }
 
 export const firstColor = (paint: Paint): Color =>
-  paint.type === "solid" ? paint.color : (paint.stops[0]?.color ?? [0, 0, 0, 255]);
+  paint.type === "solid" ? paint.color
+  : paint.type === "pattern" ? [74, 144, 226, 255]
+  : (paint.stops[0]?.color ?? [0, 0, 0, 255]);
 
 /** The same colors as another kind of paint. */
-export function convert(paint: Paint | null, type: "none" | Paint["type"]): Paint | null {
+export function convert(paint: Paint | null, type: "none" | "solid" | "linear" | "radial"): Paint | null {
   if (type === "none") return null;
   const color = paint ? firstColor(paint) : ([74, 144, 226, 255] as Color);
   if (type === "solid") return { type, color };
   const stops =
-    paint && paint.type !== "solid"
+    paint && (paint.type === "linear" || paint.type === "radial")
       ? paint.stops
       : [
           { offset: 0, color },

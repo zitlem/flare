@@ -56,6 +56,8 @@ pub enum Tool {
     Lasso,
     /// Select connected pixels of like color.
     Wand,
+    /// Mark out parts of the canvas to export.
+    Slice,
 }
 
 /// Keys held during a pointer event.
@@ -171,6 +173,7 @@ enum Kind {
         id: NodeId,
         points: Vec<Point>,
     },
+    Slice,
 }
 
 pub(crate) struct Drag {
@@ -265,7 +268,7 @@ impl Session {
         let style = node.style()?;
         let ends = |p: &Paint| match p {
             Paint::Linear { from, to, .. } | Paint::Radial { from, to, .. } => Some((*from, *to)),
-            Paint::Solid { .. } => None,
+            Paint::Solid { .. } | Paint::Pattern { .. } => None,
         };
         let (stroke, (from, to)) = style
             .fill
@@ -321,6 +324,7 @@ impl Session {
             },
             Tool::Pen => self.press_pen(p, zoom),
             Tool::Knife => Some(Kind::Knife),
+            Tool::Slice => Some(Kind::Slice),
             Tool::Paint | Tool::Eraser => self.press_paint(p),
             Tool::Bucket => {
                 if let Some(id) = self.paint_target(p, false) {
@@ -893,7 +897,7 @@ impl Session {
                 self.crop_to(id, corner, p);
             }
             // The cut happens on release; until then only its line shows.
-            Kind::Knife | Kind::PixelBox { .. } => {}
+            Kind::Knife | Kind::PixelBox { .. } | Kind::Slice => {}
             Kind::Paint => self.extend_stroke(p),
             Kind::Lasso { points, .. } => {
                 if points.last().is_none_or(|l| l.distance(p) * zoom >= 2.0) {
@@ -1088,6 +1092,18 @@ impl Session {
             Kind::Marquee { .. } => return,
             Kind::Knife => {
                 self.knife(drag.start, p);
+                return;
+            }
+            Kind::Slice => {
+                if drag.moved {
+                    let (a, b) = (drag.start, p);
+                    self.run(crate::Command::AddSlice {
+                        x0: a.x,
+                        y0: a.y,
+                        x1: b.x,
+                        y1: b.y,
+                    });
+                }
                 return;
             }
             Kind::PixelBox { id } => {
@@ -1294,6 +1310,18 @@ impl Session {
         }
         if let Some(b) = self.scope.and_then(|g| self.document.world_bounds(g)) {
             marks.push(Mark::Marquee(b));
+        }
+        if self.tool == Tool::Slice {
+            marks.extend(self.document.slices.iter().map(|s| Mark::Marquee(s.area)));
+            if let Some(Drag {
+                kind: Kind::Slice,
+                start,
+                now,
+                ..
+            }) = &self.drag
+            {
+                marks.push(Mark::Marquee(Rect::from_points(*start, *now)));
+            }
         }
         if let Some(Drag {
             kind: Kind::Knife,

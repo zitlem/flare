@@ -54,6 +54,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             Some(("save", "Save", "CmdOrCtrl+S")),
             Some(("save-as", "Save As…", "CmdOrCtrl+Shift+S")),
             Some(("export", "Export…", "CmdOrCtrl+Shift+R")),
+            Some(("export-slices", "Export Slices…", "")),
             None,
             Some(("place-image", "Place Picture…", "CmdOrCtrl+R")),
             None,

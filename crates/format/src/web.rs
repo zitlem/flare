@@ -74,6 +74,37 @@ impl Svg<'_> {
     /// The `fill` or `stroke` attributes for a paint; gradient points are fractions of `area`.
     fn paint(&mut self, attribute: &str, paint: &Paint, area: Rect) -> String {
         match paint {
+            Paint::Pattern { image, scale } => {
+                let Some(asset) = self.document.images.get(image) else {
+                    return format!(" {attribute}=\"none\"");
+                };
+                let pixels = Pixels {
+                    width: asset.width,
+                    height: asset.height,
+                    rgba: asset.rgba.clone(),
+                };
+                let Ok(png) = crate::png(&pixels) else {
+                    return format!(" {attribute}=\"none\"");
+                };
+                let data = base64::engine::general_purpose::STANDARD.encode(png);
+                let (w, h) = (
+                    f64::from(asset.width) * scale,
+                    f64::from(asset.height) * scale,
+                );
+                let id = self.next();
+                let _ = write!(
+                    self.definitions,
+                    "<pattern id=\"{id}\" patternUnits=\"userSpaceOnUse\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\">\
+                     <image width=\"{}\" height=\"{}\" href=\"data:image/png;base64,{data}\"/></pattern>",
+                    n(area.x0),
+                    n(area.y0),
+                    n(w),
+                    n(h),
+                    n(w),
+                    n(h),
+                );
+                format!(" {attribute}=\"url(#{id})\"")
+            }
             Paint::Solid { color } => {
                 let color = self.color(*color);
                 let mut out = format!(" {attribute}=\"{}\"", hex(color));
@@ -227,21 +258,24 @@ impl Svg<'_> {
             ("image/png", crate::png(&pixels)?)
         };
         let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-        let crop = image.crop;
-        // A nested viewport shows just the cropped part.
-        let _ = write!(
-            self.body,
-            "<svg width=\"{}\" height=\"{}\" viewBox=\"{} {} {} {}\" preserveAspectRatio=\"none\">\
-             <image width=\"{}\" height=\"{}\" href=\"data:{mime};base64,{data}\"/></svg>",
-            n(image.width),
-            n(image.height),
-            n(crop.x0),
-            n(crop.y0),
-            n(crop.width()),
-            n(crop.height()),
-            asset.width,
-            asset.height,
-        );
+        // A nested viewport shows just one part; nine-slice pictures have nine.
+        for (from, into) in image.parts() {
+            let _ = write!(
+                self.body,
+                "<svg x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" viewBox=\"{} {} {} {}\" preserveAspectRatio=\"none\">\
+                 <image width=\"{}\" height=\"{}\" href=\"data:{mime};base64,{data}\"/></svg>",
+                n(into.x0),
+                n(into.y0),
+                n(into.width()),
+                n(into.height()),
+                n(from.x0),
+                n(from.y0),
+                n(from.width()),
+                n(from.height()),
+                asset.width,
+                asset.height,
+            );
+        }
         Ok(())
     }
 
@@ -394,6 +428,7 @@ fn css_paint(paint: &Paint, width: f64, height: f64) -> String {
             .join(", ")
     };
     match paint {
+        Paint::Pattern { .. } => "/* a repeated picture */ transparent".into(),
         Paint::Solid { color } => css_color(*color),
         Paint::Linear {
             from,
@@ -475,6 +510,7 @@ pub fn css(node: &Node) -> String {
                         Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => {
                             stops.first().map_or(Color::BLACK, |s| s.color)
                         }
+                        Paint::Pattern { .. } => Color::BLACK,
                     };
                     let _ = writeln!(out, "border: {}px {line} {};", n(s.width), css_color(color));
                 }

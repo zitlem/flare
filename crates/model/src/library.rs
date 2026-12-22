@@ -123,6 +123,7 @@ impl Document {
             background: Color::CLEAR,
             layers: vec![Arc::new(layer)],
             guides: Vec::new(),
+            slices: Vec::new(),
             master: false,
             symbol: Some(number),
         });

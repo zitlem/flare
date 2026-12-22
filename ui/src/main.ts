@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { Core } from "./core";
 import { ask, choose, popup } from "./dialogs";
+import { askExport } from "./export";
 import { button, h, select } from "./dom";
 import * as Files from "./files";
 import { families, listFonts, loadFont } from "./fonts";
@@ -165,10 +166,10 @@ function showState(doc: Doc, lists: boolean) {
   // Rebuilding the panel would take the keyboard away, so only do it when it differs.
   const key = JSON.stringify([doc.id, state.selection, state.fill, state.stroke, state.strokeWidth, state.width,
     state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, families.length, state.tool, state.brushSize, state.hardness,
-    state.tolerance, state.pixelSelection]);
+    state.tolerance, state.pixelSelection, state.slices]);
   if (key !== shownPanel && !(state.dragging && !state.selection)) {
     shownPanel = key;
-    element("properties").replaceChildren(...properties(state, run, families));
+    element("properties").replaceChildren(...properties(state, run, families, choosePattern));
   }
   if (lists) {
     showPages(state);
@@ -364,30 +365,50 @@ async function save(doc: Doc, as = false): Promise<boolean> {
   }
 }
 
+const FORMATS: [string, string][] = [
+  ["png", "PNG"], ["jpg", "JPEG"], ["webp", "WebP (lossless)"], ["gif", "GIF"], ["svg", "SVG"],
+];
+
 async function exportPicture() {
   const doc = current();
   if (!doc) return;
   editor?.finish();
-  const answer = await ask("Export", [
-    {
-      key: "format", label: "Format", value: "png",
-      options: [["png", "PNG"], ["jpg", "JPEG"], ["webp", "WebP (lossless)"], ["gif", "GIF"], ["svg", "SVG"]],
-    },
-    { key: "scale", label: "Scale (1, 2, 3)", value: "1" },
-    { key: "quality", label: "JPEG quality", value: "90" },
-  ], "Export…");
+  await needFonts(doc);
+  const answer = await askExport(FORMATS, (format, scale, quality) =>
+    core.call<Uint8Array>("export", [doc.id, format, scale, quality]),
+  );
   if (!answer) return;
-  const extension = answer.format;
-  // SVG has no pixels to multiply.
-  const scale = extension === "svg" ? 1 : Math.min(10, Math.max(0.1, Number(answer.scale) || 1));
+  const { extension, scale, bytes } = answer;
   const chosen = await Files.pickSave(scale === 1 ? doc.name : `${doc.name}@${scale}x`, extension);
   if (!chosen) return;
   try {
-    await needFonts(doc);
-    const quality = Math.round(Math.min(100, Math.max(1, Number(answer.quality) || 90)));
-    const bytes = await core.call<Uint8Array>("export", [doc.id, extension, scale, quality]);
     await Files.writeFile(chosen.path, bytes, false);
     status.textContent = `Exported ${chosen.name}`;
+  } catch (error) {
+    await choose("Could not export", String(error), ["OK"]);
+  }
+}
+
+async function exportSlices() {
+  const doc = current();
+  const slices = doc?.state?.slices ?? [];
+  if (!doc || !slices.length) return void choose("Export slices", "Mark out parts of the canvas with the Slice tool first.", ["OK"]);
+  editor?.finish();
+  await needFonts(doc);
+  const answer = await askExport(FORMATS.filter(([f]) => f !== "svg"), (format, scale, quality) =>
+    core.call<Uint8Array>("export_slice", [doc.id, 0, format, scale, quality]),
+  );
+  if (!answer) return;
+  const folder = await Files.pickFolder();
+  if (!folder) return;
+  const { extension, scale, quality } = answer;
+  try {
+    for (const [index, [name]] of slices.entries()) {
+      const bytes = await core.call<Uint8Array>("export_slice", [doc.id, index, extension, scale, quality]);
+      const suffix = scale === 1 ? "" : `@${scale}x`;
+      await Files.writeInFolder(folder.path, `${name}${suffix}.${extension}`, bytes);
+    }
+    status.textContent = `Exported ${slices.length} slices to ${folder.name}`;
   } catch (error) {
     await choose("Could not export", String(error), ["OK"]);
   }
@@ -542,6 +563,15 @@ async function pasteFiles(files: File[]) {
   }
 }
 
+function choosePattern() {
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp" });
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (file) await call("add_pattern", [new Uint8Array(await file.arrayBuffer())]);
+  };
+  input.click();
+}
+
 function chooseImage() {
   const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true });
   input.onchange = () => void placeFiles(input.files ?? []);
@@ -566,6 +596,7 @@ const commands: Record<string, () => void> = {
     if (doc) void save(doc, true);
   },
   export: () => void exportPicture().catch(report),
+  "export-slices": () => void exportSlices().catch(report),
   "copy-svg": () => void copyAs("selection_svg", "SVG").catch(report),
   "copy-css": () => void copyAs("selection_css", "CSS").catch(report),
   quit: () => void quit().catch(report),

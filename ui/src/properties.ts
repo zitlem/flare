@@ -24,7 +24,14 @@ function colorField(color: Color, apply: (color: Color) => void): HTMLElement {
   return h("div", { className: "color" }, picker, text, alpha, "%");
 }
 
-function paintEditor(title: string, paint: Paint | null, apply: (paint: Paint | null) => void): HTMLElement {
+type Kind = "none" | "solid" | "linear" | "radial";
+
+function paintEditor(
+  title: string,
+  paint: Paint | null,
+  apply: (paint: Paint | null) => void,
+  pattern?: () => void,
+): HTMLElement {
   const kinds: [string, string][] = [
     ["none", "None"], ["solid", "Solid"], ["linear", "Linear"], ["radial", "Radial"],
   ];
@@ -35,10 +42,21 @@ function paintEditor(title: string, paint: Paint | null, apply: (paint: Paint | 
       "div",
       { className: "row" },
       h("h3", {}, title),
-      select(kinds, paint?.type ?? "none", (kind) => apply(convert(paint, kind as "none" | Paint["type"]))),
+      select(
+        pattern ? [...kinds, ["pattern", "Pattern…"]] : kinds,
+        paint?.type ?? "none",
+        (kind) => (kind === "pattern" ? pattern!() : apply(convert(paint, kind as Kind))),
+      ),
     ),
   );
   if (!paint) return box;
+  if (paint.type === "pattern") {
+    box.append(
+      number("Tile %", paint.scale * 100, (v) => apply({ ...paint, scale: Math.min(10000, Math.max(1, v)) / 100 })),
+      button("Change picture…", "Choose another picture", () => pattern?.()),
+    );
+    return box;
+  }
   if (paint.type === "solid") {
     box.append(
       colorField(paint.color, (color) => apply({ type: "solid", color })),
@@ -81,9 +99,10 @@ function paintEditor(title: string, paint: Paint | null, apply: (paint: Paint | 
 
 const row = (...children: (Node | null | false)[]) => h("div", { className: "row" }, ...children);
 
-export function properties(state: State, run: Run, fonts: string[]): Node[] {
+export function properties(state: State, run: Run, fonts: string[], pattern: () => void): Node[] {
   const out: Node[] = [];
   const s = state.selection;
+  if (state.tool === "slice" || state.slices.length) out.push(sliceList(state, run));
   if (["paint", "eraser", "bucket", "marquee", "lasso", "wand"].includes(state.tool)) out.push(paintOptions(state, run));
   if (!s) {
     out.push(
@@ -166,13 +185,14 @@ export function properties(state: State, run: Run, fonts: string[]): Node[] {
       ),
     );
     if (s.text) out.push(textSection(s.text, run, fonts));
+    if (s.nine) out.push(nineSlice(s.nine, run));
   }
   // With nothing selected these are the settings for the next object.
   if (!s || s.painted) {
     const fill = s ? s.fill : state.fill;
     const stroke = s ? s.stroke : state.stroke;
     const width = s ? s.strokeWidth : state.strokeWidth;
-    out.push(paintEditor("Fill", fill, (paint) => run({ cmd: "setFill", paint })));
+    out.push(paintEditor("Fill", fill, (paint) => run({ cmd: "setFill", paint }), s ? pattern : undefined));
     const editor = paintEditor("Stroke", stroke, (paint) => run({ cmd: "setStroke", paint }));
     if (stroke) editor.append(number("Width", width, (value) => run({ cmd: "setStrokeWidth", value }), { min: "0" }));
     if (stroke && s?.line) editor.append(...lineStyle(s.line, run));
@@ -321,4 +341,28 @@ function paintOptions(state: State, run: Run): HTMLElement {
         button("Deselect pixels", "Esc", () => run({ cmd: "clearPixelSelection" })),
       ),
   );
+}
+
+function nineSlice(nine: [number, number, number, number], run: Run): HTMLElement {
+  const [left, top, right, bottom] = nine;
+  const set = (change: Partial<Record<"left" | "top" | "right" | "bottom", number>>) =>
+    run({ cmd: "setNine", left, top, right, bottom, ...change });
+  return h(
+    "section",
+    {},
+    h("h3", {}, "Nine-slice borders"),
+    row(number("L", left, (v) => set({ left: v })), number("T", top, (v) => set({ top: v }))),
+    row(number("R", right, (v) => set({ right: v })), number("B", bottom, (v) => set({ bottom: v }))),
+  );
+}
+
+function sliceList(state: State, run: Run): HTMLElement {
+  const box = h("section", {}, h("h3", {}, "Slices"));
+  if (!state.slices.length) box.append(h("span", {}, "Drag on the canvas to make one."));
+  state.slices.forEach(([name, width, height], index) => {
+    const field = h("input", { type: "text", value: name, size: 10 });
+    field.addEventListener("change", () => run({ cmd: "renameSlice", index, name: field.value.trim() }));
+    box.append(row(field, h("span", {}, `${width}×${height}`), button("×", "Delete slice", () => run({ cmd: "deleteSlice", index }))));
+  });
+  return box;
 }

@@ -202,6 +202,7 @@ impl Engine {
             width: w * k,
             height: h * k,
             crop: Rect::new(0.0, 0.0, w, h),
+            nine: None,
         };
         let mut node = document.new_node(name, Content::Image { image: spec });
         node.transform = Affine::translate((
@@ -285,6 +286,65 @@ impl Engine {
             _ => flare_format::png(&pixels),
         }
         .map_err(error)
+    }
+
+    /// One slice of the current page in a picture format.
+    pub fn export_slice(
+        &mut self,
+        id: u32,
+        index: usize,
+        format: &str,
+        scale: f64,
+        quality: u8,
+    ) -> Result<Vec<u8>, JsError> {
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let slice = session
+            .document()
+            .slices
+            .get(index)
+            .ok_or_else(|| JsError::new("no such slice"))?;
+        let area = slice.area;
+        // Draw the page with the canvas moved onto the slice.
+        let mut document = session.document().clone();
+        let by = Affine::translate(-area.origin().to_vec2());
+        for layer in &mut document.layers {
+            let layer = std::sync::Arc::make_mut(layer);
+            layer.transform = by * layer.transform;
+        }
+        (document.width, document.height) = (area.width(), area.height());
+        let matte = (format == "jpg").then_some(Color::WHITE);
+        let (width, height, rgba) = self
+            .renderer
+            .export(&document, &mut self.text, scale, matte)
+            .ok_or_else(|| JsError::new("that size is too large to export"))?;
+        let pixels = Pixels {
+            width,
+            height,
+            rgba,
+        };
+        match format {
+            "jpg" => flare_format::jpeg(&pixels, quality),
+            "webp" => flare_format::webp(&pixels),
+            "gif" => flare_format::gif(&pixels),
+            _ => flare_format::png(&pixels),
+        }
+        .map_err(error)
+    }
+
+    /// Fills the selection with a repeated picture.
+    pub fn add_pattern(&mut self, id: u32, bytes: Vec<u8>) -> Result<(), JsError> {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return Ok(());
+        };
+        let asset = decode(bytes).map_err(error)?;
+        let image = session.document_mut().add_image(asset);
+        session.run(Command::SetFill {
+            paint: Some(Paint::Pattern { image, scale: 1.0 }),
+        });
+        Ok(())
     }
 
     /// The selected objects as SVG, cut to their size. Empty with nothing selected.

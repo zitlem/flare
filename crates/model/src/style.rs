@@ -44,6 +44,13 @@ pub enum Paint {
         /// The colors.
         stops: Vec<GradientStop>,
     },
+    /// A picture repeated.
+    Pattern {
+        /// Which stored picture.
+        image: u32,
+        /// Size of one tile as a multiple of the picture.
+        scale: f64,
+    },
     /// Colors spreading from a center.
     Radial {
         /// Where offset 0 is.

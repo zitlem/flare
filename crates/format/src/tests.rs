@@ -18,6 +18,7 @@ fn drawing() -> Document {
         width: 2.0,
         height: 1.0,
         crop: Rect::new(0.0, 0.0, 2.0, 1.0),
+        nine: None,
     };
     let node = d.new_node("photo", Content::Image { image: spec });
     let layer = d.layers[0].id;

@@ -13,7 +13,7 @@ mod web;
 
 pub use web::{css, svg};
 
-use flare_model::{Content, Document, ImageAsset, ImageSpec, Node, Raster, kurbo::Rect};
+use flare_model::{Content, Document, ImageAsset, ImageSpec, Node, Paint, Raster, kurbo::Rect};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read, Write};
@@ -178,6 +178,13 @@ fn used_images(nodes: &[Arc<Node>], used: &mut BTreeSet<u32>) {
         if let Content::Image { image } = &node.content {
             used.insert(image.image);
         }
+        if let Some(style) = node.style() {
+            for paint in [style.fill.as_ref(), style.stroke.as_ref().map(|s| &s.paint)] {
+                if let Some(Paint::Pattern { image, .. }) = paint {
+                    used.insert(*image);
+                }
+            }
+        }
         used_images(node.children(), used);
     }
 }
@@ -330,6 +337,7 @@ fn flat(asset: ImageAsset, name: &str) -> Document {
         width: w,
         height: h,
         crop: Rect::new(0.0, 0.0, w, h),
+        nine: None,
     };
     let node = document.new_node(name, Content::Image { image: spec });
     let layer = document.layers[0].id;

@@ -43,6 +43,15 @@ pub struct Guide {
     pub position: f64,
 }
 
+/// A named part of the canvas that is exported as its own picture.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Slice {
+    /// Its file name, without the ending.
+    pub name: String,
+    /// The part of the canvas.
+    pub area: Rect,
+}
+
 /// The bytes of a placed picture, exactly as they were imported.
 #[derive(Debug)]
 pub struct ImageAsset {
@@ -89,6 +98,9 @@ pub struct Document {
     /// Looks saved under names.
     #[serde(default)]
     pub styles: Vec<SavedStyle>,
+    /// Export slices of the current page.
+    #[serde(default)]
+    pub slices: Vec<Slice>,
     /// Placed pictures by number. Saved beside the description, not inside it.
     #[serde(skip)]
     pub images: BTreeMap<u32, Arc<ImageAsset>>,
@@ -123,6 +135,7 @@ impl Document {
             page: 0,
             symbol: None,
             styles: Vec::new(),
+            slices: Vec::new(),
             images: BTreeMap::new(),
         };
         let layer = document.new_node("Layer 1", Content::layer(Vec::new()));

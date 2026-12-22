@@ -5,6 +5,7 @@ export type Point = { x: number; y: number };
 export type Stop = { offset: number; color: Color };
 export type Paint =
   | { type: "solid"; color: Color }
+  | { type: "pattern"; image: number; scale: number }
   | { type: "linear" | "radial"; from: Point; to: Point; stops: Stop[] };
 
 export type TextSpec = {
@@ -65,6 +66,7 @@ export type Selection = {
   effects: Effect[];
   text: TextSpec | null;
   styleId: number | null;
+  nine: [number, number, number, number] | null;
 };
 
 export type LayerRow = {
@@ -113,6 +115,7 @@ export type State = {
   hardness: number;
   tolerance: number;
   pixelSelection: boolean;
+  slices: [string, number, number][];
   measures: { from: [number, number]; to: [number, number]; value: number }[];
 };
 

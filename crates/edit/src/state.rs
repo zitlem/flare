@@ -32,6 +32,7 @@ pub struct SelectionInfo {
     pub effects: Vec<Effect>,
     pub text: Option<TextSpec>,
     pub style_id: Option<u32>,
+    pub nine: Option<[f64; 4]>,
 }
 
 /// A line of the layer list.
@@ -114,6 +115,8 @@ pub struct State {
     pub hardness: f64,
     pub tolerance: u8,
     pub pixel_selection: bool,
+    /// Name, width and height of each slice.
+    pub slices: Vec<(String, f64, f64)>,
     pub measures: Vec<Measure>,
 }
 
@@ -211,6 +214,10 @@ impl Session {
             blend: node.blend,
             effects: node.effects.clone(),
             style_id: node.style_id,
+            nine: match &node.content {
+                Content::Image { image } => Some(image.nine.unwrap_or_default()),
+                _ => None,
+            },
             text: match &node.content {
                 Content::Text { text, .. } => Some(text.clone()),
                 _ => None,
@@ -237,6 +244,7 @@ impl Session {
                         Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => {
                             stops.first()?.color
                         }
+                        Paint::Pattern { .. } => Color([128, 128, 128, 255]),
                     })
                 });
                 let view_box = shape.as_ref().map(|(o, _)| {
@@ -343,6 +351,12 @@ impl Session {
             hardness: set.hardness,
             tolerance: set.tolerance,
             pixel_selection: self.pixels.is_some(),
+            slices: self
+                .document
+                .slices
+                .iter()
+                .map(|s| (s.name.clone(), s.area.width(), s.area.height()))
+                .collect(),
             measures: self.measures(),
         }
     }

@@ -10,8 +10,8 @@ pub use marks::Mark;
 
 use flare_model::kurbo::{self, Affine, BezPath, Circle, Point, Rect, Shape as _};
 use flare_model::{
-    Blend, Cap, Color, Content, Document, Effect, ImageSpec, Join, Node, NodeId, Paint, Stroke,
-    Style, TextSpec, arrow_size,
+    Blend, Cap, Color, Content, Document, Effect, Join, Node, NodeId, Paint, Stroke, Style,
+    TextSpec, arrow_size,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -105,7 +105,12 @@ fn color(Color([r, g, b, a]): Color) -> peniko::Color {
 }
 
 /// Sets a fill or line paint; gradient positions are fractions of `area`.
-fn set_paint(context: &mut RenderContext, paint: &Paint, area: Rect) {
+fn set_paint(
+    context: &mut RenderContext,
+    paint: &Paint,
+    area: Rect,
+    pattern: Option<&Arc<Pixmap>>,
+) {
     let place = |f: Point| Point::new(area.x0 + f.x * area.width(), area.y0 + f.y * area.height());
     let stops = |stops: &[flare_model::GradientStop]| {
         let mut list: Vec<(f32, peniko::Color)> = stops
@@ -117,6 +122,25 @@ fn set_paint(context: &mut RenderContext, paint: &Paint, area: Rect) {
     };
     match paint {
         Paint::Solid { color: c } => context.set_paint(color(*c)),
+        Paint::Pattern { scale, .. } => {
+            let Some(pixmap) = pattern else {
+                context.set_paint(peniko::Color::TRANSPARENT);
+                return;
+            };
+            let scale = scale.clamp(0.01, 100.0);
+            context.set_paint_transform(
+                Affine::translate(area.origin().to_vec2()) * Affine::scale(scale),
+            );
+            context.set_paint(Image {
+                image: ImageSource::Pixmap(pixmap.clone()),
+                sampler: ImageSampler {
+                    x_extend: peniko::Extend::Repeat,
+                    y_extend: peniko::Extend::Repeat,
+                    quality: ImageQuality::Medium,
+                    ..Default::default()
+                },
+            });
+        }
         Paint::Linear { from, to, stops: s } | Paint::Radial { from, to, stops: s } => {
             let list = stops(s);
             if list.len() < 2 {
@@ -161,6 +185,7 @@ fn adjusted_paint(paint: &Paint, adjust: &[[f64; 3]]) -> Paint {
                     .iter_mut()
                     .for_each(|s| s.color = adjusted(s.color, adjust));
             }
+            Paint::Pattern { .. } => {}
         }
     }
     paint
@@ -276,18 +301,30 @@ fn paint_path(
     style: &Style,
     area: Rect,
     adjust: &[[f64; 3]],
+    patterns: &HashMap<u32, Arc<Pixmap>>,
 ) {
+    let found = |paint: &Paint| match paint {
+        Paint::Pattern { image, .. } => patterns.get(image),
+        _ => None,
+    };
     if let Some(fill) = &style.fill {
-        set_paint(context, &adjusted_paint(fill, adjust), area);
+        set_paint(context, &adjusted_paint(fill, adjust), area, found(fill));
         context.fill_path(path);
+        context.reset_paint_transform();
     }
     if let Some(stroke) = style.stroke.as_ref().filter(|s| s.width > 0.0) {
-        set_paint(context, &adjusted_paint(&stroke.paint, adjust), area);
+        set_paint(
+            context,
+            &adjusted_paint(&stroke.paint, adjust),
+            area,
+            found(&stroke.paint),
+        );
         context.set_stroke(line_style(stroke));
         context.stroke_path(path);
         if stroke.start_arrow || stroke.end_arrow {
             context.fill_path(&arrowheads(path, stroke));
         }
+        context.reset_paint_transform();
     }
 }
 
@@ -386,8 +423,8 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn picture(&mut self, spec: &ImageSpec) -> Option<Arc<Pixmap>> {
-        let asset = self.document.images.get(&spec.image)?;
+    fn picture(&mut self, image: u32) -> Option<Arc<Pixmap>> {
+        let asset = self.document.images.get(&image)?;
         let adjustments: Vec<u64> = self.adjust.iter().flatten().map(|v| v.to_bits()).collect();
         let key = (Arc::as_ptr(asset) as usize, adjustments);
         if let Some(found) = self.pictures.get(&key) {
@@ -423,6 +460,18 @@ impl Walk<'_> {
 
     fn pop(&mut self, layers: usize) {
         (0..layers).for_each(|_| self.context.pop_layer());
+    }
+
+    /// The pictures a style repeats, ready to paint.
+    fn patterns(&mut self, style: &Style) -> HashMap<u32, Arc<Pixmap>> {
+        [style.fill.as_ref(), style.stroke.as_ref().map(|s| &s.paint)]
+            .into_iter()
+            .filter_map(|p| match p {
+                Some(&Paint::Pattern { image, .. }) => Some(image),
+                _ => None,
+            })
+            .filter_map(|image| Some((image, self.picture(image)?)))
+            .collect()
     }
 
     fn node(&mut self, node: &Node, parent: Affine) {
@@ -494,29 +543,33 @@ impl Walk<'_> {
         self.context.set_transform(to);
         match &node.content {
             Content::Shape { style, .. } | Content::Boolean { style, .. } => {
-                paint_path(self.context, &outline, style, area, &self.adjust);
+                let patterns = self.patterns(style);
+                paint_path(self.context, &outline, style, area, &self.adjust, &patterns);
             }
             Content::Text { text, style } => {
                 let glyphs = self.text.outline(text);
-                paint_path(self.context, &glyphs, style, area, &self.adjust);
+                let patterns = self.patterns(style);
+                paint_path(self.context, &glyphs, style, area, &self.adjust, &patterns);
             }
             Content::Image { image } => {
-                if let Some(pixmap) = self.picture(image) {
-                    let crop = image.crop;
-                    let kx = image.width / crop.width().max(1e-9);
-                    let ky = image.height / crop.height().max(1e-9);
-                    self.context.set_transform(
-                        to * Affine::scale_non_uniform(kx, ky)
-                            * Affine::translate(-crop.origin().to_vec2()),
-                    );
-                    self.context.set_paint(Image {
-                        image: ImageSource::Pixmap(pixmap),
-                        sampler: ImageSampler {
-                            quality: ImageQuality::Medium,
-                            ..Default::default()
-                        },
-                    });
-                    self.context.fill_rect(&crop);
+                if let Some(pixmap) = self.picture(image.image) {
+                    for (from, into) in image.parts() {
+                        let kx = into.width() / from.width().max(1e-9);
+                        let ky = into.height() / from.height().max(1e-9);
+                        self.context.set_transform(
+                            to * Affine::translate(into.origin().to_vec2())
+                                * Affine::scale_non_uniform(kx, ky)
+                                * Affine::translate(-from.origin().to_vec2()),
+                        );
+                        self.context.set_paint(Image {
+                            image: ImageSource::Pixmap(pixmap.clone()),
+                            sampler: ImageSampler {
+                                quality: ImageQuality::Medium,
+                                ..Default::default()
+                            },
+                        });
+                        self.context.fill_rect(&from);
+                    }
                 }
             }
             Content::Bitmap {

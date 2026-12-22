@@ -1,7 +1,7 @@
 //! Several pages in one file. The page being worked on lives in the document's own fields, so
 //! everything that edits a document edits the current page; the others wait in `others`.
 
-use crate::{Color, Content, Document, Guide, Node};
+use crate::{Color, Content, Document, Guide, Node, Slice};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -20,6 +20,9 @@ pub struct Page {
     pub layers: Vec<Arc<Node>>,
     /// Ruler guides.
     pub guides: Vec<Guide>,
+    /// Export slices.
+    #[serde(default)]
+    pub slices: Vec<Slice>,
     /// Shown beneath every other page.
     pub master: bool,
     /// The number of the symbol this page is the inside of.
@@ -61,6 +64,7 @@ impl Document {
             background: self.background,
             layers: self.layers.clone(),
             guides: self.guides.clone(),
+            slices: self.slices.clone(),
             master: self.master,
             symbol: self.symbol,
         }
@@ -73,6 +77,7 @@ impl Document {
         self.background = page.background;
         self.layers = page.layers;
         self.guides = page.guides;
+        self.slices = page.slices;
         self.master = page.master;
         self.symbol = page.symbol;
     }
@@ -102,6 +107,7 @@ impl Document {
         self.page_name = name;
         self.layers = vec![Arc::new(layer)];
         self.guides.clear();
+        self.slices.clear();
         self.master = false;
         self.symbol = None;
     }

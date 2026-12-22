@@ -154,6 +154,50 @@ pub async fn pick_save(
     Ok(Some(chosen(&path)))
 }
 
+/// A folder to write several files into.
+#[tauri::command]
+pub async fn pick_folder(
+    app: AppHandle,
+    allowed: State<'_, Allowed>,
+) -> Result<Option<Chosen>, String> {
+    let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let path = folder.into_path().map_err(text)?;
+    allow(&allowed, &path);
+    Ok(Some(chosen(&path)))
+}
+
+/// A file name that stays inside its folder.
+fn plain_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "/\\:".contains(c) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let cleaned = cleaned.trim_start_matches('.').trim();
+    if cleaned.is_empty() {
+        "slice".into()
+    } else {
+        cleaned.chars().take(100).collect()
+    }
+}
+
+#[tauri::command]
+pub async fn write_in_folder(
+    allowed: State<'_, Allowed>,
+    request: Request<'_>,
+) -> Result<(), String> {
+    let folder = check(&allowed, &header(&request, "folder").ok_or("no folder")?)?;
+    let name = plain_name(&header(&request, "name").ok_or("no name")?);
+    write_atomic(&folder.join(name), body(&request)?)
+}
+
 #[tauri::command]
 pub async fn read_file(
     app: AppHandle,
@@ -334,6 +378,13 @@ mod tests {
     #[test]
     fn header_names_are_decoded() {
         assert_eq!(decode_header("a%20b%C3%A9%zz%"), "a bé%zz%");
+    }
+
+    #[test]
+    fn slice_names_cannot_leave_the_folder() {
+        assert_eq!(plain_name("../../etc/passwd"), "-..-etc-passwd");
+        assert_eq!(plain_name("..."), "slice");
+        assert_eq!(plain_name("button@2x.png"), "button@2x.png");
     }
 
     #[test]

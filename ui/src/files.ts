@@ -31,6 +31,9 @@ export const autosaveRead = async (key: string) =>
   new Uint8Array(await invoke<ArrayBuffer>("autosave_read", { key }));
 
 export const copyPicture = (data: Uint8Array) => invoke("copy_picture", data);
+export const pickFolder = () => invoke<Chosen | null>("pick_folder");
+export const writeInFolder = (folder: string, name: string, data: Uint8Array) =>
+  invoke("write_in_folder", data, { headers: { folder: encodeURIComponent(folder), name: encodeURIComponent(name) } });
 export const copyText = (text: string) => invoke("copy_text", { text });
 export const quit = () => invoke("quit");
 

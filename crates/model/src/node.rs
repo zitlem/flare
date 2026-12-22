@@ -55,6 +55,10 @@ pub struct ImageSpec {
     pub height: f64,
     /// Part of the original shown, in its pixels.
     pub crop: Rect,
+    /// Nine-slice borders in pixels of the original: left, top, right, bottom. When resized,
+    /// the corners keep their size and only the middle stretches.
+    #[serde(default)]
+    pub nine: Option<[f64; 4]>,
 }
 
 /// What a node is.
@@ -353,5 +357,81 @@ impl Node {
                 self.local_box().is_some_and(|b| b.contains(local))
             }
         }
+    }
+}
+
+impl ImageSpec {
+    /// The pieces to draw: a part of the original and where it goes in the node's box.
+    pub fn parts(&self) -> Vec<(Rect, Rect)> {
+        let whole = Rect::new(0.0, 0.0, self.width, self.height);
+        let Some([left, top, right, bottom]) = self.nine else {
+            return vec![(self.crop, whole)];
+        };
+        let c = self.crop;
+        // Borders cannot cross, and shrink together if the box is smaller than they are.
+        let fit = |a: f64, b: f64, length: f64| {
+            let (a, b) = (a.max(0.0), b.max(0.0));
+            let k = if a + b > length {
+                length / (a + b)
+            } else {
+                1.0
+            };
+            (a * k, b * k)
+        };
+        let (sl, sr) = fit(left, right, c.width());
+        let (st, sb) = fit(top, bottom, c.height());
+        let (dl, dr) = fit(sl, sr, self.width);
+        let (dt, db) = fit(st, sb, self.height);
+        let xs = [
+            (c.x0, c.x0 + sl, 0.0, dl),
+            (c.x0 + sl, c.x1 - sr, dl, self.width - dr),
+            (c.x1 - sr, c.x1, self.width - dr, self.width),
+        ];
+        let ys = [
+            (c.y0, c.y0 + st, 0.0, dt),
+            (c.y0 + st, c.y1 - sb, dt, self.height - db),
+            (c.y1 - sb, c.y1, self.height - db, self.height),
+        ];
+        let mut out = Vec::new();
+        for (sx0, sx1, dx0, dx1) in xs {
+            for (sy0, sy1, dy0, dy1) in ys {
+                if sx1 > sx0 && sy1 > sy0 && dx1 > dx0 && dy1 > dy0 {
+                    out.push((Rect::new(sx0, sy0, sx1, sy1), Rect::new(dx0, dy0, dx1, dy1)));
+                }
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nine_slice_corners_keep_their_size() {
+        let spec = ImageSpec {
+            image: 1,
+            width: 100.0,
+            height: 60.0,
+            crop: Rect::new(0.0, 0.0, 30.0, 30.0),
+            nine: Some([10.0; 4]),
+        };
+        let parts = spec.parts();
+        assert_eq!(parts.len(), 9);
+        assert_eq!(
+            parts[0],
+            (
+                Rect::new(0.0, 0.0, 10.0, 10.0),
+                Rect::new(0.0, 0.0, 10.0, 10.0)
+            )
+        );
+        assert_eq!(
+            parts[4],
+            (
+                Rect::new(10.0, 10.0, 20.0, 20.0),
+                Rect::new(10.0, 10.0, 90.0, 50.0)
+            )
+        );
     }
 }
