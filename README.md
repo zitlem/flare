@@ -24,7 +24,11 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Paint:** solid, linear and radial fills and strokes, opacity, eyedropper, swatches, dashes,
   caps, joins, arrowheads, blend modes, live shadow, glow, blur and color adjust, saved styles.
 - **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages
-  with a shared master page, outline stroke, convert to path.
+  with a shared master page, outline stroke, convert to path, text on a path, pattern fills.
+- **Bitmaps:** paint, erase, fill, rectangle and lasso selection, magic wand, feather, flatten a
+  selection to a bitmap, nine-slice scaling of placed pictures.
+- **Edit paths:** knife, join, skew; distances to neighbours show while dragging.
+- **Slices:** mark parts of the canvas and export them all at once, with a preview and file size.
 - **Canvas:** rulers, guides, grid, snapping, pixel preview, trim, dark and light theme.
 - **Files:** `.fl.png` (a normal PNG that keeps the editable drawing), PNG, JPEG, WebP and GIF
   export at any scale, SVG export, copy as SVG or CSS, autosave and recovery, recent files, drag and drop, paste from other apps.
@@ -33,7 +37,7 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 
 | Action | How |
 |---|---|
-| Tools | V pointer, A points, R rectangle, E ellipse, Q polygon, S star, N line, P pen, Y pencil, B brush, T text, G gradient, C crop, I eyedropper, H hand, Z zoom |
+| Tools | V pointer, A points, R rectangle, E ellipse, Q polygon, S star, N line, P pen, Y pencil, B brush, T text, G gradient, C crop, K knife, J paint, D eraser, F fill, M marquee, L lasso, W wand, X slice, I eyedropper, H hand, Z zoom. Change them in View > Tool Keys |
 | Pan | Two-finger scroll, or drag with space or the middle button |
 | Zoom | Pinch, ⌘ scroll, ⌘+ and ⌘−; ⌘0 fit, ⌘1 actual size |
 | Modifiers | Shift keeps proportions or angles; Option draws from the centre or duplicates |
@@ -49,9 +53,11 @@ Other shortcuts are shown in the menus. 100% means one drawing pixel is one scre
   cannot be exported at full size.
 - Groups and sublayers nest at most 24 deep.
 - Saved swatches, automatic updates and notarization are not built.
-- From 2.0, not built yet: bitmap painting and selections, pattern fills, bitmap masks, bevel,
-  nine-slice, slices and export preview, smart guides, skew and distort, knife, join, reshape,
-  mixed text styles, text on a path, dockable panels, custom shortcuts, a Windows installer.
+- From 2.0, not built yet: mixed styles within one text, free four-corner distort, reshape,
+  bitmap masks, bevel, equal-spacing snapping, dockable panels, changing menu shortcuts, and a
+  Windows installer (it needs a Windows machine to build and test).
+- Painting works on bitmaps of up to about 16 million pixels.
+- Text on a path uses the first line and starts where the path starts.
 - Masks cut with a shape only. Text is exported to SVG as outlines.
 - To change a symbol, double-click an instance; its page opens. Choose your page again to go back.
 
