@@ -215,6 +215,17 @@ function play() {
   next();
 }
 
+function playButton(): HTMLElement {
+  const b = button(playing ? "Stop" : "Play", "Play the animation", () => {
+    if (playing) return void stopPlaying();
+    play();
+    b.textContent = "Stop";
+    b.dataset.playing = "";
+  });
+  if (playing) b.dataset.playing = "";
+  return b;
+}
+
 /** The frames of the page: which one shows, how long, and playing them. */
 function statesRow(state: State): HTMLElement {
   const go = (index: number) => run({ cmd: "goToState", index: (index + state.states) % state.states });
@@ -229,12 +240,14 @@ function statesRow(state: State): HTMLElement {
     many && button("−", "Delete this state", () => run({ cmd: "deleteState" })),
     many && number("ms", state.delay, (ms) => run({ cmd: "setStateDelay", ms: Math.round(ms) }), { min: "10" }),
     many && check("Onion skin", state.onion, (on) => run({ cmd: "setOnion", on })),
-    many && button(playing ? "Stop" : "Play", "Play the animation", () => (playing ? void stopPlaying() : play())),
+    many && playButton(),
   );
 }
 
 /** The page list above the properties. */
 function showPages(state: State) {
+  // Rebuilding during playback would take the Stop button from under the pointer.
+  if (playing && element("pages").querySelector("[data-playing]")) return;
   element("pages").replaceChildren(
     statesRow(state),
     select(state.pages.map((name, i) => [String(i), name]), String(state.page), (i) =>
