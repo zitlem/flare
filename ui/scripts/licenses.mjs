@@ -1,5 +1,5 @@
 // Fails if a dependency that ships with Flare has a licence that has not been accepted.
-// Flare's own licence is not chosen yet; this list allows permissive licences and MPL-2.0.
+// Flare is AGPL-3.0-or-later; everything here can be used in it.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

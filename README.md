@@ -60,3 +60,11 @@ Other shortcuts are shown in the menus. 100% means one drawing pixel is one scre
 | `apps/desktop` | Tauri window, menus, files, fonts, clipboard |
 | `ui` | TypeScript interface |
 | `prototypes/m0` | The milestone 0 rendering test |
+
+## License
+
+Flare is free software, licensed under the
+[GNU Affero General Public License, version 3 or later](LICENSE).
+
+What you make with Flare is yours: your drawings and exported pictures are not covered by this
+license.
