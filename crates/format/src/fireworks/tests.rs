@@ -246,3 +246,15 @@ fn lines_keep_their_side_of_the_shape() {
         assert!(warnings.is_empty(), "{name}: {warnings:?}");
     }
 }
+
+#[test]
+fn an_inner_shadow_comes_over() {
+    let (document, warnings) = drawing("37-inner-shadow");
+    let effects: Vec<&Effect> = objects(&document).iter().flat_map(|n| &n.effects).collect();
+    assert!(
+        matches!(effects[..], [Effect::InnerShadow { dx, dy, .. }] if *dx > 0.0 && *dy > 0.0),
+        "{effects:?}"
+    );
+    // The sample's line has a soft brush, which is warned about; the effect is not.
+    assert!(!warnings.join(" ").contains("effect"), "{warnings:?}");
+}

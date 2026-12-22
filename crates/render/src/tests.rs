@@ -507,3 +507,23 @@ fn a_line_can_lie_inside_or_outside_its_shape() {
     assert_eq!(at(StrokeAlign::Inside, true), [false, true]);
     assert_eq!(at(StrokeAlign::Outside, true), [true, false]);
 }
+
+#[test]
+fn an_inner_shadow_shades_the_side_it_comes_from_and_stays_inside() {
+    let mut d = Document::new(40.0, 40.0);
+    add(&mut d, red_box(30.0, 30.0), 5.0, 5.0);
+    let id = d.layers[0].children()[0].id;
+    d.update(id, |n| {
+        n.effects = vec![Effect::InnerShadow {
+            dx: 0.0,
+            dy: 6.0,
+            blur: 1.0,
+            color: Color::BLACK,
+        }];
+    });
+    let mut r = Renderer::new();
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    assert!(r.pixel(20.0, 7.0).unwrap().0[0] < 60, "shaded at the top");
+    assert_eq!(r.pixel(20.0, 30.0), Some(RED), "not at the bottom");
+    assert_eq!(r.pixel(20.0, 3.0), Some(Color::WHITE), "not outside");
+}

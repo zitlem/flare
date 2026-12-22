@@ -35,6 +35,12 @@ fn rich() -> Document {
                 blur: 2.0,
                 color: Color([0, 0, 0, 90]),
             },
+            Effect::InnerShadow {
+                dx: 1.0,
+                dy: 1.0,
+                blur: 2.0,
+                color: Color([0, 0, 0, 90]),
+            },
             Effect::Bevel {
                 width: 4.0,
                 strength: 0.5,

@@ -318,6 +318,7 @@ const NEW_EFFECTS: Record<string, Effect> = {
   shadow: { type: "shadow", dx: 6, dy: 6, blur: 4, color: [0, 0, 0, 128] },
   glow: { type: "glow", blur: 8, color: [255, 200, 40, 255] },
   blur: { type: "blur", radius: 4 },
+  innerShadow: { type: "innerShadow", dx: 4, dy: 4, blur: 3, color: [0, 0, 0, 128] },
   bevel: { type: "bevel", width: 6, strength: 0.6, angle: 135 },
   adjust: { type: "adjust", brightness: 0, contrast: 0, saturation: 0 },
 };
@@ -340,7 +341,7 @@ function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
     const field = (name: string, value: number, key: string, scale = 1) =>
       number(name, value * scale, (v) => change({ [key]: v / scale }));
     box.append(row(h("h3", {}, label(effect.type)), button("×", "Remove effect", () => all(effects.filter((_, j) => j !== i)))));
-    if (effect.type === "shadow") {
+    if (effect.type === "shadow" || effect.type === "innerShadow") {
       box.append(row(field("X", effect.dx, "dx"), field("Y", effect.dy, "dy"), field("Blur", effect.blur, "blur")));
     } else if (effect.type === "glow") {
       box.append(row(field("Blur", effect.blur, "blur")));
@@ -357,7 +358,7 @@ function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
         row(field("Saturation %", effect.saturation, "saturation", 100)),
       );
     }
-    if (effect.type === "shadow" || effect.type === "glow") {
+    if (effect.type === "shadow" || effect.type === "innerShadow" || effect.type === "glow") {
       box.append(colorField(effect.color, (color) => change({ color })));
     }
   });

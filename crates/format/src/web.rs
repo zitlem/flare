@@ -316,7 +316,9 @@ impl Svg<'_> {
             Effect::Blur { radius } => {
                 format!("<feGaussianBlur stdDeviation=\"{}\"/>", n(radius.abs()))
             }
-            Effect::Adjust { .. } | Effect::Bevel { .. } => return None,
+            Effect::InnerShadow { .. } | Effect::Adjust { .. } | Effect::Bevel { .. } => {
+                return None;
+            }
         };
         let id = self.next();
         let _ = write!(
@@ -359,17 +361,9 @@ impl Svg<'_> {
         Ok(1)
     }
 
-    /// Lit and shaded inner edges, drawn as the renderer draws them.
-    fn bevels(&mut self, node: &Node) {
-        for effect in &node.effects {
-            let Effect::Bevel {
-                width,
-                strength,
-                angle,
-            } = *effect
-            else {
-                continue;
-            };
+    /// Inner shadows and bevels, drawn as the renderer draws them.
+    fn inner_effects(&mut self, node: &Node) {
+        for inner in node.effects.iter().filter_map(Effect::inner) {
             let shape = match &node.content {
                 Content::Shape { style, .. } | Content::Boolean { style, .. } => {
                     match node.outline() {
@@ -390,11 +384,18 @@ impl Svg<'_> {
                  <filter id=\"{blur}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\
                  <feGaussianBlur stdDeviation=\"{}\"/></filter>",
                 shape.to_svg(),
-                n(width.abs() / 2.0),
+                n(inner.blur),
             );
-            let frame = surround(&shape, width).to_svg();
+            let frame = surround(&shape, inner.reach).to_svg();
+            let [a, b, c, d, ..] = node.transform.as_coeffs();
+            let back = Affine::new([a, b, c, d, 0.0, 0.0]).inverse();
             let _ = write!(self.body, "<g clip-path=\"url(#{clip})\">");
-            for (shift, color) in bevel_sides(width, strength, angle) {
+            for &(shift, color) in &inner.sides {
+                let shift = if inner.turns {
+                    shift
+                } else {
+                    (back * shift.to_point()).to_vec2()
+                };
                 let _ = write!(
                     self.body,
                     "<g filter=\"url(#{blur})\"><path d=\"{frame}\" transform=\"translate({} {})\" \
@@ -559,7 +560,7 @@ impl Svg<'_> {
                 }
             }
         }
-        self.bevels(node);
+        self.inner_effects(node);
         for _ in 0..open {
             self.body.push_str("</g>");
         }
@@ -766,6 +767,19 @@ pub fn css(node: &Node) -> String {
                     })
                     .join(", "),
             ),
+            // Text shadows cannot point inward.
+            Effect::InnerShadow {
+                dx,
+                dy,
+                blur,
+                color,
+            } if !matches!(node.content, Content::Text { .. }) => Some(format!(
+                "inset {}px {}px {}px {}",
+                n(dx),
+                n(dy),
+                n(blur.abs() * 2.0),
+                css_color(color)
+            )),
             _ => None,
         })
         .collect();

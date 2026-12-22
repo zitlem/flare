@@ -488,16 +488,34 @@ impl Import<'_> {
                         .then_some("Drop Shadow")
                 });
             match name {
-                Some("Drop Shadow") => {
+                Some(kind @ ("Drop Shadow" | "Inner Shadow")) => {
                     let (sin, cos) = number("ShadowAngle").to_radians().sin_cos();
                     let distance = number("ShadowDistance");
-                    effects.push(Effect::Shadow {
-                        dx: cos * distance,
-                        dy: -sin * distance,
-                        blur: number("ShadowBlur") / 2.0,
-                        color,
+                    let (dx, dy) = (cos * distance, -sin * distance);
+                    let blur = number("ShadowBlur") / 2.0;
+                    effects.push(if kind == "Drop Shadow" {
+                        Effect::Shadow {
+                            dx,
+                            dy,
+                            blur,
+                            color,
+                        }
+                    } else {
+                        // The same offset, cast inward by what surrounds the shape.
+                        Effect::InnerShadow {
+                            dx,
+                            dy,
+                            blur,
+                            color,
+                        }
                     });
                 }
+                Some("Inner Glow") => effects.push(Effect::InnerShadow {
+                    dx: 0.0,
+                    dy: 0.0,
+                    blur: (number("GlowWidth") + number("ShadowBlur")) / 3.0,
+                    color,
+                }),
                 Some("Glow") => effects.push(Effect::Glow {
                     blur: (number("GlowWidth") + number("ShadowBlur")) / 3.0,
                     color,

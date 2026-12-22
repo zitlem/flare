@@ -28,8 +28,8 @@ pub use raster::{Raster, TILE};
 pub use runs::{RunStyle, TextRun};
 pub use states::{Frame, MAX_STATES};
 pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, StrokeAlign, Style};
+pub use style::{Inner, arrow_size, bevel_sides, surround};
 pub use style::{TEXTURE_SIDE, Texture, TextureKind};
-pub use style::{arrow_size, bevel_sides, surround};
 
 use kurbo::{Affine, Point, Rect};
 use serde::{Deserialize, Serialize};

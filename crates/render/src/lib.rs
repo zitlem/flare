@@ -13,7 +13,7 @@ use flare_model::{
     Blend, Cap, Color, Content, Document, Effect, Join, Node, NodeId, Paint, Stroke, Style,
     TextSpec, arrow_size,
 };
-use flare_model::{BoolOp, StrokeAlign, TEXTURE_SIDE, bevel_sides, combine_paths, surround};
+use flare_model::{BoolOp, StrokeAlign, TEXTURE_SIDE, combine_paths, surround};
 use std::collections::HashMap;
 use std::sync::Arc;
 use vello_cpu::filter_effects::{EdgeMode, Filter, FilterPrimitive};
@@ -435,7 +435,9 @@ fn filter(effect: &Effect, scale: f64) -> Option<Filter> {
             std_deviation_y: soft(radius),
             edge_mode: EdgeMode::None,
         },
-        Effect::Adjust { .. } | Effect::Bevel { .. } => return None,
+        Effect::InnerShadow { .. } | Effect::Adjust { .. } | Effect::Bevel { .. } => {
+            return None;
+        }
     };
     Some(Filter::from_primitive(primitive))
 }
@@ -726,23 +728,22 @@ impl Walk<'_> {
             }
             Content::Group { .. } | Content::Instance { .. } => {}
         }
-        self.bevels(node, &outline, area, to, scale);
+        self.inner_effects(node, &outline, area, to, scale);
         self.end_mask(node, to, masked);
         self.pop(layers);
         self.drawn += 1;
     }
 
-    /// Lit and shaded inner edges, over what was just drawn.
-    fn bevels(&mut self, node: &Node, outline: &BezPath, area: Rect, to: Affine, scale: f64) {
-        let bevels = node.effects.iter().filter_map(|e| match *e {
-            Effect::Bevel {
-                width,
-                strength,
-                angle,
-            } if width != 0.0 => Some((width, strength, angle)),
-            _ => None,
-        });
-        for (width, strength, angle) in bevels {
+    /// Inner shadows and bevels, over what was just drawn.
+    fn inner_effects(
+        &mut self,
+        node: &Node,
+        outline: &BezPath,
+        area: Rect,
+        to: Affine,
+        scale: f64,
+    ) {
+        for inner in node.effects.iter().filter_map(Effect::inner) {
             let shape = match &node.content {
                 Content::Shape { style, .. } | Content::Boolean { style, .. } => {
                     if style.fill.is_none() {
@@ -753,11 +754,20 @@ impl Walk<'_> {
                 Content::Text { text, .. } => self.text.outline(text).clone(),
                 _ => area.to_path(0.1),
             };
-            let frame = surround(&shape, width);
-            let soft = ((width.abs() * scale / 2.0) as f32).min(500.0);
+            let frame = surround(&shape, inner.reach);
+            let soft = ((inner.blur * scale) as f32).min(500.0);
+            // What a shift fixed to the screen is in the object's own coordinates.
+            let [a, b, c, d, ..] = to.as_coeffs();
+            let back = Affine::new([a, b, c, d, 0.0, 0.0]).inverse();
             self.context.set_transform(to);
-            self.context.push_clip_path(&shape);
-            for (shift, c) in bevel_sides(width, strength, angle) {
+            // A layer, so that what the blur spreads is cut off too.
+            self.context.push_clip_layer(&shape);
+            for &(shift, c) in &inner.sides {
+                let shift = if inner.turns {
+                    shift
+                } else {
+                    (back * (shift * scale).to_point()).to_vec2()
+                };
                 self.context.set_transform(Affine::IDENTITY);
                 self.context.push_filter_layer(Filter::from_primitive(
                     FilterPrimitive::GaussianBlur {
@@ -773,7 +783,7 @@ impl Walk<'_> {
                 self.context.set_fill_rule(Fill::NonZero);
                 self.context.pop_layer();
             }
-            self.context.pop_clip();
+            self.context.pop_layer();
         }
     }
 

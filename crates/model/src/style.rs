@@ -338,6 +338,18 @@ pub enum Effect {
         /// Amount.
         radius: f64,
     },
+    /// A soft shade just inside the edge; with no offset, a glow inward.
+    #[serde(rename = "innerShadow")]
+    InnerShadow {
+        /// Offset to the right.
+        dx: f64,
+        /// Offset down.
+        dy: f64,
+        /// Softness.
+        blur: f64,
+        /// Shade color.
+        color: Color,
+    },
     /// A raised edge: light along one side of the inside and shade along the other.
     Bevel {
         /// How far in from the edge it reaches.
@@ -365,9 +377,51 @@ impl Effect {
             Effect::Shadow { dx, dy, blur, .. } => dx.abs().max(dy.abs()) + blur.abs() * 3.0,
             Effect::Glow { blur, .. } => blur.abs() * 3.0,
             Effect::Blur { radius } => radius.abs() * 3.0,
-            Effect::Adjust { .. } | Effect::Bevel { .. } => 0.0,
+            Effect::InnerShadow { .. } | Effect::Adjust { .. } | Effect::Bevel { .. } => 0.0,
         }
     }
+
+    /// How to paint an effect that lies on the inside of the object.
+    pub fn inner(&self) -> Option<Inner> {
+        match *self {
+            Effect::Bevel {
+                width,
+                strength,
+                angle,
+            } if width != 0.0 => Some(Inner {
+                sides: bevel_sides(width, strength, angle).to_vec(),
+                blur: width.abs() / 2.0,
+                reach: width.abs(),
+                turns: true,
+            }),
+            Effect::InnerShadow {
+                dx,
+                dy,
+                blur,
+                color,
+            } => Some(Inner {
+                sides: vec![(Vec2::new(dx, dy), color)],
+                blur: blur.abs(),
+                reach: dx.abs().max(dy.abs()) + blur.abs() * 3.0,
+                turns: false,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// An effect painted inside the object: for each side, the object's surround is shifted,
+/// painted in a color, blurred and clipped to the object.
+#[derive(Debug, Clone)]
+pub struct Inner {
+    /// Shift and color of each pass.
+    pub sides: Vec<(Vec2, Color)>,
+    /// Softness.
+    pub blur: f64,
+    /// The farthest the shade comes in from the edge.
+    pub reach: f64,
+    /// Whether the shifts turn with the object. A shadow's do not.
+    pub turns: bool,
 }
 
 /// One side of a bevel: what to shift the object's surround by, and its color. Painted with
