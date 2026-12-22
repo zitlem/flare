@@ -69,6 +69,8 @@ pub struct Screen<'a> {
     pub ratio: f64,
     /// An object left out, such as text while it is being typed.
     pub hide: Option<NodeId>,
+    /// Show the state before this one faintly underneath.
+    pub onion: bool,
 }
 
 /// Lays out text as outlines in the text box's own coordinates.
@@ -450,6 +452,8 @@ struct Walk<'a> {
     screen: Rect,
     drawn: u32,
     hide: Option<NodeId>,
+    /// Show the previous state faintly.
+    onion: bool,
     /// Color adjustments in force, outermost first.
     adjust: Vec<[f64; 3]>,
 }
@@ -763,6 +767,14 @@ impl Walk<'_> {
             .master_layers()
             .iter()
             .for_each(|l| self.node(l, view));
+        if self.onion && !document.previous_state().is_empty() {
+            self.context.push_opacity_layer(0.3);
+            document
+                .previous_state()
+                .iter()
+                .for_each(|l| self.node(l, view));
+            self.context.pop_layer();
+        }
         document.layers.iter().for_each(|l| self.node(l, view));
         self.context.pop_clip();
     }
@@ -879,6 +891,7 @@ impl Renderer {
                         screen: shown,
                         drawn: 0,
                         hide: screen.hide,
+                        onion: screen.onion,
                         adjust: Vec::new(),
                     };
                     walk.document(transform);
@@ -913,6 +926,7 @@ impl Renderer {
             screen: Rect::new(0.0, 0.0, width.into(), height.into()),
             drawn: 0,
             hide: None,
+            onion: false,
             adjust: Vec::new(),
         };
         walk.document(view);

@@ -205,3 +205,35 @@ fn masks_survive_saving() {
     assert_eq!(mask.pixels.get(2, 2), [0, 0, 0, 200]);
     assert_eq!(mask.pixels.get(0, 0), [0; 4]);
 }
+
+#[test]
+fn an_animation_keeps_its_frames_and_delays() {
+    use image::AnimationDecoder as _;
+    let frame = |v: u8| Pixels {
+        width: 4,
+        height: 4,
+        rgba: [v, 0, 0, 255].repeat(16),
+    };
+    let out = animation(&[(frame(0), 100), (frame(255), 250)]).unwrap();
+    let decoder = image::codecs::gif::GifDecoder::new(Cursor::new(out)).unwrap();
+    let frames = decoder.into_frames().collect_frames().unwrap();
+    let delays: Vec<u32> = frames
+        .iter()
+        .map(|f| f.delay().numer_denom_ms().0)
+        .collect();
+    assert_eq!(delays, [100, 250]);
+    assert_eq!(frames[1].buffer().get_pixel(0, 0).0, [255, 0, 0, 255]);
+}
+
+#[test]
+fn states_survive_saving() {
+    let mut d = sample::scene(50.0, 50.0, 2);
+    d.add_state();
+    d.delay = 400;
+    let opened = open(save(&d, &preview()).unwrap(), "a.fl.png").unwrap();
+    let found = opened.document;
+    assert_eq!(
+        (found.state_count(), found.state_index(), found.delay),
+        (2, 1, 400)
+    );
+}

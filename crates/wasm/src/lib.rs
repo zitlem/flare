@@ -142,6 +142,7 @@ impl Engine {
             pasteboard: (!dark).then_some(Color([0xd6, 0xd6, 0xda, 0xff])),
             ratio,
             hide: self.editing.filter(|e| e.0 == id).map(|e| e.1),
+            onion: session.is_some_and(|s| s.settings().onion),
         };
         let view = View { scale, tx, ty };
         self.renderer.render(
@@ -271,6 +272,25 @@ impl Engine {
             .sessions
             .get(&id)
             .ok_or_else(|| JsError::new("no such drawing"))?;
+        if format == "agif" {
+            let document = session.document();
+            let mut frames = Vec::new();
+            for i in 0..document.state_count() {
+                let mut frame = document.clone();
+                frame.go_to_state(i);
+                let (width, height, rgba) = self
+                    .renderer
+                    .export(&frame, &mut self.text, scale, None)
+                    .ok_or_else(|| JsError::new("that size is too large to export"))?;
+                let pixels = Pixels {
+                    width,
+                    height,
+                    rgba,
+                };
+                frames.push((pixels, frame.delay));
+            }
+            return flare_format::animation(&frames).map_err(error);
+        }
         if format == "svg" {
             let out = flare_format::svg(session.document(), &mut self.text).map_err(error)?;
             return Ok(out.into_bytes());

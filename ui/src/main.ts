@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Core } from "./core";
 import { ask, choose, popup } from "./dialogs";
 import { askExport } from "./export";
-import { button, h, select } from "./dom";
+import { button, check, h, number, select } from "./dom";
 import * as Files from "./files";
 import { families, listFonts, loadFont } from "./fonts";
 import { Layers } from "./layers";
@@ -185,9 +185,58 @@ function showState(doc: Doc, lists: boolean) {
   }
 }
 
+/** A playing animation: its drawing, the state it started from, and the next step. */
+let playing: { doc: number; from: number; timer: number } | null = null;
+
+async function stopPlaying() {
+  if (!playing) return;
+  clearTimeout(playing.timer);
+  const { from, doc } = playing;
+  playing = null;
+  if (current()?.id === doc) await run({ cmd: "goToState", index: from });
+}
+
+function play() {
+  const doc = current();
+  if (!doc?.state || doc.state.states < 2) return;
+  const mine = { doc: doc.id, from: doc.state.state, timer: 0 };
+  playing = mine;
+  // Each step waits for the state it shows, so that its own delay is used.
+  const next = () => {
+    const state = current()?.state;
+    if (playing !== mine || !state || current()?.id !== mine.doc || state.states < 2) {
+      if (playing === mine) playing = null;
+      return;
+    }
+    mine.timer = window.setTimeout(() => {
+      void run({ cmd: "goToState", index: (state.state + 1) % state.states }).then(next, report);
+    }, state.delay);
+  };
+  next();
+}
+
+/** The frames of the page: which one shows, how long, and playing them. */
+function statesRow(state: State): HTMLElement {
+  const go = (index: number) => run({ cmd: "goToState", index: (index + state.states) % state.states });
+  const many = state.states > 1;
+  return h(
+    "div",
+    { className: "row states" },
+    many && button("‹", "Previous state", () => go(state.state - 1)),
+    h("span", {}, many ? `State ${state.state + 1} of ${state.states}` : "One state"),
+    many && button("›", "Next state", () => go(state.state + 1)),
+    button("+", "New state, copied from this one", () => run({ cmd: "addState" })),
+    many && button("−", "Delete this state", () => run({ cmd: "deleteState" })),
+    many && number("ms", state.delay, (ms) => run({ cmd: "setStateDelay", ms: Math.round(ms) }), { min: "10" }),
+    many && check("Onion skin", state.onion, (on) => run({ cmd: "setOnion", on })),
+    many && button(playing ? "Stop" : "Play", "Play the animation", () => (playing ? void stopPlaying() : play())),
+  );
+}
+
 /** The page list above the properties. */
 function showPages(state: State) {
   element("pages").replaceChildren(
+    statesRow(state),
     select(state.pages.map((name, i) => [String(i), name]), String(state.page), (i) =>
       run({ cmd: "goToPage", index: Number(i) }),
     ),
@@ -394,11 +443,14 @@ async function exportPicture() {
   if (!doc) return;
   editor?.finish();
   await needFonts(doc);
-  const answer = await askExport(FORMATS, (format, scale, quality) =>
+  const formats: [string, string][] =
+    (doc.state?.states ?? 1) > 1 ? [...FORMATS, ["agif", "Animated GIF"]] : FORMATS;
+  const answer = await askExport(formats, (format, scale, quality) =>
     core.call<Uint8Array>("export", [doc.id, format, scale, quality]),
   );
   if (!answer) return;
-  const { extension, scale, bytes } = answer;
+  const { scale, bytes } = answer;
+  const extension = answer.extension === "agif" ? "gif" : answer.extension;
   const chosen = await Files.pickSave(scale === 1 ? doc.name : `${doc.name}@${scale}x`, extension);
   if (!chosen) return;
   try {

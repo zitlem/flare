@@ -98,6 +98,10 @@ export type State = {
   pages: string[];
   page: number;
   master: boolean;
+  states: number;
+  state: number;
+  delay: number;
+  onion: boolean;
   symbols: [number, string][];
   styles: [number, string][];
   selection: Selection | null;

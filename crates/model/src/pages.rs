@@ -28,6 +28,15 @@ pub struct Page {
     /// The number of the symbol this page is the inside of.
     #[serde(default)]
     pub symbol: Option<u32>,
+    /// The states not being worked on.
+    #[serde(default)]
+    pub states: Vec<crate::Frame>,
+    /// Where the state in `layers` belongs among them.
+    #[serde(default)]
+    pub state: usize,
+    /// How long that state shows, in milliseconds.
+    #[serde(default = "crate::states::default_delay")]
+    pub delay: u32,
 }
 
 impl Document {
@@ -67,6 +76,9 @@ impl Document {
             slices: self.slices.clone(),
             master: self.master,
             symbol: self.symbol,
+            states: self.states.clone(),
+            state: self.state,
+            delay: self.delay,
         }
     }
 
@@ -80,6 +92,9 @@ impl Document {
         self.slices = page.slices;
         self.master = page.master;
         self.symbol = page.symbol;
+        self.states = page.states;
+        self.state = page.state;
+        self.delay = page.delay;
     }
 
     /// Makes another page the current one. Returns false if nothing changes.
@@ -110,6 +125,14 @@ impl Document {
         self.slices.clear();
         self.master = false;
         self.symbol = None;
+        self.single_state();
+    }
+
+    /// Drops all states but the current layers, as a new page has.
+    fn single_state(&mut self) {
+        self.states.clear();
+        self.state = 0;
+        self.delay = crate::states::default_delay();
     }
 
     /// Copies the current page, with new numbers for its objects.
@@ -125,6 +148,8 @@ impl Document {
         self.page = now + 1;
         self.page_name = format!("{} copy", self.page_name);
         self.layers = layers;
+        // Only the state being looked at is copied.
+        self.single_state();
         self.master = false;
         self.symbol = None;
     }
@@ -165,15 +190,22 @@ impl Document {
 
     /// The layers of every page.
     pub fn all_layers(&self) -> impl Iterator<Item = &Arc<Node>> {
+        let pages = self.others.iter().flat_map(|p| {
+            p.layers
+                .iter()
+                .chain(p.states.iter().flat_map(|f| &f.layers))
+        });
         self.layers
             .iter()
-            .chain(self.others.iter().flat_map(|p| &p.layers))
+            .chain(self.states.iter().flat_map(|f| &f.layers))
+            .chain(pages)
     }
 
     /// This document with its first page current, as the file preview shows it.
     pub fn first_page(&self) -> Document {
         let mut copy = self.clone();
         copy.go_to_page(0);
+        copy.go_to_state(0);
         copy
     }
 }

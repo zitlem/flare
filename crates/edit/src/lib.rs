@@ -70,6 +70,8 @@ pub struct Settings {
     pub strength: f64,
     /// Whether cloning takes only detail, keeping the colors around the destination.
     pub heal: bool,
+    /// Show the previous state faintly.
+    pub onion: bool,
     /// Sharpness of the brush edge, 0 to 1.
     pub hardness: f64,
     /// How different a color the fill and magic wand accept, 0 to 255.
@@ -105,6 +107,7 @@ impl Default for Settings {
             retouch: Retouch::default(),
             strength: 0.5,
             heal: false,
+            onion: false,
             hardness: 0.8,
             tolerance: 32,
             grid: 10.0,

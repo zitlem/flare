@@ -14,6 +14,7 @@ mod pages;
 mod raster;
 mod runs;
 pub mod sample;
+mod states;
 mod style;
 
 pub use boolean::{BoolOp, Cache, combine_paths};
@@ -25,6 +26,7 @@ pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
 pub use pages::Page;
 pub use raster::{Raster, TILE};
 pub use runs::{RunStyle, TextRun};
+pub use states::{Frame, MAX_STATES};
 pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, Style};
 pub use style::{TEXTURE_SIDE, Texture, TextureKind};
 pub use style::{arrow_size, bevel_sides, surround};
@@ -95,6 +97,15 @@ pub struct Document {
     /// The pages not being worked on, in order.
     #[serde(default)]
     others: Vec<Page>,
+    /// The states of the current page not being worked on, in order.
+    #[serde(default)]
+    states: Vec<Frame>,
+    /// Where the current state belongs among them.
+    #[serde(default)]
+    state: usize,
+    /// How long the current state shows, in milliseconds.
+    #[serde(default = "states::default_delay")]
+    pub delay: u32,
     /// Where the current page belongs among them.
     #[serde(default)]
     page: usize,
@@ -138,6 +149,9 @@ impl Document {
             page_name: first_name(),
             master: false,
             others: Vec::new(),
+            states: Vec::new(),
+            state: 0,
+            delay: states::default_delay(),
             page: 0,
             symbol: None,
             styles: Vec::new(),
@@ -355,27 +369,28 @@ impl Document {
                 .max()
                 .unwrap_or(0)
         }
-        let elsewhere = self
-            .others
-            .iter()
-            .map(|p| highest(&p.layers))
+        let top = self
+            .every_layers_mut()
+            .map(|layers| highest(layers))
             .max()
             .unwrap_or(0);
-        self.next_id = self.next_id.max(highest(&self.layers).max(elsewhere) + 1);
+        self.next_id = self.next_id.max(top + 1);
+        self.every_layers_mut().for_each(|layers| {
+            repair_masks(layers);
+            layers.retain(|l| matches!(l.content, Content::Group { .. }));
+        });
+        self.state = self.state.min(self.states.len());
+        for page in &mut self.others {
+            page.state = page.state.min(page.states.len());
+        }
         for page in &mut self.others {
             page.width = usable_size(page.width);
             page.height = usable_size(page.height);
-            page.layers
-                .retain(|l| matches!(l.content, Content::Group { .. }));
         }
         self.page = self.page.min(self.others.len());
         self.relink();
         self.width = usable_size(self.width);
         self.height = usable_size(self.height);
-        repair_masks(&mut self.layers);
-        for page in &mut self.others {
-            repair_masks(&mut page.layers);
-        }
         // Only groups can be layers.
         self.layers
             .retain(|l| matches!(l.content, Content::Group { .. }));

@@ -98,6 +98,11 @@ pub struct State {
     pub pages: Vec<String>,
     pub page: usize,
     pub master: bool,
+    /// Number of states on this page, the current one, and how long it shows.
+    pub states: usize,
+    pub state: usize,
+    pub delay: u32,
+    pub onion: bool,
     pub symbols: Vec<(u32, String)>,
     pub styles: Vec<(u32, String)>,
     /// Front first. Left out while dragging, when it cannot change.
@@ -333,6 +338,10 @@ impl Session {
             pages: self.page_names(),
             page: self.document.page_index(),
             master: self.document.master,
+            states: self.document.state_count(),
+            state: self.document.state_index(),
+            delay: self.document.delay,
+            onion: set.onion,
             symbols: self.document.symbols(),
             styles: self
                 .document

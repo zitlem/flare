@@ -155,6 +155,26 @@ pub fn gif(pixels: &Pixels) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
+/// Writes a GIF that shows each picture for its delay in milliseconds, over and over.
+pub fn animation(frames: &[(Pixels, u32)]) -> Result<Vec<u8>, Error> {
+    use image::codecs::gif::{GifEncoder, Repeat};
+    use image::{Delay, Frame, RgbaImage};
+    let mut out = Vec::new();
+    {
+        let mut encoder = GifEncoder::new(&mut out);
+        encoder.set_repeat(Repeat::Infinite).map_err(error)?;
+        for (pixels, delay) in frames {
+            let buffer = RgbaImage::from_raw(pixels.width, pixels.height, pixels.rgba.clone())
+                .ok_or_else(|| Error("A frame has the wrong size.".into()))?;
+            let delay = Delay::from_numer_denom_ms(*delay, 1);
+            encoder
+                .encode_frame(Frame::from_parts(buffer, 0, 0, delay))
+                .map_err(error)?;
+        }
+    }
+    Ok(out)
+}
+
 /// Reads a PNG, JPEG, GIF or WebP, keeping the original bytes beside the pixels.
 pub fn decode(bytes: Vec<u8>) -> Result<ImageAsset, Error> {
     let mut reader = image::ImageReader::new(Cursor::new(&bytes))

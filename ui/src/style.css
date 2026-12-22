@@ -98,7 +98,7 @@ dialog .field span { min-width: 80px; }
 .popup hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 3px 0; }
 dialog .message { margin: 0 0 4px; max-width: 360px; white-space: pre-line; }
 dialog .recent { text-align: left; }
-#pages { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+#pages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 #pages select { flex: 1; }
 #pages:empty { display: none; }
 .measure { position: absolute; transform: translate(-50%, -50%); background: var(--accent); color: white; font-size: 10px; padding: 0 4px; border-radius: 3px; pointer-events: none; }
@@ -111,4 +111,12 @@ dialog .recent { text-align: left; }
 .hint {
   opacity: 0.7;
   margin: 4px 0 0;
+}
+
+#pages .states {
+  order: 1;
+  flex-basis: 100%;
+}
+#pages .states .field {
+  flex: 0 0 90px;
 }

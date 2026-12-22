@@ -234,6 +234,19 @@ pub enum Command {
     AddLayer,
     AddSublayer,
     AddPage,
+    /// Copies the current state after itself and goes to the copy.
+    AddState,
+    DeleteState,
+    GoToState {
+        index: usize,
+    },
+    /// How long the current state shows, in milliseconds.
+    SetStateDelay {
+        ms: u32,
+    },
+    SetOnion {
+        on: bool,
+    },
     DuplicatePage,
     DeletePage,
     GoToPage {
@@ -817,6 +830,22 @@ impl Session {
                     self.commit(label, before, selection);
                 }
             }
+            Command::AddState => self.page_edit("Add state", Document::add_state),
+            Command::DeleteState => self.page_edit("Delete state", Document::remove_state),
+            Command::GoToState { index } => {
+                self.cancel();
+                self.finish_pen();
+                if self.document.go_to_state(index) {
+                    self.leave_page();
+                }
+            }
+            Command::SetStateDelay { ms } => self.edit("State delay", |s| {
+                let ms = ms.clamp(10, 60_000);
+                let changed = s.document.delay != ms;
+                s.document.delay = ms;
+                changed
+            }),
+            Command::SetOnion { on } => self.settings.onion = on,
             Command::AddPage => self.page_edit("Add page", |d| {
                 d.add_page();
                 true

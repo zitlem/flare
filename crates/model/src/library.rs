@@ -126,6 +126,9 @@ impl Document {
             slices: Vec::new(),
             master: false,
             symbol: Some(number),
+            states: Vec::new(),
+            state: 0,
+            delay: crate::states::default_delay(),
         });
         number
     }
@@ -174,9 +177,8 @@ impl Document {
                 *own = pixels.clone();
             }
         };
-        each(&mut self.layers, &wanted, &give);
-        for page in &mut self.others {
-            each(&mut page.layers, &wanted, &give);
+        for layers in self.every_layers_mut() {
+            each(layers, &wanted, &give);
         }
     }
 
@@ -190,9 +192,8 @@ impl Document {
                 mask.pixels = pixels.clone();
             }
         };
-        each(&mut self.layers, &wanted, &give);
-        for page in &mut self.others {
-            each(&mut page.layers, &wanted, &give);
+        for layers in self.every_layers_mut() {
+            each(layers, &wanted, &give);
         }
     }
 
@@ -201,17 +202,13 @@ impl Document {
         if self.symbols().is_empty() {
             return;
         }
-        let mut layers = std::mem::take(&mut self.layers);
-        // The current page may itself be a symbol others show.
-        let before = layers.clone();
-        self.layers = before;
-        self.fill(&mut layers, 0);
-        self.layers = layers;
-        for i in 0..self.others.len() {
-            let mut page = std::mem::take(&mut self.others[i].layers);
-            self.others[i].layers = page.clone();
-            self.fill(&mut page, 0);
-            self.others[i].layers = page;
+        // Filling reads the symbols' own layers, so work on a copy of each set.
+        let mut filled: Vec<Vec<Arc<Node>>> = self.every_layers_mut().map(|l| l.clone()).collect();
+        for layers in &mut filled {
+            self.fill(layers, 0);
+        }
+        for (layers, new) in self.every_layers_mut().zip(filled) {
+            *layers = new;
         }
     }
 
@@ -282,9 +279,8 @@ impl Document {
         let saved = saved.clone();
         let linked = |n: &Node| n.style_id == Some(id);
         let give = |n: &mut Node| saved.give_to(n);
-        each(&mut self.layers, &linked, &give);
-        for page in &mut self.others {
-            each(&mut page.layers, &linked, &give);
+        for layers in self.every_layers_mut() {
+            each(layers, &linked, &give);
         }
         true
     }
