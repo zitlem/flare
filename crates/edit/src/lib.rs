@@ -15,7 +15,7 @@ mod transform;
 
 pub use commands::{Align, Arrange, Command};
 pub use history::History;
-pub use state::{LayerRow, SelectionInfo, State};
+pub use state::{EditText, LayerRow, SelectionInfo, State};
 pub use tools::{Modifiers, Tool};
 
 use flare_model::kurbo::{Point, Rect};

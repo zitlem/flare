@@ -6,7 +6,7 @@
   "build": { "frontendDist": "../../ui/dist" },
   "app": {
     "windows": [
-      { "label": "main", "title": "Flare", "width": 1440, "height": 900, "minWidth": 800, "minHeight": 500 }
+      { "label": "main", "title": "Flare", "width": 1440, "height": 900, "minWidth": 800, "minHeight": 500, "dragDropEnabled": false }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"

@@ -268,3 +268,34 @@ fn commands_are_readable_from_the_interface() {
     ));
     serde_json::from_str::<Command>(r#"{"cmd":"setFill","paint":null}"#).unwrap();
 }
+
+#[test]
+fn a_new_text_is_one_undo_step_and_an_empty_one_leaves_nothing() {
+    let mut s = session();
+    let typed = |s: &mut Session, words: &str, at: (f64, f64)| {
+        s.set_tool(Tool::Text);
+        drag(s, at, at);
+        let id = s.state().edit_text.unwrap().id;
+        s.run(Command::SetText {
+            id: Some(id),
+            text: Some(words.into()),
+            font: None,
+            weight: None,
+            italic: None,
+            size: None,
+            line_height: None,
+            spacing: None,
+            align: None,
+        });
+        id
+    };
+    let id = typed(&mut s, "Hello", (50.0, 50.0));
+    assert_eq!(s.history.labels(), (vec!["Add text".to_string()], 1));
+    s.undo();
+    assert!(s.document().node(id).is_none());
+    assert!(s.document().layers[0].children().is_empty());
+    s.redo();
+    let id = typed(&mut s, "", (200.0, 200.0));
+    assert!(s.document().node(id).is_none());
+    assert_eq!(s.history.labels().1, 1);
+}

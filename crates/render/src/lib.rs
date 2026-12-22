@@ -9,7 +9,7 @@ mod tests;
 pub use marks::Mark;
 
 use flare_model::kurbo::{self, Affine, BezPath, Circle, Point, Rect, Shape as _};
-use flare_model::{Color, Content, Document, ImageSpec, Node, Paint, Style, TextSpec};
+use flare_model::{Color, Content, Document, ImageSpec, Node, NodeId, Paint, Style, TextSpec};
 use std::collections::HashMap;
 use std::sync::Arc;
 use vello_cpu::peniko::{self, Gradient, ImageQuality, ImageSampler};
@@ -58,6 +58,8 @@ pub struct Screen<'a> {
     pub pasteboard: Option<Color>,
     /// Screen pixels per interface point, to size the marks.
     pub ratio: f64,
+    /// An object left out, such as text while it is being typed.
+    pub hide: Option<NodeId>,
 }
 
 /// Lays out text as outlines in the text box's own coordinates.
@@ -146,6 +148,7 @@ struct Walk<'a> {
     /// The part on screen, in buffer pixels.
     screen: Rect,
     drawn: u32,
+    hide: Option<NodeId>,
 }
 
 impl Walk<'_> {
@@ -177,7 +180,7 @@ impl Walk<'_> {
     }
 
     fn node(&mut self, node: &Node, parent: Affine) {
-        if !node.visible || node.opacity <= 0.0 {
+        if !node.visible || node.opacity <= 0.0 || self.hide == Some(node.id) {
             return;
         }
         let to = parent * node.transform;
@@ -372,6 +375,7 @@ impl Renderer {
                         text,
                         screen: shown,
                         drawn: 0,
+                        hide: screen.hide,
                     };
                     walk.document(transform);
                     drawn = walk.drawn;
@@ -403,6 +407,7 @@ impl Renderer {
             text,
             screen: Rect::new(0.0, 0.0, width.into(), height.into()),
             drawn: 0,
+            hide: None,
         };
         walk.document(view);
         context.flush();

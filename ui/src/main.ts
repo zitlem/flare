@@ -2,10 +2,12 @@ import { listen } from "@tauri-apps/api/event";
 import { Core } from "./core";
 import { ask, popup } from "./dialogs";
 import { button, h } from "./dom";
+import { families, listFonts, loadFont } from "./fonts";
 import { Layers } from "./layers";
 import { properties } from "./properties";
 import { drawRuler, RULER } from "./rulers";
 import * as Tabs from "./tabs";
+import { editText, type Editor } from "./text-editor";
 import { LOCAL, showTool, toolbar, TOOLS } from "./toolbar";
 import type { Command, State } from "./types";
 import * as View from "./view";
@@ -35,8 +37,7 @@ let samples = 1;
 let tool = "select";
 let pixelPreview = false;
 let dark = true;
-/** Font families offered for text. */
-let fonts: string[] = [];
+let editor: Editor | null = null;
 const thumbnails = new Map<number, HTMLCanvasElement>();
 
 const current = () => tabs.items.find((t) => t.id === tabs.active);
@@ -62,6 +63,7 @@ const core = new Core(canvas, {
   },
   drawn: (objects, ms) => {
     const doc = current();
+    if (doc) editor?.place(doc.view);
     status.textContent = doc
       ? `${Math.round(doc.width)} × ${Math.round(doc.height)} px · ${objects} objects drawn in ${ms.toFixed(0)} ms`
       : "";
@@ -96,8 +98,32 @@ function receive(id: number, state: State | null) {
   if (state.history) doc.history = state.history;
   if (doc.id !== tabs.active) return;
   showState(doc, state.layers !== null);
-  if (committed) refreshThumbnails(doc);
+  if (committed) {
+    refreshThumbnails(doc);
+    needFonts(doc);
+  }
+  if (state.editText) startTyping(doc, state.editText);
   core.redraw();
+}
+
+/** Loads any font the drawing uses, then draws it again. */
+async function needFonts(doc: Doc) {
+  const missing = JSON.parse(await core.call<string>("missing_fonts", [doc.id])) as string[];
+  for (const family of missing) await loadFont(core, family).catch(report);
+  if (missing.length) core.redraw();
+}
+
+function startTyping(doc: Doc, edit: NonNullable<State["editText"]>) {
+  editor?.finish();
+  loadFont(core, edit.spec.font).catch(report);
+  core.call("set_editing", [doc.id, edit.id]).catch(report);
+  core.redraw();
+  editor = editText(stage, edit, doc.view, (text) => {
+    editor = null;
+    core.call("set_editing", [doc.id, 0]).catch(report);
+    core.call("command", [doc.id, JSON.stringify({ cmd: "setText", id: edit.id, text })], doc.id).catch(report);
+    core.redraw();
+  });
 }
 
 let shownPanel = "";
@@ -108,10 +134,10 @@ function showState(doc: Doc, lists: boolean) {
   if (!LOCAL.has(tool) && state.tool !== tool) setToolButton(state.tool);
   // Rebuilding the panel would take the keyboard away, so only do it when it differs.
   const key = JSON.stringify([doc.id, state.selection, state.fill, state.stroke, state.strokeWidth, state.width,
-    state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, fonts.length]);
+    state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, families.length]);
   if (key !== shownPanel && !(state.dragging && !state.selection)) {
     shownPanel = key;
-    element("properties").replaceChildren(...properties(state, run, fonts));
+    element("properties").replaceChildren(...properties(state, run, families));
   }
   if (lists) {
     layers.show(doc.layers ?? []);
@@ -167,6 +193,7 @@ function refresh() {
 }
 
 function show(next: Tabs.Tabs<Doc>) {
+  editor?.finish();
   tabs = next;
   refresh();
   const doc = current();
@@ -220,6 +247,7 @@ function setToolButton(id: string) {
 }
 
 function setTool(id: string) {
+  editor?.finish();
   setToolButton(id);
   if (!LOCAL.has(id)) run({ cmd: "setTool", tool: id });
 }
@@ -248,6 +276,22 @@ async function canvasSize() {
     { key: "height", label: "Height", value: String(doc.height) },
   ]);
   if (answer) run({ cmd: "setCanvas", width: Number(answer.width), height: Number(answer.height) });
+}
+
+/** Places picture files in the front drawing, making one if none is open. */
+async function placeFiles(files: Iterable<File>) {
+  for (const file of files) {
+    if (!current()) await open(`Untitled ${untitled++}`, 1920, 1080, 0);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await call("place_image", [bytes, file.name.replace(/\.[^.]+$/, "") || "Picture"]);
+  }
+  if (tool !== "select") setTool("select");
+}
+
+function chooseImage() {
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true });
+  input.onchange = () => void placeFiles(input.files ?? []);
+  input.click();
 }
 
 const typing = () => document.activeElement?.matches("input, textarea, select") ?? false;
@@ -302,6 +346,7 @@ const commands: Record<string, () => void> = {
   "rotate-right": command({ cmd: "rotate", degrees: 90 }),
   "rotate-left": command({ cmd: "rotate", degrees: -90 }),
   "canvas-size": () => void canvasSize(),
+  "place-image": chooseImage,
   "trim-canvas": command({ cmd: "trimCanvas" }),
   "add-layer": command({ cmd: "addLayer" }),
   "add-sublayer": command({ cmd: "addSublayer" }),
@@ -473,9 +518,22 @@ for (const type of ["copy", "cut", "paste"] as const) {
   document.addEventListener(type, (event) => {
     if (typing()) return;
     event.preventDefault();
-    run({ cmd: type });
+    // A picture copied in another app takes precedence.
+    const files = type === "paste" ? [...(event.clipboardData?.files ?? [])] : [];
+    if (files.length) void placeFiles(files);
+    else run({ cmd: type });
   });
 }
+
+addEventListener("dragover", (event) => {
+  if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+});
+addEventListener("drop", (event) => {
+  const files = [...(event.dataTransfer?.files ?? [])];
+  if (!files.length) return;
+  event.preventDefault();
+  void placeFiles(files);
+});
 
 new ResizeObserver(() => core.redraw()).observe(stage);
 // The pixel ratio changes when the window moves to another kind of screen.
@@ -501,3 +559,6 @@ listen<string>("menu", (event) => commands[event.payload]?.()).catch(
 );
 
 open(`Untitled ${untitled++}`, 1920, 1080, 0);
+listFonts()
+  .then(() => loadFont(core, "Helvetica Neue"))
+  .catch(report);

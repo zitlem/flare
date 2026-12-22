@@ -369,53 +369,59 @@ impl Session {
                 }
                 let ids = id.map_or_else(|| self.selection.clone(), |i| vec![i]);
                 let typed = text.is_some();
-                self.edit(if typed { "Type" } else { "Text style" }, |s| {
-                    let mut changed = false;
-                    for id in with_descendants(&s.document, &ids) {
-                        let before = s.document.node(id).cloned();
-                        s.document.update(id, |node| {
-                            let Content::Text { text: spec, .. } = &mut node.content else {
-                                return;
-                            };
-                            if let Some(v) = &text {
-                                spec.text = v.clone();
-                                node.name = v
-                                    .lines()
-                                    .next()
-                                    .unwrap_or("Text")
-                                    .chars()
-                                    .take(30)
-                                    .collect();
-                            }
-                            if let Some(v) = &font {
-                                spec.font = v.clone();
-                            }
-                            spec.weight = weight.unwrap_or(spec.weight).clamp(100, 900);
-                            spec.italic = italic.unwrap_or(spec.italic);
-                            spec.size = size.unwrap_or(spec.size).clamp(1.0, 2000.0);
-                            spec.line_height =
-                                line_height.unwrap_or(spec.line_height).clamp(0.5, 5.0);
-                            spec.spacing = spacing.unwrap_or(spec.spacing).clamp(-100.0, 500.0);
-                            spec.align = align.unwrap_or(spec.align);
-                        });
-                        changed |= before.as_ref() != s.document.node(id);
-                    }
-                    // Text with nothing typed into it is not kept.
-                    if typed {
-                        for &id in &ids {
-                            let empty = matches!(
-                                s.document.node(id).map(|n| &n.content),
-                                Some(Content::Text { text, .. }) if text.text.is_empty()
-                            );
-                            if empty {
-                                s.document.remove(id);
-                                s.prune();
-                                changed = true;
-                            }
+                let mut before = self.document.clone();
+                let selection = self.selection.clone();
+                let mut changed = false;
+                let mut label = if typed { "Type" } else { "Text style" };
+                for id in with_descendants(&self.document, &ids) {
+                    let old = self.document.node(id).cloned();
+                    self.document.update(id, |node| {
+                        let Content::Text { text: spec, .. } = &mut node.content else {
+                            return;
+                        };
+                        if let Some(v) = &text {
+                            spec.text = v.clone();
+                            node.name = v
+                                .lines()
+                                .next()
+                                .unwrap_or("Text")
+                                .chars()
+                                .take(30)
+                                .collect();
+                        }
+                        if let Some(v) = &font {
+                            spec.font = v.clone();
+                        }
+                        spec.weight = weight.unwrap_or(spec.weight).clamp(100, 900);
+                        spec.italic = italic.unwrap_or(spec.italic);
+                        spec.size = size.unwrap_or(spec.size).clamp(1.0, 2000.0);
+                        spec.line_height = line_height.unwrap_or(spec.line_height).clamp(0.5, 5.0);
+                        spec.spacing = spacing.unwrap_or(spec.spacing).clamp(-100.0, 500.0);
+                        spec.align = align.unwrap_or(spec.align);
+                    });
+                    changed |= old.as_ref() != self.document.node(id);
+                }
+                // A text with no words yet is new, and one left without words goes.
+                let words = |d: &Document, id| match d.node(id).map(|n| &n.content) {
+                    Some(Content::Text { text, .. }) => Some(!text.text.is_empty()),
+                    _ => None,
+                };
+                if typed {
+                    for &id in &ids {
+                        if words(&before, id) == Some(false) {
+                            before.remove(id);
+                            label = "Add text";
+                        }
+                        if words(&self.document, id) == Some(false) {
+                            self.document.remove(id);
+                            self.prune();
+                            changed = before.node(id).is_some();
                         }
                     }
-                    changed
-                });
+                }
+                if changed {
+                    self.commit(label, before, selection);
+                }
             }
             Command::AddLayer => self.edit("Add layer", |s| {
                 let name = format!("Layer {}", s.document.layers.len() + 1);

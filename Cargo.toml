@@ -13,6 +13,7 @@ publish = false
 flare-edit = { path = "crates/edit" }
 flare-model = { path = "crates/model" }
 flare-render = { path = "crates/render" }
+flare-text = { path = "crates/text" }
 # Curves. vello_cpu 0.5 uses the same version.
 kurbo = { version = "0.13", features = ["serde"] }
 serde = { version = "1", features = ["derive", "rc"] }
@@ -39,5 +40,8 @@ lto = true
 codegen-units = 1
 
 # Keep drawing tests quick in debug builds.
+[profile.dev.package.swash]
+opt-level = 2
+
 [profile.dev.package.vello_cpu]
 opt-level = 2

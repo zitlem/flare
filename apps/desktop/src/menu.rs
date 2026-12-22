@@ -19,7 +19,11 @@ fn items<R: Runtime>(app: &AppHandle<R>, menu: &Submenu<R>, lines: &[Line]) -> t
     Ok(())
 }
 
-fn submenu<R: Runtime>(app: &AppHandle<R>, title: &str, lines: &[Line]) -> tauri::Result<Submenu<R>> {
+fn submenu<R: Runtime>(
+    app: &AppHandle<R>,
+    title: &str,
+    lines: &[Line],
+) -> tauri::Result<Submenu<R>> {
     let menu = Submenu::new(app, title, true)?;
     items(app, &menu, lines)?;
     Ok(menu)
@@ -44,6 +48,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &[
             Some(("new", "New…", "CmdOrCtrl+N")),
             Some(("open-sample", "New Sample Drawing", "CmdOrCtrl+Shift+N")),
+            None,
+            Some(("place-image", "Place Picture…", "CmdOrCtrl+R")),
             None,
             Some(("close-tab", "Close Tab", "CmdOrCtrl+W")),
         ],

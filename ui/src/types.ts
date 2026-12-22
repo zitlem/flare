@@ -20,6 +20,13 @@ export type TextSpec = {
   measured: [number, number];
 };
 
+export type EditText = {
+  id: number;
+  spec: TextSpec;
+  transform: [number, number, number, number, number, number];
+  color: Color;
+};
+
 export type Selection = {
   count: number;
   kind: string;
@@ -76,7 +83,7 @@ export type State = {
   snap: boolean;
   font: string;
   textSize: number;
-  editText: number | null;
+  editText: EditText | null;
   dragging: boolean;
 };
 

@@ -2,8 +2,10 @@
 
 use flare_edit::{Command, Modifiers, Session};
 use flare_model::kurbo::Point;
-use flare_model::{Color, Document, Node, sample};
-use flare_render::{NoText, Renderer, Screen, View};
+use flare_model::kurbo::{Affine, Rect};
+use flare_model::{Color, Content, Document, ImageAsset, ImageSpec, Node, NodeId, sample};
+use flare_render::{MAX_PIXELS, Renderer, Screen, View};
+use flare_text::TextEngine;
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
@@ -13,6 +15,9 @@ use wasm_bindgen::prelude::*;
 pub struct Engine {
     sessions: HashMap<u32, Session>,
     renderer: Renderer,
+    text: TextEngine,
+    /// The text object being typed, hidden while the interface shows it.
+    editing: Option<(u32, NodeId)>,
     /// Shared by all documents.
     clipboard: Vec<Node>,
 }
@@ -70,6 +75,7 @@ impl Engine {
             2 => session.pointer_up(p, mods, zoom),
             _ => session.double_click(p, zoom),
         }
+        measure(session, &mut self.text);
     }
 
     /// Carries out a command given as JSON.
@@ -83,6 +89,7 @@ impl Engine {
             session.set_clipboard(self.clipboard.clone());
         }
         session.run(command);
+        measure(session, &mut self.text);
         if copies {
             self.clipboard = session.clipboard().to_vec();
         }
@@ -121,16 +128,73 @@ impl Engine {
             pixel_preview,
             pasteboard: (!dark).then_some(Color([0xd6, 0xd6, 0xda, 0xff])),
             ratio,
+            hide: self.editing.filter(|e| e.0 == id).map(|e| e.1),
         };
         let view = View { scale, tx, ty };
         self.renderer.render(
             session.map(Session::document),
-            &mut NoText,
+            &mut self.text,
             view,
             width,
             height,
             &screen,
         )
+    }
+
+    /// Adds a font file.
+    pub fn add_font(&mut self, data: Vec<u8>) {
+        self.text.add_font(data);
+        for session in self.sessions.values_mut() {
+            measure(session, &mut self.text);
+        }
+    }
+
+    /// Font families a document uses that have not been added, as JSON.
+    pub fn missing_fonts(&mut self, id: u32) -> Result<String, JsError> {
+        let mut names = Vec::new();
+        if let Some(session) = self.sessions.get(&id) {
+            visit(&session.document().layers, &mut |node| {
+                if let Content::Text { text, .. } = &node.content {
+                    names.push(text.font.clone());
+                }
+            });
+        }
+        names.sort();
+        names.dedup();
+        names.retain(|n| !self.text.has_family(n));
+        serde_json::to_string(&names).map_err(error)
+    }
+
+    /// Hides the text object being typed into; 0 shows it again.
+    pub fn set_editing(&mut self, id: u32, node: f64) {
+        self.editing = (node > 0.0).then_some((id, node as NodeId));
+    }
+
+    /// Places a picture file in the middle of the canvas, shrunk if it is larger than it.
+    pub fn place_image(&mut self, id: u32, bytes: Vec<u8>, name: &str) -> Result<(), JsError> {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return Ok(());
+        };
+        let asset = decode(bytes)?;
+        let (w, h) = (f64::from(asset.width), f64::from(asset.height));
+        let canvas = session.document().canvas();
+        let k = (canvas.width() / w).min(canvas.height() / h).min(1.0);
+        let middle = session.middle();
+        let document = session.document_mut();
+        let image = document.add_image(asset);
+        let spec = ImageSpec {
+            image,
+            width: w * k,
+            height: h * k,
+            crop: Rect::new(0.0, 0.0, w, h),
+        };
+        let mut node = document.new_node(name, Content::Image { image: spec });
+        node.transform = Affine::translate((
+            (middle.x - w * k / 2.0).round(),
+            (middle.y - h * k / 2.0).round(),
+        ));
+        session.place("Place picture", vec![node]);
+        Ok(())
     }
 
     /// Start of the last frame in the module's memory.
@@ -156,7 +220,7 @@ impl Engine {
         document.layers.retain(|l| l.id == node as u64);
         document.background = Color::CLEAR;
         let scale = side / document.width.max(document.height);
-        match self.renderer.export(&document, &mut NoText, scale, None) {
+        match self.renderer.export(&document, &mut self.text, scale, None) {
             Some((w, h, pixels)) => {
                 let mut out = Vec::with_capacity(pixels.len() + 4);
                 out.extend((w as u16).to_le_bytes());
@@ -167,4 +231,50 @@ impl Engine {
             None => Vec::new(),
         }
     }
+}
+
+fn visit(nodes: &[std::sync::Arc<Node>], each: &mut impl FnMut(&Node)) {
+    for node in nodes {
+        each(node);
+        visit(node.children(), each);
+    }
+}
+
+/// Records the size of every text, which selecting and aligning need.
+fn measure(session: &mut Session, text: &mut TextEngine) {
+    let mut changes = Vec::new();
+    visit(&session.document().layers, &mut |node| {
+        if let Content::Text { text: spec, .. } = &node.content {
+            let size = text.layout(spec).size;
+            if size != spec.measured && size != (0.0, 0.0) {
+                changes.push((node.id, size));
+            }
+        }
+    });
+    for (node, size) in changes {
+        session.document_mut().update(node, |n| {
+            if let Content::Text { text, .. } = &mut n.content {
+                text.measured = size;
+            }
+        });
+    }
+}
+
+/// Reads a PNG, JPEG, GIF or WebP file, keeping the original bytes.
+fn decode(bytes: Vec<u8>) -> Result<ImageAsset, JsError> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(error)?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_PIXELS);
+    limits.max_image_height = Some(MAX_PIXELS);
+    reader.limits(limits);
+    let rgba = reader.decode().map_err(error)?.into_rgba8();
+    let (width, height) = rgba.dimensions();
+    Ok(ImageAsset {
+        bytes,
+        width,
+        height,
+        rgba: rgba.into_raw(),
+    })
 }

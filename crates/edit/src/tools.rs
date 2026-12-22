@@ -1066,6 +1066,7 @@ impl Session {
                         });
                     }
                     self.edit_text = Some(id);
+                    return;
                 } else if !drag.moved {
                     // A click without a drag draws nothing.
                     self.document = drag.before;

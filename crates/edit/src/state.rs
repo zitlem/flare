@@ -54,6 +54,17 @@ pub struct LayerRow {
     pub color: Option<Color>,
 }
 
+/// A text object to type into.
+#[derive(Debug, Serialize)]
+#[allow(missing_docs)]
+pub struct EditText {
+    pub id: NodeId,
+    pub spec: TextSpec,
+    /// From the text box into the document.
+    pub transform: [f64; 6],
+    pub color: Color,
+}
+
 /// Everything the interface needs to draw its panels.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,7 +90,7 @@ pub struct State {
     pub font: String,
     pub text_size: f64,
     /// A text object to start typing into.
-    pub edit_text: Option<NodeId>,
+    pub edit_text: Option<EditText>,
     pub dragging: bool,
 }
 
@@ -210,6 +221,24 @@ impl Session {
         rows
     }
 
+    fn edit_request(&mut self) -> Option<EditText> {
+        let id = self.edit_text.take()?;
+        let node = self.document.node(id)?;
+        let Content::Text { text, style } = &node.content else {
+            return None;
+        };
+        let color = match &style.fill {
+            Some(Paint::Solid { color }) => *color,
+            _ => Color::BLACK,
+        };
+        Some(EditText {
+            id,
+            spec: text.clone(),
+            transform: self.document.world_transform(id).as_coeffs(),
+            color,
+        })
+    }
+
     /// What the panels should show. A text edit request is reported once.
     pub fn state(&mut self) -> State {
         let dragging = self.drag.is_some();
@@ -252,11 +281,7 @@ impl Session {
             snap: set.snap,
             font: set.font.clone(),
             text_size: set.text_size,
-            edit_text: if dragging {
-                None
-            } else {
-                self.edit_text.take()
-            },
+            edit_text: if dragging { None } else { self.edit_request() },
             dragging,
         }
     }
