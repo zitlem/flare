@@ -14,6 +14,7 @@ const zoomLabel = element("zoom");
 let tabs: Tabs.Tabs<Doc> = { items: [], active: null };
 let nextId = 1;
 let untitled = 1;
+let samples = 1;
 
 const current = () => tabs.items.find((t) => t.id === tabs.active);
 const stageSize = (): View.Size => ({ width: stage.clientWidth, height: stage.clientHeight });
@@ -104,7 +105,7 @@ const zoomMiddle = (zoom: (current: number) => number) =>
 
 const commands: Record<string, () => void> = {
   new: () => open(`Untitled ${untitled++}`, 1920, 1080, 0),
-  "open-sample": () => open(`Sample ${untitled++}`, 4000, 3000, 1000),
+  "open-sample": () => open(`Sample ${samples++}`, 4000, 3000, 1000),
   "close-tab": () => tabs.active !== null && closeTab(tabs.active),
   "zoom-in": () => zoomMiddle((z) => View.step(z, 1)),
   "zoom-out": () => zoomMiddle((z) => View.step(z, -1)),
