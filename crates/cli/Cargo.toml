@@ -1,0 +1,16 @@
+[package]
+name = "flare-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+flare-format.workspace = true
+flare-model.workspace = true
+flare-render.workspace = true
+flare-text.workspace = true
+fontdb.workspace = true
+
+[lints]
+workspace = true

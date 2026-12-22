@@ -9,7 +9,7 @@ publish.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-fontdb = "0.23"
+fontdb.workspace = true
 # The same version Tauri builds menus with, to check shortcut strings the way it reads them.
 muda = { version = "0.22", default-features = false }
 serde.workspace = true

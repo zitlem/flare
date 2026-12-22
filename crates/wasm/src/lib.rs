@@ -165,24 +165,10 @@ impl Engine {
 
     /// Font families a document uses that have not been added, as JSON.
     pub fn missing_fonts(&mut self, id: u32) -> Result<String, JsError> {
-        let mut names = Vec::new();
-        if let Some(session) = self.sessions.get(&id) {
-            for layer in session.document().all_layers() {
-                visit(std::slice::from_ref(layer), &mut |node| {
-                    if let Content::Text { text, .. } = &node.content {
-                        names.push(text.font.clone());
-                        names.extend(text.runs.iter().filter_map(|r| r.style.font.clone()));
-                        names.extend(
-                            flare_text::fallback_families(&text.text)
-                                .into_iter()
-                                .map(String::from),
-                        );
-                    }
-                });
-            }
-        }
-        names.sort();
-        names.dedup();
+        let mut names = self
+            .sessions
+            .get(&id)
+            .map_or_else(Vec::new, |s| flare_text::families_needed(s.document()));
         names.retain(|n| !self.text.has_family(n));
         serde_json::to_string(&names).map_err(error)
     }
@@ -272,45 +258,14 @@ impl Engine {
             .sessions
             .get(&id)
             .ok_or_else(|| JsError::new("no such drawing"))?;
-        if format == "agif" {
-            let document = session.document();
-            let mut frames = Vec::new();
-            for i in 0..document.state_count() {
-                let mut frame = document.clone();
-                frame.go_to_state(i);
-                let (width, height, rgba) = self
-                    .renderer
-                    .export(&frame, &mut self.text, scale, None)
-                    .ok_or_else(|| JsError::new("that size is too large to export"))?;
-                let pixels = Pixels {
-                    width,
-                    height,
-                    rgba,
-                };
-                frames.push((pixels, frame.delay));
-            }
-            return flare_format::animation(&frames).map_err(error);
-        }
-        if format == "svg" {
-            let out = flare_format::svg(session.document(), &mut self.text).map_err(error)?;
-            return Ok(out.into_bytes());
-        }
-        let matte = (format == "jpg").then_some(Color::WHITE);
-        let (width, height, rgba) = self
-            .renderer
-            .export(session.document(), &mut self.text, scale, matte)
-            .ok_or_else(|| JsError::new("that size is too large to export"))?;
-        let pixels = Pixels {
-            width,
-            height,
-            rgba,
-        };
-        match format {
-            "jpg" => flare_format::jpeg(&pixels, quality),
-            "webp" => flare_format::webp(&pixels),
-            "gif" => flare_format::gif(&pixels),
-            _ => flare_format::png(&pixels),
-        }
+        flare_format::export(
+            &mut self.renderer,
+            &mut self.text,
+            session.document(),
+            format,
+            scale,
+            quality,
+        )
         .map_err(error)
     }
 
@@ -321,17 +276,12 @@ impl Engine {
             .sessions
             .get(&id)
             .ok_or_else(|| JsError::new("no such drawing"))?;
-        let (renderer, text) = (&mut self.renderer, &mut self.text);
-        let files = flare_format::prototype(session.document(), |page| {
-            let (width, height, rgba) = renderer
-                .export(page, &mut *text, scale, None)
-                .ok_or_else(|| flare_format::Error("A page is too large to export.".into()))?;
-            Ok(Pixels {
-                width,
-                height,
-                rgba,
-            })
-        })
+        let files = flare_format::web_prototype(
+            &mut self.renderer,
+            &mut self.text,
+            session.document(),
+            scale,
+        )
         .map_err(error)?;
         let mut out = Vec::new();
         for (name, bytes) in files {
@@ -362,31 +312,15 @@ impl Engine {
             .slices
             .get(index)
             .ok_or_else(|| JsError::new("no such slice"))?;
-        let area = slice.area;
-        // Draw the page with the canvas moved onto the slice.
-        let mut document = session.document().clone();
-        let by = Affine::translate(-area.origin().to_vec2());
-        for layer in &mut document.layers {
-            let layer = std::sync::Arc::make_mut(layer);
-            layer.transform = by * layer.transform;
-        }
-        (document.width, document.height) = (area.width(), area.height());
-        let matte = (format == "jpg").then_some(Color::WHITE);
-        let (width, height, rgba) = self
-            .renderer
-            .export(&document, &mut self.text, scale, matte)
-            .ok_or_else(|| JsError::new("that size is too large to export"))?;
-        let pixels = Pixels {
-            width,
-            height,
-            rgba,
-        };
-        match format {
-            "jpg" => flare_format::jpeg(&pixels, quality),
-            "webp" => flare_format::webp(&pixels),
-            "gif" => flare_format::gif(&pixels),
-            _ => flare_format::png(&pixels),
-        }
+        let document = flare_format::cropped(session.document(), slice.area);
+        flare_format::export(
+            &mut self.renderer,
+            &mut self.text,
+            &document,
+            format,
+            scale,
+            quality,
+        )
         .map_err(error)
     }
 

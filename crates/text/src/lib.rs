@@ -7,7 +7,7 @@ use cosmic_text::{
     Style, SwashCache, Weight, fontdb,
 };
 use flare_model::kurbo::{Affine, BezPath, ParamCurve as _, ParamCurveArclen as _, PathSeg, Point};
-use flare_model::{Color, RunStyle, TextAlign, TextSpec};
+use flare_model::{Color, Content, Document, Node, RunStyle, TextAlign, TextSpec};
 use flare_render::Outlines;
 use std::collections::HashMap;
 
@@ -57,6 +57,23 @@ pub fn fallback_families(text: &str) -> Vec<&'static str> {
         }
     }
     families
+}
+
+/// Every family a drawing needs: those its texts name, and fallbacks for their scripts.
+pub fn families_needed(document: &Document) -> Vec<String> {
+    fn visit(node: &Node, names: &mut Vec<String>) {
+        if let Content::Text { text, .. } = &node.content {
+            names.push(text.font.clone());
+            names.extend(text.runs.iter().filter_map(|r| r.style.font.clone()));
+            names.extend(fallback_families(&text.text).into_iter().map(String::from));
+        }
+        node.children().iter().for_each(|c| visit(c, names));
+    }
+    let mut names = Vec::new();
+    document.all_layers().for_each(|l| visit(l, &mut names));
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// All the glyphs together.

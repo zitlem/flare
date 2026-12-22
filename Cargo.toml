@@ -16,6 +16,8 @@ flare-format = { path = "crates/format" }
 flare-model = { path = "crates/model" }
 flare-render = { path = "crates/render" }
 flare-text = { path = "crates/text" }
+# Finds and reads the system's fonts.
+fontdb = "0.23"
 # Curves. vello_cpu 0.5 uses the same version.
 kurbo = { version = "0.13", features = ["serde"] }
 # Boolean operations on curves. Early in its life: pinned, and stress tested.

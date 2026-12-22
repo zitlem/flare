@@ -7,6 +7,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod export;
 mod prototype;
 #[cfg(test)]
 mod stress;
@@ -14,6 +15,7 @@ mod stress;
 mod tests;
 mod web;
 
+pub use export::{cropped, export, web_prototype};
 pub use prototype::{File, prototype};
 pub use web::{css, svg};
 
