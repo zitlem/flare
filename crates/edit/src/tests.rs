@@ -550,3 +550,25 @@ fn text_goes_onto_a_path_and_comes_off_again() {
         "{back:?}"
     );
 }
+
+#[test]
+fn moving_snaps_to_equal_spacing() {
+    let mut s = session();
+    draw(&mut s, Tool::Rect, (10.0, 100.0), (30.0, 120.0));
+    draw(&mut s, Tool::Rect, (130.0, 100.0), (150.0, 120.0));
+    let c = draw(&mut s, Tool::Rect, (200.0, 200.0), (220.0, 220.0));
+    s.settings.snap = true;
+    s.set_tool(Tool::Select);
+    // Halfway between the two: both gaps are 40.
+    drag(&mut s, (210.0, 210.0), (83.0, 110.0));
+    assert_eq!(bounds(&s, c).x0, 70.0);
+    // Past the end, repeating the gap of 100 between the first two.
+    s.settings.snap = false;
+    drag(&mut s, (80.0, 110.0), (80.0, 250.0));
+    s.run(Command::Delete);
+    let d = draw(&mut s, Tool::Rect, (300.0, 200.0), (320.0, 220.0));
+    s.settings.snap = true;
+    s.set_tool(Tool::Select);
+    drag(&mut s, (310.0, 210.0), (263.0, 110.0));
+    assert_eq!(bounds(&s, d).x0, 250.0);
+}

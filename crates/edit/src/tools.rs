@@ -719,7 +719,7 @@ impl Session {
                 }
                 if let Some(bounds) = self.selection_bounds() {
                     let targets = Targets::collect(&self.document, &self.selection);
-                    by += self.snap_box(&targets, bounds + by, zoom);
+                    by += self.snap_move(&targets, bounds + by, zoom);
                 }
                 translate(&mut self.document, &self.selection.clone(), by);
             }
