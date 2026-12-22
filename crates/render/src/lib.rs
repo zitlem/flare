@@ -186,8 +186,19 @@ fn line_style(stroke: &Stroke) -> kurbo::Stroke {
     }
 }
 
+/// The area a line covers, as a path to fill.
+pub fn line_path(path: &BezPath, stroke: &Stroke) -> BezPath {
+    let options = kurbo::StrokeOpts::default();
+    kurbo::stroke(
+        path.elements().iter().copied(),
+        &line_style(stroke),
+        &options,
+        0.05,
+    )
+}
+
 /// Triangles at the ends of the open runs of a path, pointing along it.
-fn arrowheads(path: &BezPath, stroke: &Stroke) -> BezPath {
+pub fn arrowheads(path: &BezPath, stroke: &Stroke) -> BezPath {
     let size = arrow_size(stroke.width);
     let mut heads = BezPath::new();
     let mut head = |end: Point, from: Point| {
@@ -436,8 +447,8 @@ impl Walk<'_> {
     fn leaf(&mut self, node: &Node, to: Affine, scale: f64) {
         // The outline is needed both to skip what is off screen and to draw.
         let (outline, area) = match &node.content {
-            Content::Shape { geometry, .. } => {
-                let outline = geometry.outline();
+            Content::Shape { .. } | Content::Boolean { .. } => {
+                let outline = node.outline().unwrap_or_default();
                 let area = outline.bounding_box();
                 (outline, area)
             }
@@ -462,7 +473,7 @@ impl Walk<'_> {
         let layers = self.push(node, scale);
         self.context.set_transform(to);
         match &node.content {
-            Content::Shape { style, .. } => {
+            Content::Shape { style, .. } | Content::Boolean { style, .. } => {
                 paint_path(self.context, &outline, style, area, &self.adjust);
             }
             Content::Text { text, style } => {

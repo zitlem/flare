@@ -299,3 +299,43 @@ fn a_new_text_is_one_undo_step_and_an_empty_one_leaves_nothing() {
     assert!(s.document().node(id).is_none());
     assert_eq!(s.history.labels().1, 1);
 }
+
+#[test]
+fn combined_shapes_stay_editable() {
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (0.0, 0.0), (100.0, 100.0));
+    let b = draw(&mut s, Tool::Rect, (50.0, 50.0), (150.0, 150.0));
+    s.set_tool(Tool::Select);
+    s.run(Command::SelectAll);
+    s.run(Command::Combine {
+        op: flare_model::BoolOp::Union,
+    });
+    let union = s.selection()[0];
+    assert_eq!(bounds(&s, union), Rect::new(0.0, 0.0, 150.0, 150.0));
+    // Moving an original inside changes the result.
+    s.run(Command::Select { id: b, add: false });
+    s.run(Command::SetX { value: 300.0 });
+    assert!((bounds(&s, union).x1 - 400.0).abs() < 1e-6);
+    s.undo();
+    assert!((bounds(&s, union).x1 - 150.0).abs() < 1e-6);
+    s.run(Command::Select {
+        id: union,
+        add: false,
+    });
+    s.run(Command::Ungroup);
+    assert_eq!(s.selection(), [a, b]);
+}
+
+#[test]
+fn outlining_a_stroke_and_converting_to_paths() {
+    let mut s = session();
+    let line = draw(&mut s, Tool::Line, (10.0, 10.0), (110.0, 10.0));
+    s.run(Command::OutlineStroke);
+    let outline = s.selection()[0];
+    assert!(s.document().node(line).is_none());
+    let b = bounds(&s, outline);
+    assert!((b.height() - 2.0).abs() < 0.1 && b.width() > 101.0, "{b:?}");
+    let circle = draw(&mut s, Tool::Ellipse, (0.0, 100.0), (50.0, 150.0));
+    s.convert_to_paths(&mut flare_render::NoText);
+    assert!(matches!(geometry(&s, circle), Geometry::Path { .. }));
+}

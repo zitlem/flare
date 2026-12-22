@@ -147,7 +147,15 @@ export function properties(state: State, run: Run, fonts: string[]): Node[] {
           s.count > 2 && button("Space across", "Distribute horizontally", () => run({ cmd: "distribute", vertical: false })),
           s.count > 2 && button("Space down", "Distribute vertically", () => run({ cmd: "distribute", vertical: true })),
           s.count > 1 && button("Group", "Group (⌘G)", () => run({ cmd: "group" })),
-          s.kind === "group" && button("Ungroup", "Ungroup (⇧⌘G)", () => run({ cmd: "ungroup" })),
+          (s.kind === "group" || s.kind === "combined") &&
+            button(s.kind === "group" ? "Ungroup" : "Split", "Release the originals (⇧⌘G)", () => run({ cmd: "ungroup" })),
+        ),
+        row(
+          ...(s.count > 1
+            ? (["union", "subtract", "intersect", "exclude"] as const).map((op) =>
+                button(op[0].toUpperCase() + op.slice(1), `Combine: ${op}`, () => run({ cmd: "combine", op })),
+              )
+            : []),
         ),
       ),
     );

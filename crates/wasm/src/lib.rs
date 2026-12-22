@@ -93,7 +93,11 @@ impl Engine {
         if matches!(command, Command::Paste) {
             session.set_clipboard(self.clipboard.clone());
         }
-        session.run(command);
+        if matches!(command, Command::ConvertToPath) {
+            session.convert_to_paths(&mut self.text);
+        } else {
+            session.run(command);
+        }
         measure(session, &mut self.text);
         if copies {
             self.clipboard = session.clipboard().clone();

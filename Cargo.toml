@@ -18,6 +18,8 @@ flare-render = { path = "crates/render" }
 flare-text = { path = "crates/text" }
 # Curves. vello_cpu 0.5 uses the same version.
 kurbo = { version = "0.13", features = ["serde"] }
+# Boolean operations on curves. Early in its life: pinned, and stress tested.
+linesweeper = "=0.5.0"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Pinned: Vello is before 1.0.

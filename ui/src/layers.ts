@@ -7,7 +7,7 @@ import type { Command, LayerRow } from "./types";
 type Run = (command: Command) => void;
 
 const SVG = "http://www.w3.org/2000/svg";
-const ICONS: Record<string, string> = { layer: "▤", group: "▣", text: "T", image: "▨" };
+const ICONS: Record<string, string> = { layer: "▤", group: "▣", text: "T", image: "▨", combined: "◑" };
 
 function thumbnail(row: LayerRow, picture: (id: number) => HTMLCanvasElement | null): Element {
   if (row.outline && row.viewBox && row.color) {
@@ -63,7 +63,7 @@ export class Layers {
   }
 
   private line(row: LayerRow): HTMLElement {
-    const container = row.kind === "layer" || row.kind === "group";
+    const container = row.kind === "layer" || row.kind === "group" || row.kind === "combined";
     const line = h("div", { className: "layer", draggable: true });
     line.classList.toggle("selected", row.selected);
     line.classList.toggle("active", row.active);

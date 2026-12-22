@@ -1131,7 +1131,7 @@ impl Session {
                     return;
                 };
                 match self.document.node(id).map(|n| &n.content) {
-                    Some(Content::Group { .. }) => {
+                    Some(Content::Group { .. } | Content::Boolean { .. }) => {
                         self.scope = Some(id);
                         self.selection = self.hit(p, GRAB / zoom / 2.0).into_iter().collect();
                     }
@@ -1185,12 +1185,8 @@ impl Session {
             marks.push(Mark::Marquee(Rect::from_points(*start, *now)));
         }
         for &id in &self.selection {
-            if let Some(Content::Shape { geometry, .. }) =
-                self.document.node(id).map(|n| &n.content)
-            {
-                marks.push(Mark::Outline(
-                    self.document.world_transform(id) * geometry.outline(),
-                ));
+            if let Some(outline) = self.document.node(id).and_then(Node::outline) {
+                marks.push(Mark::Outline(self.document.world_transform(id) * outline));
             }
         }
         match self.tool {

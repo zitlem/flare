@@ -5,11 +5,13 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod boolean;
 mod geometry;
 mod node;
 pub mod sample;
 mod style;
 
+pub use boolean::{BoolOp, Cache};
 pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use kurbo;
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
@@ -186,8 +188,10 @@ impl Document {
                 return false;
             };
             let node = Arc::make_mut(&mut nodes[at]);
+            node.invalidate();
             if depth + 1 == path.len() {
                 change(node);
+                node.invalidate();
                 return true;
             }
             let Some(children) = node.children_mut() else {
@@ -207,7 +211,9 @@ impl Document {
         let mut nodes = &mut self.layers;
         for step in path {
             let at = nodes.iter().position(|n| n.id == step)?;
-            nodes = Arc::make_mut(&mut nodes[at]).children_mut()?;
+            let node = Arc::make_mut(&mut nodes[at]);
+            node.invalidate();
+            nodes = node.children_mut()?;
         }
         Some(nodes)
     }

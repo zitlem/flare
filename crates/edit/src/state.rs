@@ -107,6 +107,7 @@ fn kind(node: &Node) -> &'static str {
             Geometry::Path { .. } => "path",
         },
         Content::Text { .. } => "text",
+        Content::Boolean { .. } => "combined",
         Content::Image { .. } => "image",
         Content::Group { layer: true, .. } => "layer",
         Content::Group { .. } => "group",
@@ -185,7 +186,9 @@ impl Session {
         fn walk(s: &Session, parent: Option<NodeId>, depth: usize, rows: &mut Vec<LayerRow>) {
             for (index, node) in s.document.children(parent).iter().enumerate().rev() {
                 let shape = match &node.content {
-                    Content::Shape { geometry, style } => Some((geometry.outline(), style)),
+                    Content::Shape { style, .. } | Content::Boolean { style, .. } => {
+                        node.outline().map(|o| (o, style))
+                    }
                     _ => None,
                 };
                 let color = shape.as_ref().and_then(|(_, style)| {

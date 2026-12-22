@@ -51,7 +51,7 @@ pub(crate) fn resize_local(node: &mut Node, old: Rect, new: (Point, Point)) {
             }
             node.transform *= place;
         }
-        Content::Group { .. } => {
+        Content::Group { .. } | Content::Boolean { .. } => {
             node.transform = node.transform
                 * place
                 * Affine::scale_non_uniform(kx, ky)
@@ -78,7 +78,7 @@ pub(crate) fn apply_world(document: &mut Document, id: NodeId, by: Affine) {
             && axis_aligned(node.transform)
             && node.transform.as_coeffs()[0] > 0.0
             && node.transform.as_coeffs()[3] > 0.0
-            && !matches!(node.content, Content::Group { .. } | Content::Text { .. });
+            && matches!(node.content, Content::Shape { .. } | Content::Image { .. });
         match node.local_box().filter(|_| resizable) {
             Some(old) => {
                 let [a, _, _, d, e, f] = node.transform.as_coeffs();

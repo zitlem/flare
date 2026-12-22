@@ -1,7 +1,7 @@
 //! One thing in the document.
 
-use crate::{Blend, Effect, Geometry, NodeId, Style};
-use kurbo::{Affine, ParamCurveNearest as _, Point, Rect, Shape as _};
+use crate::{Blend, BoolOp, Cache, Effect, Geometry, NodeId, Style};
+use kurbo::{Affine, BezPath, ParamCurveNearest as _, Point, Rect, Shape as _};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -80,6 +80,18 @@ pub enum Content {
         /// Which picture and how much of it.
         image: ImageSpec,
     },
+    /// Shapes combined into one outline with one paint.
+    Boolean {
+        /// How they are combined.
+        op: BoolOp,
+        /// The originals, back to front.
+        children: Vec<Arc<Node>>,
+        /// Paint of the result.
+        style: Style,
+        /// The computed outline.
+        #[serde(skip)]
+        cache: Cache,
+    },
     /// Several nodes handled as one. A layer is a group at the top.
     Group {
         /// Back to front.
@@ -148,7 +160,7 @@ impl Node {
     /// Children of a group; empty for anything else.
     pub fn children(&self) -> &[Arc<Node>] {
         match &self.content {
-            Content::Group { children, .. } => children,
+            Content::Group { children, .. } | Content::Boolean { children, .. } => children,
             _ => &[],
         }
     }
@@ -156,7 +168,7 @@ impl Node {
     /// Children of a group, to change.
     pub fn children_mut(&mut self) -> Option<&mut Vec<Arc<Node>>> {
         match &mut self.content {
-            Content::Group { children, .. } => Some(children),
+            Content::Group { children, .. } | Content::Boolean { children, .. } => Some(children),
             _ => None,
         }
     }
@@ -164,7 +176,9 @@ impl Node {
     /// Paint, for shapes and text.
     pub fn style(&self) -> Option<&Style> {
         match &self.content {
-            Content::Shape { style, .. } | Content::Text { style, .. } => Some(style),
+            Content::Shape { style, .. }
+            | Content::Text { style, .. }
+            | Content::Boolean { style, .. } => Some(style),
             _ => None,
         }
     }
@@ -172,8 +186,31 @@ impl Node {
     /// Paint, to change.
     pub fn style_mut(&mut self) -> Option<&mut Style> {
         match &mut self.content {
-            Content::Shape { style, .. } | Content::Text { style, .. } => Some(style),
+            Content::Shape { style, .. }
+            | Content::Text { style, .. }
+            | Content::Boolean { style, .. } => Some(style),
             _ => None,
+        }
+    }
+
+    /// The outline of a shape or of combined shapes, in the node's own coordinates.
+    pub fn outline(&self) -> Option<BezPath> {
+        match &self.content {
+            Content::Shape { geometry, .. } => Some(geometry.outline()),
+            Content::Boolean {
+                op,
+                children,
+                cache,
+                ..
+            } => Some(cache.get(*op, children).clone()),
+            _ => None,
+        }
+    }
+
+    /// Forgets a computed outline, after something inside has changed.
+    pub(crate) fn invalidate(&mut self) {
+        if let Content::Boolean { cache, .. } = &mut self.content {
+            *cache = Cache::default();
         }
     }
 
@@ -187,6 +224,7 @@ impl Node {
                 Some(Rect::new(0.0, 0.0, width, height))
             }
             Content::Image { image } => Some(Rect::new(0.0, 0.0, image.width, image.height)),
+            Content::Boolean { .. } => self.outline().map(|o| o.bounding_box()),
             Content::Group { children, .. } => children
                 .iter()
                 .filter_map(|c| c.bounds(Affine::IDENTITY))
@@ -199,7 +237,9 @@ impl Node {
         let to_world = parent * self.transform;
         match &self.content {
             // Exact for curves: transform the outline, not its box.
-            Content::Shape { geometry, .. } => Some((to_world * geometry.outline()).bounding_box()),
+            Content::Shape { .. } | Content::Boolean { .. } => {
+                self.outline().map(|o| (to_world * o).bounding_box())
+            }
             Content::Group { children, .. } => children
                 .iter()
                 .filter_map(|c| c.bounds(to_world))
@@ -212,8 +252,11 @@ impl Node {
     pub fn hit(&self, point: Point, tolerance: f64, parent: Affine) -> bool {
         let to_world = parent * self.transform;
         match &self.content {
-            Content::Shape { geometry, style } => {
-                let outline = to_world * geometry.outline();
+            Content::Shape { style, .. } | Content::Boolean { style, .. } => {
+                let Some(outline) = self.outline() else {
+                    return false;
+                };
+                let outline = to_world * outline;
                 let scale = to_world.determinant().abs().sqrt();
                 let width = style.stroke.as_ref().map_or(0.0, |s| s.width * scale);
                 let reach = width / 2.0 + tolerance;

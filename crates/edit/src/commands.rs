@@ -4,8 +4,8 @@ use crate::transform::{apply_world, lift, translate};
 use crate::{Clipboard, MAX_DEPTH, Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect, Vec2};
 use flare_model::{
-    Blend, Cap, Color, Content, Document, Effect, Geometry, Guide, Join, Node, NodeId, Paint,
-    Stroke, TextAlign, usable_size,
+    Blend, BoolOp, Cap, Color, Content, Document, Effect, Geometry, Guide, Join, Node, NodeId,
+    Paint, Stroke, Style, TextAlign, usable_size,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -65,6 +65,14 @@ pub enum Command {
     Paste,
     Group,
     Ungroup,
+    /// Combines the selected shapes, keeping them editable.
+    Combine {
+        op: BoolOp,
+    },
+    /// Turns outlines into shapes of their own.
+    OutlineStroke,
+    /// Needs the fonts, so the caller carries it out with `convert_to_paths`.
+    ConvertToPath,
     Arrange {
         to: Arrange,
     },
@@ -221,6 +229,14 @@ fn sane(value: f64) -> f64 {
     }
 }
 
+/// The first node, at or below this one, that has paint.
+fn painted(node: &Node) -> Option<&Node> {
+    if node.style().is_some() {
+        return Some(node);
+    }
+    node.children().iter().find_map(|c| painted(c))
+}
+
 /// Every node in `ids` and below them.
 fn with_descendants(document: &Document, ids: &[NodeId]) -> Vec<NodeId> {
     fn walk(node: &Node, out: &mut Vec<NodeId>) {
@@ -263,7 +279,10 @@ impl Session {
                 self.delete();
             }
             Command::Paste => self.paste(),
-            Command::Group => self.group(),
+            Command::Group => self.group(None),
+            Command::Combine { op } => self.group(Some(op)),
+            Command::OutlineStroke => self.outline_stroke(),
+            Command::ConvertToPath => {}
             Command::Ungroup => self.ungroup(),
             Command::Arrange { to } => self.edit("Arrange", |s| s.arrange(to)),
             Command::Align { to } => self.edit("Align", |s| s.align(to)),
@@ -717,7 +736,7 @@ impl Session {
         self.scope = self.document.parent_of(id).filter(|&p| {
             matches!(
                 self.document.node(p).map(|n| &n.content),
-                Some(Content::Group { layer: false, .. })
+                Some(Content::Group { layer: false, .. } | Content::Boolean { .. })
             )
         });
         if add {
@@ -917,9 +936,19 @@ impl Session {
         with_path.into_iter().map(|(_, id)| id).collect()
     }
 
-    fn group(&mut self) {
-        self.edit("Group", |s| {
+    /// Gathers the selection into a group, or into combined shapes.
+    fn group(&mut self, combine: Option<BoolOp>) {
+        let label = if combine.is_some() {
+            "Combine"
+        } else {
+            "Group"
+        };
+        self.edit(label, |s| {
             let ids = s.ordered();
+            // Only things with an outline can be combined.
+            if combine.is_some() && (ids.len() < 2 || ids.iter().any(|&id| !s.has_area(id))) {
+                return false;
+            }
             // The group takes the place of the front-most selected object.
             let Some(&front) = ids.last() else {
                 return false;
@@ -956,13 +985,31 @@ impl Session {
                     children.push(Arc::new(node));
                 }
             }
-            let group = s.document.new_node(
-                "Group",
-                Content::Group {
-                    children,
-                    layer: false,
-                },
-            );
+            let (name, content) = match combine {
+                Some(op) => {
+                    // The result is painted like the back-most original.
+                    let style = children
+                        .iter()
+                        .find_map(|c| painted(c))
+                        .and_then(|n| n.style().cloned())
+                        .unwrap_or_default();
+                    let content = Content::Boolean {
+                        op,
+                        children,
+                        style,
+                        cache: Default::default(),
+                    };
+                    ("Combined shape", content)
+                }
+                None => (
+                    "Group",
+                    Content::Group {
+                        children,
+                        layer: false,
+                    },
+                ),
+            };
+            let group = s.document.new_node(name, content);
             s.selection = vec![group.id];
             s.document.insert(parent, Some(below), Arc::new(group))
         });
@@ -975,7 +1022,12 @@ impl Session {
             for id in std::mem::take(&mut s.selection) {
                 let group = s.document.node(id).cloned();
                 match group {
-                    Some(group) if matches!(group.content, Content::Group { layer: false, .. }) => {
+                    Some(group)
+                        if matches!(
+                            group.content,
+                            Content::Group { layer: false, .. } | Content::Boolean { .. }
+                        ) =>
+                    {
                         let parent = s.document.parent_of(id);
                         let index = s
                             .document
@@ -995,6 +1047,115 @@ impl Session {
             }
             s.selection = released;
             s.prune();
+            changed
+        });
+    }
+
+    fn has_area(&self, id: NodeId) -> bool {
+        self.document
+            .node(id)
+            .is_some_and(|node| match &node.content {
+                Content::Shape { .. } | Content::Boolean { .. } => true,
+                Content::Group { children, .. } => children.iter().any(|c| self.has_area(c.id)),
+                _ => false,
+            })
+    }
+
+    /// Replaces each selected line with a filled shape that looks the same.
+    fn outline_stroke(&mut self) {
+        self.edit("Outline stroke", |s| {
+            let mut changed = false;
+            for id in std::mem::take(&mut s.selection) {
+                s.selection.push(id);
+                let Some(node) = s.document.node(id).cloned() else {
+                    continue;
+                };
+                let (Some(style), Some(outline)) = (node.style(), node.outline()) else {
+                    continue;
+                };
+                let Some(stroke) = style.stroke.clone().filter(|s| s.width > 0.0) else {
+                    continue;
+                };
+                let mut line = flare_render::line_path(&outline, &stroke);
+                line.extend(
+                    flare_render::arrowheads(&outline, &stroke)
+                        .elements()
+                        .iter()
+                        .copied(),
+                );
+                let geometry = Geometry::Path {
+                    path: flare_model::Path::from_bez(&line),
+                };
+                let painted = Style {
+                    fill: Some(stroke.paint.clone()),
+                    stroke: None,
+                };
+                let mut shape = s
+                    .document
+                    .new_node("Outline", Content::shape(geometry, painted));
+                shape.transform = node.transform;
+                let parent = s.document.parent_of(id);
+                let index = s
+                    .document
+                    .children(parent)
+                    .iter()
+                    .position(|n| n.id == id)
+                    .unwrap_or(0);
+                if style.fill.is_some() {
+                    // Keep the filled shape, without its line, under the new outline.
+                    s.document.update(id, |n| {
+                        if let Some(style) = n.style_mut() {
+                            style.stroke = None;
+                        }
+                    });
+                    s.selection.push(shape.id);
+                    s.document.insert(parent, Some(index + 1), Arc::new(shape));
+                } else {
+                    shape.opacity = node.opacity;
+                    shape.blend = node.blend;
+                    shape.effects = node.effects.clone();
+                    s.selection.pop();
+                    s.selection.push(shape.id);
+                    s.document.remove(id);
+                    s.document.insert(parent, Some(index), Arc::new(shape));
+                }
+                changed = true;
+            }
+            changed
+        });
+    }
+
+    /// Turns selected shapes, combined shapes and text into plain editable paths.
+    pub fn convert_to_paths(&mut self, text: &mut dyn flare_render::Outlines) {
+        self.edit("Convert to path", |s| {
+            let mut changed = false;
+            for id in with_descendants(&s.document, &s.selection) {
+                let Some(node) = s.document.node(id) else {
+                    continue;
+                };
+                let found = match &node.content {
+                    Content::Shape {
+                        geometry: Geometry::Path { .. },
+                        ..
+                    } => None,
+                    Content::Shape { style, .. } | Content::Boolean { style, .. } => {
+                        node.outline().map(|o| (o, style.clone()))
+                    }
+                    Content::Text { text: spec, style } => {
+                        Some((text.outline(spec), style.clone()))
+                            .filter(|(o, _)| !o.elements().is_empty())
+                    }
+                    _ => None,
+                };
+                if let Some((outline, style)) = found {
+                    let geometry = Geometry::Path {
+                        path: flare_model::Path::from_bez(&outline),
+                    };
+                    changed |= s
+                        .document
+                        .update(id, |n| n.content = Content::shape(geometry, style));
+                }
+            }
             changed
         });
     }
