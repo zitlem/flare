@@ -24,10 +24,14 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Paint:** solid, linear and radial fills and strokes, opacity, eyedropper, swatches, dashes,
   caps, joins, arrowheads, blend modes, live shadow, glow, blur and color adjust, saved styles.
 - **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages
-  with a shared master page, outline stroke, convert to path, text on a path, pattern fills.
+  with a shared master page, outline stroke, convert to path, text on a path, pattern fills,
+  bevel, and masks you paint on any object.
+- **Text:** parts of one text can have their own font, weight, slant, size and color;
+  right-to-left and complex scripts.
 - **Bitmaps:** paint, erase, fill, rectangle and lasso selection, magic wand, feather, flatten a
   selection to a bitmap, nine-slice scaling of placed pictures.
-- **Edit paths:** knife, join, skew; distances to neighbours show while dragging.
+- **Edit paths:** knife, join, reshape, skew, distort; distances to neighbours show while
+  dragging, and things snap to equal spacing.
 - **Slices:** mark parts of the canvas and export them all at once, with a preview and file size.
 - **Canvas:** rulers, guides, grid, snapping, pixel preview, trim, dark and light theme.
 - **Files:** `.fl.png` (a normal PNG that keeps the editable drawing), PNG, JPEG, WebP and GIF
@@ -37,28 +41,34 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 
 | Action | How |
 |---|---|
-| Tools | V pointer, A points, R rectangle, E ellipse, Q polygon, S star, N line, P pen, Y pencil, B brush, T text, G gradient, C crop, K knife, J paint, D eraser, F fill, M marquee, L lasso, W wand, X slice, I eyedropper, H hand, Z zoom. Change them in View > Tool Keys |
+| Tools | V pointer, A points, R rectangle, E ellipse, Q polygon, S star, N line, P pen, Y pencil, B brush, T text, G gradient, C crop, K knife, O reshape, ' distort, J paint, D eraser, F fill, M marquee, L lasso, W wand, X slice, I eyedropper, H hand, Z zoom. Change them in View > Tool Keys |
 | Pan | Two-finger scroll, or drag with space or the middle button |
 | Zoom | Pinch, ⌘ scroll, ⌘+ and ⌘−; ⌘0 fit, ⌘1 actual size |
 | Modifiers | Shift keeps proportions or angles; Option draws from the centre or duplicates |
 | Nudge | Arrow keys, with Shift for 10 pixels |
 
-Other shortcuts are shown in the menus. 100% means one drawing pixel is one screen point.
+Other shortcuts are shown in the menus and can be changed in View > Menu Shortcuts. View > Panels
+reorders, hides and moves the side panels; drag their edge to resize them. 100% means one drawing pixel is one screen point.
 
 ## Limits
 
 - Fireworks `.fw.png` files open as a flat picture. Their layers and objects are not imported.
-- Text uses only the fonts it names, so characters a font lacks may not appear.
+- When a font lacks a script, a system font for that script is used. Emoji are not drawn.
 - Canvases over 16,384 pixels a side or about 67 million pixels get a smaller preview, and
   cannot be exported at full size.
 - Groups and sublayers nest at most 24 deep.
 - Saved swatches, automatic updates and notarization are not built.
-- From 2.0, not built yet: mixed styles within one text, free four-corner distort, reshape,
-  bitmap masks, bevel, equal-spacing snapping, dockable panels, changing menu shortcuts, and a
-  Windows installer (it needs a Windows machine to build and test).
+- From 2.0, only the Windows installer is not built (it needs a Windows machine). Panels can be
+  rearranged but not floated as separate windows.
+- Distort works on vector objects, which become plain paths. Convert text to a path first;
+  pictures cannot be distorted.
+- A mask stretches with its object's box, so cropping a masked picture moves the mask with the
+  frame rather than the picture.
+- To style part of a text, select the characters while typing, click elsewhere, then use the
+  panel. The typing box itself shows one style.
 - Painting works on bitmaps of up to about 16 million pixels.
 - Text on a path uses the first line and starts where the path starts.
-- Masks cut with a shape only. Text is exported to SVG as outlines.
+- Text is exported to SVG as outlines. Bevels in CSS are only approximated.
 - To change a symbol, double-click an instance; its page opens. Choose your page again to go back.
 
 ## Layout
