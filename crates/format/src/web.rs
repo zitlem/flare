@@ -297,6 +297,28 @@ impl Svg<'_> {
                 self.path(&glyphs, style.fill.as_ref(), style.stroke.as_ref(), area);
             }
             Content::Image { image } => self.picture(image)?,
+            Content::Bitmap {
+                width,
+                height,
+                pixels,
+            } => {
+                let rgba = pixels
+                    .to_rgba()
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|p| self.color(Color(*p)).0)
+                    .collect();
+                let data = base64::engine::general_purpose::STANDARD.encode(crate::png(&Pixels {
+                    width: *width,
+                    height: *height,
+                    rgba,
+                })?);
+                let _ = write!(
+                    self.body,
+                    "<image width=\"{width}\" height=\"{height}\" href=\"data:image/png;base64,{data}\"/>"
+                );
+            }
             Content::Group { .. } => {
                 let clip = node.clip_path().map(|path| {
                     let id = self.next();
@@ -474,7 +496,8 @@ pub fn css(node: &Node) -> String {
                     geometry: Geometry::Rect { .. },
                     ..
                 }
-                | Content::Image { .. } => {}
+                | Content::Image { .. }
+                | Content::Bitmap { .. } => {}
                 _ => out.push_str("/* This outline is not a box: copy it as SVG instead. */\n"),
             }
         }

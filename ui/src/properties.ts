@@ -84,6 +84,7 @@ const row = (...children: (Node | null | false)[]) => h("div", { className: "row
 export function properties(state: State, run: Run, fonts: string[]): Node[] {
   const out: Node[] = [];
   const s = state.selection;
+  if (["paint", "eraser", "bucket", "marquee", "lasso", "wand"].includes(state.tool)) out.push(paintOptions(state, run));
   if (!s) {
     out.push(
       h(
@@ -300,5 +301,24 @@ function savedStyles(state: State, linked: number | null, run: Run): HTMLElement
         button("Delete style", "Objects keep their look", () => run({ cmd: "deleteStyle", id: linked })),
       ),
     row(name, button("Save", "Save this look as a style", save)),
+  );
+}
+
+function paintOptions(state: State, run: Run): HTMLElement {
+  const set = (change: Record<string, unknown>) => run({ cmd: "setPaint", ...change });
+  return h(
+    "section",
+    {},
+    h("h3", {}, "Bitmap"),
+    row(
+      number("Size", state.brushSize, (size) => set({ size }), { min: "1" }),
+      number("Hard %", state.hardness * 100, (v) => set({ hardness: v / 100 })),
+    ),
+    row(number("Tolerance", state.tolerance, (v) => set({ tolerance: Math.round(Math.min(255, Math.max(0, v))) }))),
+    state.pixelSelection &&
+      row(
+        number("Feather", 0, (radius) => run({ cmd: "feather", radius })),
+        button("Deselect pixels", "Esc", () => run({ cmd: "clearPixelSelection" })),
+      ),
   );
 }

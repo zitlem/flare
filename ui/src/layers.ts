@@ -7,7 +7,7 @@ import type { Command, LayerRow } from "./types";
 type Run = (command: Command) => void;
 
 const SVG = "http://www.w3.org/2000/svg";
-const ICONS: Record<string, string> = { layer: "▤", group: "▣", text: "T", image: "▨", combined: "◑", symbol: "◇" };
+const ICONS: Record<string, string> = { layer: "▤", group: "▣", text: "T", image: "▨", combined: "◑", symbol: "◇", bitmap: "▦" };
 
 function thumbnail(row: LayerRow, picture: (id: number) => HTMLCanvasElement | null): Element {
   if (row.outline && row.viewBox && row.color) {

@@ -96,3 +96,5 @@ dialog .recent { text-align: left; }
 #pages:empty { display: none; }
 .measure { position: absolute; transform: translate(-50%, -50%); background: var(--accent); color: white; font-size: 10px; padding: 0 4px; border-radius: 3px; pointer-events: none; }
 #stage[data-tool="knife"] { cursor: crosshair; }
+#stage[data-tool="paint"], #stage[data-tool="eraser"], #stage[data-tool="bucket"], #stage[data-tool="marquee"],
+#stage[data-tool="lasso"], #stage[data-tool="wand"] { cursor: crosshair; }

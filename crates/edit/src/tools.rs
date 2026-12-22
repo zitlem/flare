@@ -44,6 +44,18 @@ pub enum Tool {
     Crop,
     /// Cut shapes and paths with a straight stroke.
     Knife,
+    /// Paint on a bitmap.
+    Paint,
+    /// Erase from a bitmap.
+    Eraser,
+    /// Fill an area of a bitmap.
+    Bucket,
+    /// Select a rectangle of pixels.
+    Marquee,
+    /// Select pixels by drawing around them.
+    Lasso,
+    /// Select connected pixels of like color.
+    Wand,
 }
 
 /// Keys held during a pointer event.
@@ -151,6 +163,14 @@ enum Kind {
         index: usize,
     },
     Knife,
+    Paint,
+    PixelBox {
+        id: NodeId,
+    },
+    Lasso {
+        id: NodeId,
+        points: Vec<Point>,
+    },
 }
 
 pub(crate) struct Drag {
@@ -301,6 +321,27 @@ impl Session {
             },
             Tool::Pen => self.press_pen(p, zoom),
             Tool::Knife => Some(Kind::Knife),
+            Tool::Paint | Tool::Eraser => self.press_paint(p),
+            Tool::Bucket => {
+                if let Some(id) = self.paint_target(p, false) {
+                    self.edit("Fill", |s| {
+                        s.bucket(id, p);
+                        true
+                    });
+                }
+                None
+            }
+            Tool::Wand => {
+                if let Some(id) = self.paint_target(p, false) {
+                    self.wand(id, p, mods.shift);
+                }
+                None
+            }
+            Tool::Marquee => self.paint_target(p, false).map(|id| Kind::PixelBox { id }),
+            Tool::Lasso => self.paint_target(p, false).map(|id| Kind::Lasso {
+                id,
+                points: vec![p],
+            }),
             _ => Some(self.press_create(p, zoom)),
         };
         if let Some(kind) = kind {
@@ -429,6 +470,17 @@ impl Session {
         self.anchor = None;
         self.selection = self.hit(p, GRAB / zoom / 2.0).into_iter().collect();
         None
+    }
+
+    fn press_paint(&mut self, p: Point) -> Option<Kind> {
+        self.keep_before();
+        let erase = self.tool == Tool::Eraser;
+        let Some(id) = self.paint_target(p, !erase) else {
+            self.drag = None;
+            return None;
+        };
+        self.begin_stroke(id, p, erase);
+        Some(Kind::Paint)
     }
 
     fn press_crop(&mut self, p: Point, zoom: f64) -> Option<Kind> {
@@ -841,7 +893,13 @@ impl Session {
                 self.crop_to(id, corner, p);
             }
             // The cut happens on release; until then only its line shows.
-            Kind::Knife => {}
+            Kind::Knife | Kind::PixelBox { .. } => {}
+            Kind::Paint => self.extend_stroke(p),
+            Kind::Lasso { points, .. } => {
+                if points.last().is_none_or(|l| l.distance(p) * zoom >= 2.0) {
+                    points.push(p);
+                }
+            }
             Kind::Guide { index } => {
                 if let Some(g) = self.document.guides.get_mut(*index) {
                     g.position = (if g.vertical { p.x } else { p.y }).round();
@@ -1032,6 +1090,33 @@ impl Session {
                 self.knife(drag.start, p);
                 return;
             }
+            Kind::PixelBox { id } => {
+                let r = Rect::from_points(drag.start, p);
+                let corners = [
+                    r.origin(),
+                    Point::new(r.x1, r.y0),
+                    Point::new(r.x1, r.y1),
+                    Point::new(r.x0, r.y1),
+                ];
+                if drag.moved {
+                    self.select_area(id, &corners, mods.shift);
+                } else {
+                    self.pixels = None;
+                }
+                return;
+            }
+            Kind::Lasso { id, points } => {
+                if points.len() > 2 {
+                    self.select_area(id, &points, mods.shift);
+                } else {
+                    self.pixels = None;
+                }
+                return;
+            }
+            Kind::Paint => {
+                self.stroke = None;
+                "Paint"
+            }
             Kind::Move if drag.moved => "Move",
             Kind::Move => {
                 if self.document.layers == drag.before.layers {
@@ -1097,6 +1182,11 @@ impl Session {
         };
         if self.document.layers != drag.before.layers || self.document.guides != drag.before.guides
         {
+            let label = if self.tool == Tool::Eraser {
+                "Erase"
+            } else {
+                label
+            };
             self.commit(label, drag.before, drag.selection);
         }
     }
@@ -1108,6 +1198,7 @@ impl Session {
             self.selection = drag.selection;
         }
         self.snapped.clear();
+        self.stroke = None;
     }
 
     /// A double click: enter a group, edit text or points, or finish a path.
@@ -1212,6 +1303,32 @@ impl Session {
         }) = &self.drag
         {
             marks.push(Mark::Line(*start, *now));
+        }
+        if let Some(s) = self.pixels.as_ref().filter(|s| self.selection == [s.node]) {
+            let to_world = self.document.world_transform(s.node);
+            let mut outline = BezPath::new();
+            for (a, b) in s.edges() {
+                outline.move_to(to_world * a);
+                outline.line_to(to_world * b);
+            }
+            marks.push(Mark::Outline(outline));
+        }
+        match &self.drag {
+            Some(Drag {
+                kind: Kind::PixelBox { .. },
+                start,
+                now,
+                ..
+            }) => {
+                marks.push(Mark::Marquee(Rect::from_points(*start, *now)));
+            }
+            Some(Drag {
+                kind: Kind::Lasso { points, .. },
+                ..
+            }) => {
+                marks.extend(points.windows(2).map(|w| Mark::Line(w[0], w[1])));
+            }
+            _ => {}
         }
         for m in self.measures() {
             marks.push(Mark::Line(m.from.into(), m.to.into()));

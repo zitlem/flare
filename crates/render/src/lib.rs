@@ -90,6 +90,8 @@ pub struct Renderer {
     pixmap: Pixmap,
     /// Decoded pictures ready to paint, by the address of their asset.
     pictures: Pictures,
+    /// Bitmap objects ready to paint, by node, with the version each was made from.
+    bitmaps: Bitmaps,
 }
 
 impl Default for Renderer {
@@ -348,10 +350,31 @@ fn filter(effect: &Effect, scale: f64) -> Option<Filter> {
 /// Decoded pictures ready to paint, by the address of their asset and their adjustments.
 type Pictures = HashMap<(usize, Vec<u64>), Arc<Pixmap>>;
 
+type Bitmaps = HashMap<u64, ((u64, Vec<u64>), Arc<Pixmap>)>;
+
+/// Straight RGBA made ready to paint.
+fn pixmap(width: u32, height: u32, rgba: &[u8], adjust: &[[f64; 3]]) -> Option<Arc<Pixmap>> {
+    let width = u16::try_from(width).ok()?;
+    let height = u16::try_from(height).ok()?;
+    if rgba.len() != usize::from(width) * usize::from(height) * 4 {
+        return None;
+    }
+    let mut pixmap = Pixmap::new(width, height);
+    for (out, p) in pixmap.data_mut().iter_mut().zip(rgba.as_chunks::<4>().0) {
+        let p = adjusted(Color(*p), adjust).0;
+        let a = u16::from(p[3]);
+        let pre = |c: u8| ((u16::from(c) * a + 127) / 255) as u8;
+        (out.r, out.g, out.b, out.a) = (pre(p[0]), pre(p[1]), pre(p[2]), p[3]);
+    }
+    pixmap.recompute_may_have_transparency();
+    Some(Arc::new(pixmap))
+}
+
 /// Everything needed while walking the document.
 struct Walk<'a> {
     context: &'a mut RenderContext,
     pictures: &'a mut Pictures,
+    bitmaps: &'a mut Bitmaps,
     document: &'a Document,
     text: &'a mut dyn Outlines,
     /// The part on screen, in buffer pixels.
@@ -370,23 +393,7 @@ impl Walk<'_> {
         if let Some(found) = self.pictures.get(&key) {
             return Some(found.clone());
         }
-        let width = u16::try_from(asset.width).ok()?;
-        let height = u16::try_from(asset.height).ok()?;
-        if asset.rgba.len() != usize::from(width) * usize::from(height) * 4 {
-            return None;
-        }
-        let mut pixmap = Pixmap::new(width, height);
-        for (out, p) in pixmap
-            .data_mut()
-            .iter_mut()
-            .zip(asset.rgba.as_chunks::<4>().0)
-        {
-            let a = u16::from(p[3]);
-            let pre = |c: u8| ((u16::from(c) * a + 127) / 255) as u8;
-            (out.r, out.g, out.b, out.a) = (pre(p[0]), pre(p[1]), pre(p[2]), p[3]);
-        }
-        pixmap.recompute_may_have_transparency();
-        let pixmap = Arc::new(pixmap);
+        let pixmap = pixmap(asset.width, asset.height, &asset.rgba, &self.adjust)?;
         self.pictures.insert(key, pixmap.clone());
         Some(pixmap)
     }
@@ -512,6 +519,35 @@ impl Walk<'_> {
                     self.context.fill_rect(&crop);
                 }
             }
+            Content::Bitmap {
+                width,
+                height,
+                pixels,
+            } => {
+                let key = (
+                    pixels.version(),
+                    self.adjust
+                        .iter()
+                        .flatten()
+                        .map(|v| v.to_bits())
+                        .collect::<Vec<_>>(),
+                );
+                let ready = match self.bitmaps.get(&node.id) {
+                    Some((found, pixmap)) if *found == key => Some(pixmap.clone()),
+                    _ => pixmap(*width, *height, &pixels.to_rgba(), &self.adjust),
+                };
+                if let Some(pixmap) = ready {
+                    self.bitmaps.insert(node.id, (key, pixmap.clone()));
+                    self.context.set_paint(Image {
+                        image: ImageSource::Pixmap(pixmap),
+                        sampler: ImageSampler {
+                            quality: ImageQuality::Low,
+                            ..Default::default()
+                        },
+                    });
+                    self.context.fill_rect(&area);
+                }
+            }
             Content::Group { .. } | Content::Instance { .. } => {}
         }
         self.pop(layers);
@@ -543,6 +579,7 @@ impl Renderer {
             resources: Resources::new(),
             pixmap: Pixmap::new(1, 1),
             pictures: HashMap::new(),
+            bitmaps: HashMap::new(),
         }
     }
 
@@ -639,6 +676,7 @@ impl Renderer {
                     let mut walk = Walk {
                         context: &mut self.context,
                         pictures: &mut self.pictures,
+                        bitmaps: &mut self.bitmaps,
                         document,
                         text,
                         screen: shown,
@@ -672,6 +710,7 @@ impl Renderer {
         let mut walk = Walk {
             context: &mut context,
             pictures: &mut self.pictures,
+            bitmaps: &mut self.bitmaps,
             document,
             text,
             screen: Rect::new(0.0, 0.0, width.into(), height.into()),
@@ -731,6 +770,7 @@ impl Renderer {
     /// Forgets prepared pictures of closed documents.
     pub fn forget_pictures(&mut self) {
         self.pictures.clear();
+        self.bitmaps.clear();
     }
 }
 

@@ -5,7 +5,8 @@ use flare_format::{Pixels, decode};
 use flare_model::kurbo::Point;
 use flare_model::kurbo::{Affine, Rect};
 use flare_model::{
-    Color, Content, Document, ImageSpec, Node, NodeId, Paint, Style, TextAlign, TextSpec, sample,
+    Color, Content, Document, ImageSpec, Node, NodeId, Paint, Raster, Style, TextAlign, TextSpec,
+    sample,
 };
 use flare_render::{MAX_AREA, Renderer, Screen, View};
 use flare_text::TextEngine;
@@ -93,7 +94,9 @@ impl Engine {
         if matches!(command, Command::Paste) {
             session.set_clipboard(self.clipboard.clone());
         }
-        if matches!(command, Command::ConvertToPath) {
+        if matches!(command, Command::FlattenToBitmap) {
+            flatten(session, &mut self.renderer, &mut self.text);
+        } else if matches!(command, Command::ConvertToPath) {
             session.convert_to_paths(&mut self.text);
         } else {
             session.run(command);
@@ -494,4 +497,37 @@ fn picture(
         height,
         rgba,
     })
+}
+
+/// Draws the selection and puts a bitmap of it in its place.
+fn flatten(session: &mut Session, renderer: &mut Renderer, text: &mut TextEngine) {
+    let document = session.document();
+    let nodes: Vec<Node> = session
+        .selection()
+        .iter()
+        .filter_map(|&id| {
+            let mut node = document.node(id)?.clone();
+            node.transform = document.world_transform(id);
+            Some(node)
+        })
+        .collect();
+    let Some(bounds) = session.selection_bounds() else {
+        return;
+    };
+    // The same margin and rounding as the picture itself.
+    let area = bounds.inflate(8.0, 8.0).expand();
+    if (area.width() * area.height()) > flare_edit::MAX_PAINT as f64 {
+        return;
+    }
+    let mut cut = Document::new(area.width(), area.height());
+    cut.background = Color::CLEAR;
+    cut.images = document.images.clone();
+    let layer = cut.layers[0].id;
+    for mut node in nodes {
+        node.transform = Affine::translate(-area.origin().to_vec2()) * node.transform;
+        cut.insert(Some(layer), None, std::sync::Arc::new(node));
+    }
+    if let Some((width, height, rgba)) = renderer.export(&cut, text, 1.0, None) {
+        session.replace_with_bitmap(Raster::from_rgba(width, height, &rgba), area);
+    }
 }

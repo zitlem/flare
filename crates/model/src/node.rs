@@ -1,6 +1,6 @@
 //! One thing in the document.
 
-use crate::{Blend, BoolOp, Cache, Effect, Geometry, NodeId, Shown, Style};
+use crate::{Blend, BoolOp, Cache, Effect, Geometry, NodeId, Raster, Shown, Style};
 use kurbo::{Affine, BezPath, ParamCurveNearest as _, Point, Rect, Shape as _};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -79,6 +79,16 @@ pub enum Content {
     Image {
         /// Which picture and how much of it.
         image: ImageSpec,
+    },
+    /// Pixels that can be painted on.
+    Bitmap {
+        /// Width in pixels.
+        width: u32,
+        /// Height in pixels.
+        height: u32,
+        /// The pixels, saved as their own file.
+        #[serde(skip)]
+        pixels: Raster,
     },
     /// Shapes combined into one outline with one paint.
     Boolean {
@@ -256,6 +266,9 @@ impl Node {
                 Some(Rect::new(0.0, 0.0, width, height))
             }
             Content::Image { image } => Some(Rect::new(0.0, 0.0, image.width, image.height)),
+            Content::Bitmap { width, height, .. } => {
+                Some(Rect::new(0.0, 0.0, f64::from(*width), f64::from(*height)))
+            }
             Content::Boolean { .. } => self.outline().map(|o| o.bounding_box()),
             Content::Instance { shown, .. } => shown
                 .0

@@ -110,6 +110,10 @@ pub struct State {
     /// A text object to start typing into.
     pub edit_text: Option<EditText>,
     pub dragging: bool,
+    pub brush_size: f64,
+    pub hardness: f64,
+    pub tolerance: u8,
+    pub pixel_selection: bool,
     pub measures: Vec<Measure>,
 }
 
@@ -126,6 +130,7 @@ fn kind(node: &Node) -> &'static str {
         Content::Boolean { .. } => "combined",
         Content::Instance { .. } => "symbol",
         Content::Image { .. } => "image",
+        Content::Bitmap { .. } => "bitmap",
         Content::Group { layer: true, .. } => "layer",
         Content::Group { .. } => "group",
     }
@@ -282,6 +287,7 @@ impl Session {
     /// What the panels should show. A text edit request is reported once.
     pub fn state(&mut self) -> State {
         let dragging = self.drag.is_some();
+        let edit_text = if dragging { None } else { self.edit_request() };
         let set = &self.settings;
         let stroke = set.style.stroke.as_ref();
         let (fill, stroke_paint, stroke_width) = match self.tool {
@@ -331,8 +337,12 @@ impl Session {
             snap: set.snap,
             font: set.font.clone(),
             text_size: set.text_size,
-            edit_text: if dragging { None } else { self.edit_request() },
+            edit_text,
             dragging,
+            brush_size: set.brush_size,
+            hardness: set.hardness,
+            tolerance: set.tolerance,
+            pixel_selection: self.pixels.is_some(),
             measures: self.measures(),
         }
     }

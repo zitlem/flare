@@ -461,3 +461,59 @@ fn skew_slants_and_moving_shows_distances() {
     let gaps: Vec<f64> = s.state().measures.iter().map(|m| m.value).collect();
     assert_eq!(gaps, [110.0, 190.0, 100.0, 100.0]);
 }
+
+fn alpha(s: &Session, id: NodeId, x: u32, y: u32) -> u8 {
+    s.raster(id).unwrap().get(x, y)[3]
+}
+
+#[test]
+fn painting_erasing_and_undo() {
+    let mut s = session();
+    s.set_tool(Tool::Paint);
+    drag(&mut s, (50.0, 50.0), (150.0, 50.0));
+    let id = s.selection()[0];
+    assert_eq!((alpha(&s, id, 100, 50), alpha(&s, id, 100, 100)), (255, 0));
+    s.set_tool(Tool::Eraser);
+    drag(&mut s, (100.0, 30.0), (100.0, 70.0));
+    assert_eq!((alpha(&s, id, 100, 50), alpha(&s, id, 60, 50)), (0, 255));
+    s.undo();
+    assert_eq!(alpha(&s, id, 100, 50), 255);
+    s.undo();
+    assert!(
+        s.document().node(id).is_none(),
+        "the first stroke also made the bitmap"
+    );
+    assert_eq!(s.history.labels().0, ["Paint", "Erase"]);
+}
+
+#[test]
+fn pixel_selections_limit_painting_filling_and_clearing() {
+    let mut s = session();
+    s.run(Command::NewBitmap);
+    let id = s.selection()[0];
+    s.set_tool(Tool::Marquee);
+    drag(&mut s, (10.0, 10.0), (60.0, 60.0));
+    s.set_tool(Tool::Bucket);
+    drag(&mut s, (30.0, 30.0), (30.0, 30.0));
+    assert_eq!((alpha(&s, id, 30, 30), alpha(&s, id, 80, 30)), (255, 0));
+    // The wand finds the clear area around the square; together with the square, all of it.
+    s.run(Command::ClearPixelSelection);
+    s.set_tool(Tool::Wand);
+    drag(&mut s, (80.0, 80.0), (80.0, 80.0));
+    s.set_tool(Tool::Bucket);
+    drag(&mut s, (80.0, 80.0), (80.0, 80.0));
+    assert_eq!(alpha(&s, id, 200, 200), 255);
+    s.run(Command::ClearPixelSelection);
+    s.set_tool(Tool::Lasso);
+    s.pointer_down(Point::new(100.0, 100.0), NONE, 1.0);
+    for p in [(200.0, 100.0), (200.0, 200.0), (100.0, 200.0)] {
+        s.pointer_move(p.into(), NONE, 1.0);
+    }
+    s.pointer_up(Point::new(100.0, 200.0), NONE, 1.0);
+    s.run(Command::Feather { radius: 4.0 });
+    s.run(Command::Delete);
+    assert!(s.document().node(id).is_some(), "only the pixels go");
+    assert_eq!(alpha(&s, id, 150, 150), 0);
+    let edge = alpha(&s, id, 100, 150);
+    assert!(edge > 60 && edge < 200, "soft edge: {edge}");
+}

@@ -10,6 +10,7 @@ mod geometry;
 mod library;
 mod node;
 mod pages;
+mod raster;
 pub mod sample;
 mod style;
 
@@ -19,6 +20,7 @@ pub use kurbo;
 pub use library::{SavedStyle, Shown};
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
 pub use pages::Page;
+pub use raster::{Raster, TILE};
 pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, Style, arrow_size};
 
 use kurbo::{Affine, Point, Rect};

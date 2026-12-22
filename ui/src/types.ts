@@ -109,6 +109,10 @@ export type State = {
   textSize: number;
   editText: EditText | null;
   dragging: boolean;
+  brushSize: number;
+  hardness: number;
+  tolerance: number;
+  pixelSelection: boolean;
   measures: { from: [number, number]; to: [number, number]; value: number }[];
 };
 

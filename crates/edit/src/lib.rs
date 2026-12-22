@@ -7,6 +7,7 @@ mod commands;
 mod cut;
 mod history;
 mod paths;
+mod pixels;
 mod snap;
 mod state;
 #[cfg(test)]
@@ -16,6 +17,7 @@ mod transform;
 
 pub use commands::{Align, Arrange, Command};
 pub use history::History;
+pub use pixels::{MAX_PAINT, PixelSelection};
 pub use state::{EditText, LayerRow, Measure, SelectionInfo, State};
 pub use tools::{Modifiers, Tool};
 
@@ -55,6 +57,12 @@ pub struct Settings {
     pub font: String,
     /// Size of the next text.
     pub text_size: f64,
+    /// Width of the paint brush and eraser.
+    pub brush_size: f64,
+    /// Sharpness of the brush edge, 0 to 1.
+    pub hardness: f64,
+    /// How different a color the fill and magic wand accept, 0 to 255.
+    pub tolerance: u8,
     /// Grid spacing in document pixels.
     pub grid: f64,
     /// Draw the grid.
@@ -81,6 +89,9 @@ impl Default for Settings {
             inner: 0.45,
             font: "Helvetica Neue".into(),
             text_size: 32.0,
+            brush_size: 20.0,
+            hardness: 0.8,
+            tolerance: 32,
             grid: 10.0,
             show_grid: false,
             snap_grid: false,
@@ -110,6 +121,10 @@ pub struct Session {
     pub(crate) revision: u64,
     /// A text object the interface should start editing.
     pub(crate) edit_text: Option<NodeId>,
+    /// The selected area of a bitmap.
+    pub(crate) pixels: Option<pixels::PixelSelection>,
+    /// The brush stroke being painted.
+    pub(crate) stroke: Option<pixels::Stroke>,
     /// What was last copied.
     pub(crate) clipboard: Clipboard,
 }
@@ -132,6 +147,8 @@ impl Session {
             snapped: Vec::new(),
             revision: 0,
             edit_text: None,
+            pixels: None,
+            stroke: None,
             clipboard: Clipboard::default(),
         }
     }

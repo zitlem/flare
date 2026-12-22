@@ -155,3 +155,31 @@ fn css_describes_a_box() {
         assert!(out.contains(part), "{part} in {out}");
     }
 }
+
+#[test]
+fn bitmaps_are_saved_with_the_document() {
+    use flare_model::Raster;
+    let mut d = Document::new(10.0, 10.0);
+    let mut pixels = Raster::new(4, 4);
+    pixels.update(1, 1, 3, 3, |_, _, p| p.copy_from_slice(&[1, 2, 3, 255]));
+    let node = d.new_node(
+        "b",
+        Content::Bitmap {
+            width: 4,
+            height: 4,
+            pixels,
+        },
+    );
+    let id = node.id;
+    let layer = d.layers[0].id;
+    d.insert(Some(layer), None, Arc::new(node));
+    let opened = open(save(&d, &preview()).unwrap(), "a.fl.png").unwrap();
+    assert!(opened.warnings.len() <= 1, "{:?}", opened.warnings);
+    let Content::Bitmap { pixels, .. } = &opened.document.node(id).unwrap().content else {
+        unreachable!("not a bitmap")
+    };
+    assert_eq!(
+        (pixels.get(2, 2), pixels.get(0, 0)),
+        ([1, 2, 3, 255], [0; 4])
+    );
+}

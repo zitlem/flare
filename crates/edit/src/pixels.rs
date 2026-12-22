@@ -1,0 +1,520 @@
+//! Painting on bitmap objects, and selecting areas of them.
+
+use crate::Session;
+use flare_model::kurbo::{Affine, Point, Rect};
+use flare_model::{Content, Node, NodeId, Raster};
+use std::sync::Arc;
+
+/// Largest bitmap that can be painted on.
+pub const MAX_PAINT: u64 = 1 << 24;
+
+/// A selected area of one bitmap: how much each pixel is selected, 0 to 255.
+#[derive(Debug, Clone)]
+pub struct PixelSelection {
+    pub(crate) node: NodeId,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) mask: Vec<u8>,
+}
+
+impl PixelSelection {
+    fn at(&self, x: u32, y: u32) -> u8 {
+        self.mask
+            .get((y * self.width + x) as usize)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// The outline of the selected pixels, as lines in pixel coordinates.
+    pub(crate) fn edges(&self) -> Vec<(Point, Point)> {
+        let inside = |x: i64, y: i64| {
+            x >= 0
+                && y >= 0
+                && x < i64::from(self.width)
+                && y < i64::from(self.height)
+                && self.at(x as u32, y as u32) >= 128
+        };
+        let mut edges = Vec::new();
+        // Runs along rows, then along columns.
+        for horizontal in [true, false] {
+            let (long, short) = if horizontal {
+                (self.width, self.height)
+            } else {
+                (self.height, self.width)
+            };
+            for line in 0..=i64::from(short) {
+                let mut start = None;
+                for i in 0..=i64::from(long) {
+                    let pair = |side: i64| {
+                        if horizontal {
+                            inside(i, side)
+                        } else {
+                            inside(side, i)
+                        }
+                    };
+                    let boundary = i < i64::from(long) && pair(line - 1) != pair(line);
+                    match (boundary, start) {
+                        (true, None) => start = Some(i),
+                        (false, Some(from)) => {
+                            let at = |i: i64| {
+                                if horizontal {
+                                    Point::new(i as f64, line as f64)
+                                } else {
+                                    Point::new(line as f64, i as f64)
+                                }
+                            };
+                            edges.push((at(from), at(i)));
+                            start = None;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        edges
+    }
+}
+
+/// What a brush stroke has covered so far.
+pub(crate) struct Stroke {
+    node: NodeId,
+    erase: bool,
+    color: [u8; 4],
+    /// The pixels before the stroke.
+    base: Raster,
+    covered: Vec<u8>,
+    last: Point,
+}
+
+/// Blends a color over a pixel, both with straight alpha.
+fn over(under: [u8; 4], color: [u8; 4], strength: f64) -> [u8; 4] {
+    let a = f64::from(color[3]) / 255.0 * strength;
+    let b = f64::from(under[3]) / 255.0;
+    let out = a + b * (1.0 - a);
+    if out <= 0.0 {
+        return [0; 4];
+    }
+    let mix = |top: u8, bottom: u8| {
+        ((f64::from(top) * a + f64::from(bottom) * b * (1.0 - a)) / out).round() as u8
+    };
+    [
+        mix(color[0], under[0]),
+        mix(color[1], under[1]),
+        mix(color[2], under[2]),
+        (out * 255.0).round() as u8,
+    ]
+}
+
+/// Pixels like the one at (x, y) that are connected to it.
+fn flood(
+    raster: &Raster,
+    x: u32,
+    y: u32,
+    tolerance: u8,
+    allowed: impl Fn(u32, u32) -> bool,
+) -> Vec<u8> {
+    let (w, h) = (raster.width(), raster.height());
+    let rgba = raster.to_rgba();
+    let pixel = |x: u32, y: u32| {
+        let at = (y as usize * w as usize + x as usize) * 4;
+        [rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]]
+    };
+    let mut mask = vec![0u8; (w * h) as usize];
+    if x >= w || y >= h {
+        return mask;
+    }
+    let seed = pixel(x, y);
+    let like = |p: [u8; 4]| {
+        // Clear pixels are alike whatever color they hide.
+        (p[3] == 0 && seed[3] == 0) || p.iter().zip(seed).all(|(&a, b)| a.abs_diff(b) <= tolerance)
+    };
+    let mut todo = vec![(x, y)];
+    while let Some((x, y)) = todo.pop() {
+        let at = (y * w + x) as usize;
+        if mask[at] != 0 || !allowed(x, y) || !like(pixel(x, y)) {
+            continue;
+        }
+        mask[at] = 255;
+        if x > 0 {
+            todo.push((x - 1, y));
+        }
+        if y > 0 {
+            todo.push((x, y - 1));
+        }
+        if x + 1 < w {
+            todo.push((x + 1, y));
+        }
+        if y + 1 < h {
+            todo.push((x, y + 1));
+        }
+    }
+    mask
+}
+
+/// Softens a mask by averaging over `radius` pixels, three times, which is close to Gaussian.
+fn feather(mask: &mut [u8], width: usize, height: usize, radius: usize) {
+    if radius == 0 || width == 0 || height == 0 {
+        return;
+    }
+    let blur = |mask: &mut [u8], count: usize, length: usize, step: usize, next: usize| {
+        let mut line = vec![0u32; length];
+        for i in 0..count {
+            for (j, v) in line.iter_mut().enumerate() {
+                *v = u32::from(mask[i * next + j * step]);
+            }
+            let at = |j: isize| line[j.clamp(0, length as isize - 1) as usize];
+            let r = radius as isize;
+            let mut sum: u32 = (-r..=r).map(at).sum();
+            for j in 0..length as isize {
+                mask[i * next + j as usize * step] = (sum / (2 * radius as u32 + 1)) as u8;
+                sum = sum + at(j + r + 1) - at(j - r);
+            }
+        }
+    };
+    for _ in 0..3 {
+        blur(mask, height, width, 1, width);
+        blur(mask, width, height, width, 1);
+    }
+}
+
+impl Session {
+    /// The raster of a bitmap node.
+    pub(crate) fn raster(&self, id: NodeId) -> Option<&Raster> {
+        match &self.document.node(id)?.content {
+            Content::Bitmap { pixels, .. } => Some(pixels),
+            _ => None,
+        }
+    }
+
+    /// From document coordinates into a bitmap's pixels.
+    fn to_pixels(&self, id: NodeId) -> Option<Affine> {
+        let to_world = self.document.world_transform(id);
+        (to_world.determinant().abs() > 1e-12).then(|| to_world.inverse())
+    }
+
+    fn set_raster(&mut self, id: NodeId, raster: Raster) {
+        self.document.update(id, |n| {
+            if let Content::Bitmap { pixels, .. } = &mut n.content {
+                *pixels = raster;
+            }
+        });
+    }
+
+    /// The bitmap the paint tools work on: the selected one, the one under the pointer, or
+    /// with `create` a new clear one the size of the canvas.
+    pub(crate) fn paint_target(&mut self, p: Point, create: bool) -> Option<NodeId> {
+        if let [id] = self.selection[..]
+            && self.raster(id).is_some()
+            && self.document.is_editable(id)
+        {
+            return Some(id);
+        }
+        if let Some(id) = self.hit(p, 0.0).filter(|&id| self.raster(id).is_some()) {
+            self.selection = vec![id];
+            return Some(id);
+        }
+        create.then(|| self.add_bitmap()).flatten()
+    }
+
+    /// Adds a clear bitmap covering the canvas and selects it.
+    pub(crate) fn add_bitmap(&mut self) -> Option<NodeId> {
+        let canvas = self.document.canvas();
+        let (width, height) = (
+            canvas.width().round() as u32,
+            canvas.height().round() as u32,
+        );
+        if u64::from(width) * u64::from(height) > MAX_PAINT {
+            return None;
+        }
+        let parent = self.target();
+        let to_world = self.document.world_transform(parent);
+        let content = Content::Bitmap {
+            width,
+            height,
+            pixels: Raster::new(width, height),
+        };
+        let mut node = self.document.new_node("Bitmap", content);
+        if to_world.determinant().abs() > 1e-12 {
+            node.transform = to_world.inverse();
+        }
+        let id = node.id;
+        self.document.insert(Some(parent), None, Arc::new(node));
+        self.selection = vec![id];
+        Some(id)
+    }
+
+    /// Replaces nodes with one bitmap holding `pixels` at `area`. This flattens them, so it is
+    /// only done when asked.
+    pub fn replace_with_bitmap(&mut self, pixels: Raster, area: Rect) {
+        self.edit("Flatten to bitmap", |s| {
+            let ids = s.ordered();
+            let Some(&front) = ids.last() else {
+                return false;
+            };
+            let parent = s.document.parent_of(front);
+            let to_parent = s.document.parent_transform(front);
+            if parent.is_none() || to_parent.determinant().abs() < 1e-12 {
+                return false;
+            }
+            let index = s
+                .document
+                .children(parent)
+                .iter()
+                .position(|n| n.id == front)
+                .unwrap_or(0);
+            let below = s.document.children(parent)[..index]
+                .iter()
+                .filter(|n| !ids.contains(&n.id))
+                .count();
+            for id in ids {
+                s.document.remove(id);
+            }
+            let content = Content::Bitmap {
+                width: pixels.width(),
+                height: pixels.height(),
+                pixels,
+            };
+            let mut node: Node = s.document.new_node("Bitmap", content);
+            node.transform = to_parent.inverse() * Affine::translate(area.origin().to_vec2());
+            s.selection = vec![node.id];
+            s.document.insert(parent, Some(below), Arc::new(node))
+        });
+    }
+
+    /// The pixel selection, if it belongs to this bitmap.
+    fn selected_in(&self, id: NodeId) -> Option<&PixelSelection> {
+        self.pixels.as_ref().filter(|s| {
+            s.node == id
+                && self
+                    .raster(id)
+                    .is_some_and(|r| (r.width(), r.height()) == (s.width, s.height))
+        })
+    }
+
+    pub(crate) fn begin_stroke(&mut self, id: NodeId, p: Point, erase: bool) {
+        let (Some(base), Some(to_pixels)) = (self.raster(id).cloned(), self.to_pixels(id)) else {
+            return;
+        };
+        let color = match &self.settings.line.paint {
+            flare_model::Paint::Solid { color } => color.0,
+            flare_model::Paint::Linear { stops, .. } | flare_model::Paint::Radial { stops, .. } => {
+                stops.first().map_or([0, 0, 0, 255], |s| s.color.0)
+            }
+        };
+        let covered = vec![0; (base.width() * base.height()) as usize];
+        let at = to_pixels * p;
+        self.stroke = Some(Stroke {
+            node: id,
+            erase,
+            color,
+            base,
+            covered,
+            last: at,
+        });
+        self.extend_stroke(p);
+    }
+
+    /// Paints from where the stroke last was to `p`.
+    pub(crate) fn extend_stroke(&mut self, p: Point) {
+        let Some(mut stroke) = self.stroke.take() else {
+            return;
+        };
+        let Some(to_pixels) = self.to_pixels(stroke.node) else {
+            return;
+        };
+        let (from, to) = (stroke.last, to_pixels * p);
+        stroke.last = to;
+        let (w, h) = (stroke.base.width(), stroke.base.height());
+        // Brush size is in canvas pixels; the bitmap may be scaled.
+        let radius = self.settings.brush_size / 2.0 * to_pixels.determinant().abs().sqrt();
+        let soft = (radius * (1.0 - self.settings.hardness)).max(0.7);
+        let area = Rect::from_points(from, to)
+            .inflate(radius + 1.0, radius + 1.0)
+            .intersect(Rect::new(0.0, 0.0, w.into(), h.into()))
+            .expand();
+        if area.width() > 0.0 && area.height() > 0.0 {
+            let (x0, y0, x1, y1) = (
+                area.x0 as u32,
+                area.y0 as u32,
+                area.x1 as u32,
+                area.y1 as u32,
+            );
+            let along = to - from;
+            let length = along.hypot2();
+            let mut raster = self
+                .raster(stroke.node)
+                .cloned()
+                .unwrap_or_else(|| stroke.base.clone());
+            let selection = self.selected_in(stroke.node);
+            raster.update(x0, y0, x1, y1, |x, y, pixel| {
+                let q = Point::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                let t = if length > 0.0 {
+                    ((q - from).dot(along) / length).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let distance = q.distance(from + along * t);
+                let strength = ((radius + 0.5 - distance) / soft).clamp(0.0, 1.0);
+                let at = (y * w + x) as usize;
+                // Going over the same place twice in one stroke does not darken it.
+                stroke.covered[at] = stroke.covered[at].max((strength * 255.0).round() as u8);
+                if stroke.covered[at] == 0 {
+                    return;
+                }
+                let allowed = selection.map_or(255, |s| s.at(x, y));
+                let strength = f64::from(stroke.covered[at]) / 255.0 * f64::from(allowed) / 255.0;
+                let under = stroke.base.get(x, y);
+                let out = if stroke.erase {
+                    let alpha = (f64::from(under[3]) * (1.0 - strength)).round() as u8;
+                    [under[0], under[1], under[2], alpha]
+                } else {
+                    over(under, stroke.color, strength)
+                };
+                pixel.copy_from_slice(&out);
+            });
+            self.set_raster(stroke.node, raster);
+        }
+        self.stroke = Some(stroke);
+    }
+
+    /// Fills the area of like color at a point with the fill color.
+    pub(crate) fn bucket(&mut self, id: NodeId, p: Point) {
+        let (Some(mut raster), Some(to_pixels)) = (self.raster(id).cloned(), self.to_pixels(id))
+        else {
+            return;
+        };
+        let at = to_pixels * p;
+        if at.x < 0.0 || at.y < 0.0 {
+            return;
+        }
+        let color = match &self.settings.style.fill {
+            Some(flare_model::Paint::Solid { color }) => color.0,
+            _ => [0, 0, 0, 255],
+        };
+        let selection = self.selected_in(id);
+        let allowed = |x, y| selection.is_none_or(|s| s.at(x, y) > 0);
+        let mask = flood(
+            &raster,
+            at.x as u32,
+            at.y as u32,
+            self.settings.tolerance,
+            allowed,
+        );
+        let w = raster.width();
+        let h = raster.height();
+        raster.update(0, 0, w, h, |x, y, pixel| {
+            if mask[(y * w + x) as usize] > 0 {
+                let strength = f64::from(selection.map_or(255, |s| s.at(x, y))) / 255.0;
+                let out = over([pixel[0], pixel[1], pixel[2], pixel[3]], color, strength);
+                pixel.copy_from_slice(&out);
+            }
+        });
+        self.set_raster(id, raster);
+    }
+
+    /// Selects pixels of a bitmap; with `add`, on top of what is selected already.
+    fn select_pixels(&mut self, id: NodeId, mut mask: Vec<u8>, add: bool) {
+        let Some(raster) = self.raster(id) else {
+            return;
+        };
+        let (width, height) = (raster.width(), raster.height());
+        if let Some(old) = self.selected_in(id).filter(|_| add) {
+            mask.iter_mut()
+                .zip(&old.mask)
+                .for_each(|(a, &b)| *a = (*a).max(b));
+        }
+        let any = mask.iter().any(|&v| v > 0);
+        self.pixels = any.then_some(PixelSelection {
+            node: id,
+            width,
+            height,
+            mask,
+        });
+    }
+
+    /// Selects the area inside a polygon given in document coordinates.
+    pub(crate) fn select_area(&mut self, id: NodeId, outline: &[Point], add: bool) {
+        let (Some(raster), Some(to_pixels)) = (self.raster(id), self.to_pixels(id)) else {
+            return;
+        };
+        let (w, h) = (raster.width(), raster.height());
+        let points: Vec<Point> = outline.iter().map(|&p| to_pixels * p).collect();
+        let mut mask = vec![0u8; (w * h) as usize];
+        for y in 0..h {
+            // Where the outline crosses the middle of this row of pixels.
+            let middle = f64::from(y) + 0.5;
+            let mut crossings: Vec<f64> = points
+                .iter()
+                .zip(points.iter().cycle().skip(1))
+                .filter(|(a, b)| (a.y > middle) != (b.y > middle))
+                .map(|(a, b)| a.x + (middle - a.y) / (b.y - a.y) * (b.x - a.x))
+                .collect();
+            crossings.sort_by(f64::total_cmp);
+            for pair in crossings.as_chunks::<2>().0 {
+                let from = (pair[0] - 0.5).ceil().max(0.0) as u32;
+                let to = ((pair[1] - 0.5).floor() + 1.0).clamp(0.0, f64::from(w)) as u32;
+                for x in from..to {
+                    mask[(y * w + x) as usize] = 255;
+                }
+            }
+        }
+        self.select_pixels(id, mask, add);
+    }
+
+    /// Selects the connected area of like color at a point.
+    pub(crate) fn wand(&mut self, id: NodeId, p: Point, add: bool) {
+        let (Some(raster), Some(to_pixels)) = (self.raster(id), self.to_pixels(id)) else {
+            return;
+        };
+        let at = to_pixels * p;
+        if at.x < 0.0 || at.y < 0.0 {
+            return;
+        }
+        let mask = flood(
+            raster,
+            at.x as u32,
+            at.y as u32,
+            self.settings.tolerance,
+            |_, _| true,
+        );
+        self.select_pixels(id, mask, add);
+    }
+
+    /// Softens the edge of the pixel selection.
+    pub(crate) fn feather(&mut self, radius: f64) {
+        if let Some(s) = &mut self.pixels {
+            let (w, h) = (s.width as usize, s.height as usize);
+            feather(&mut s.mask, w, h, radius.clamp(0.0, 200.0).round() as usize);
+        }
+    }
+
+    /// Clears the selected pixels. False if there is no pixel selection.
+    pub(crate) fn clear_pixels(&mut self) -> bool {
+        let Some(id) = self
+            .pixels
+            .as_ref()
+            .map(|s| s.node)
+            .filter(|id| self.selection == [*id])
+        else {
+            return false;
+        };
+        if self.selected_in(id).is_none() {
+            return false;
+        }
+        self.edit("Clear pixels", |s| {
+            let Some(mut raster) = s.raster(id).cloned() else {
+                return false;
+            };
+            let Some(selection) = s.selected_in(id) else {
+                return false;
+            };
+            let (w, h) = (raster.width(), raster.height());
+            raster.update(0, 0, w, h, |x, y, pixel| {
+                pixel[3] = (u16::from(pixel[3]) * u16::from(255 - selection.at(x, y)) / 255) as u8;
+            });
+            s.set_raster(id, raster);
+            true
+        });
+        true
+    }
+}

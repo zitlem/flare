@@ -159,6 +159,26 @@ impl Document {
         });
     }
 
+    /// Gives a bitmap object its pixels, wherever in the document it is.
+    pub fn set_bitmap(&mut self, id: crate::NodeId, pixels: crate::Raster) {
+        let wanted = |n: &Node| n.id == id;
+        let give = |n: &mut Node| {
+            if let Content::Bitmap {
+                width,
+                height,
+                pixels: own,
+            } = &mut n.content
+            {
+                (*width, *height) = (pixels.width(), pixels.height());
+                *own = pixels.clone();
+            }
+        };
+        each(&mut self.layers, &wanted, &give);
+        for page in &mut self.others {
+            each(&mut page.layers, &wanted, &give);
+        }
+    }
+
     /// Brings every instance up to date with its symbol.
     pub fn relink(&mut self) {
         if self.symbols().is_empty() {

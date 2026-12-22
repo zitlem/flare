@@ -51,7 +51,10 @@ pub(crate) fn resize_local(node: &mut Node, old: Rect, new: (Point, Point)) {
             }
             node.transform *= place;
         }
-        Content::Group { .. } | Content::Boolean { .. } | Content::Instance { .. } => {
+        Content::Group { .. }
+        | Content::Boolean { .. }
+        | Content::Instance { .. }
+        | Content::Bitmap { .. } => {
             node.transform = node.transform
                 * place
                 * Affine::scale_non_uniform(kx, ky)

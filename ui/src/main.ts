@@ -164,7 +164,8 @@ function showState(doc: Doc, lists: boolean) {
   if (!LOCAL.has(tool) && state.tool !== tool) setToolButton(state.tool);
   // Rebuilding the panel would take the keyboard away, so only do it when it differs.
   const key = JSON.stringify([doc.id, state.selection, state.fill, state.stroke, state.strokeWidth, state.width,
-    state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, families.length]);
+    state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, families.length, state.tool, state.brushSize, state.hardness,
+    state.tolerance, state.pixelSelection]);
   if (key !== shownPanel && !(state.dragging && !state.selection)) {
     shownPanel = key;
     element("properties").replaceChildren(...properties(state, run, families));
@@ -601,6 +602,8 @@ const commands: Record<string, () => void> = {
   exclude: command({ cmd: "combine", op: "exclude" }),
   "outline-stroke": command({ cmd: "outlineStroke" }),
   join: command({ cmd: "join" }),
+  "new-bitmap": command({ cmd: "newBitmap" }),
+  "flatten-bitmap": command({ cmd: "flattenToBitmap" }),
   "convert-to-path": command({ cmd: "convertToPath" }),
   ungroup: command({ cmd: "ungroup" }),
   "to-front": command({ cmd: "arrange", to: "front" }),

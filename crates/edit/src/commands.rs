@@ -69,6 +69,20 @@ pub enum Command {
     Combine {
         op: BoolOp,
     },
+    /// Adds a clear bitmap the size of the canvas.
+    NewBitmap,
+    SetPaint {
+        size: Option<f64>,
+        hardness: Option<f64>,
+        tolerance: Option<u8>,
+    },
+    /// Softens the edge of the pixel selection.
+    Feather {
+        radius: f64,
+    },
+    ClearPixelSelection,
+    /// Flattens the selection into a bitmap. Needs drawing, so the caller carries it out.
+    FlattenToBitmap,
     /// Joins open paths, or closes a single one.
     Join,
     /// Slants the selection by angles in degrees.
@@ -307,7 +321,12 @@ impl Session {
                 }
             }
             Command::SetTool { tool } => self.set_tool(tool),
-            Command::Delete => self.delete(),
+            Command::Delete => {
+                // With pixels selected, Delete clears them rather than the object.
+                if !self.clear_pixels() {
+                    self.delete();
+                }
+            }
             Command::SelectAll => self.select_all(),
             Command::Deselect => self.selection.clear(),
             Command::Duplicate => self.edit("Duplicate", |s| {
@@ -356,6 +375,20 @@ impl Session {
             Command::Combine { op } => self.group(Some(op)),
             Command::OutlineStroke => self.outline_stroke(),
             Command::Join => self.join(),
+            Command::NewBitmap => self.edit("New bitmap", |s| s.add_bitmap().is_some()),
+            Command::SetPaint {
+                size,
+                hardness,
+                tolerance,
+            } => {
+                let set = &mut self.settings;
+                set.brush_size = sane(size.unwrap_or(set.brush_size)).clamp(1.0, 1000.0);
+                set.hardness = sane(hardness.unwrap_or(set.hardness)).clamp(0.0, 1.0);
+                set.tolerance = tolerance.unwrap_or(set.tolerance);
+            }
+            Command::Feather { radius } => self.feather(sane(radius)),
+            Command::ClearPixelSelection => self.pixels = None,
+            Command::FlattenToBitmap => {}
             Command::Skew { x, y } => self.skew(sane(x), sane(y)),
             Command::ConvertToPath => {}
             Command::Ungroup => self.ungroup(),
@@ -387,6 +420,8 @@ impl Session {
             Command::Escape => {
                 if self.drag.is_some() {
                     self.cancel();
+                } else if self.pixels.is_some() {
+                    self.pixels = None;
                 } else if self.pen.is_some() {
                     self.finish_pen();
                 } else if !self.selection.is_empty() && self.scope.is_none() {
