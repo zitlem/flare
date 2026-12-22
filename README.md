@@ -21,10 +21,13 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   pencil and brush strokes, point and box text, placed pictures with non-destructive crop.
 - **Edit:** select, move, resize, rotate, flip, exact numbers, edit points, group, align,
   distribute, order, layers and sublayers, unlimited undo with a history list.
-- **Paint:** solid, linear and radial fills and strokes, opacity, eyedropper, swatches.
+- **Paint:** solid, linear and radial fills and strokes, opacity, eyedropper, swatches, dashes,
+  caps, joins, arrowheads, blend modes, live shadow, glow, blur and color adjust, saved styles.
+- **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages
+  with a shared master page, outline stroke, convert to path.
 - **Canvas:** rulers, guides, grid, snapping, pixel preview, trim, dark and light theme.
-- **Files:** `.fl.png` (a normal PNG that keeps the editable drawing), PNG and JPEG export at
-  any scale, autosave and recovery, recent files, drag and drop, paste from other apps.
+- **Files:** `.fl.png` (a normal PNG that keeps the editable drawing), PNG, JPEG, WebP and GIF
+  export at any scale, SVG export, copy as SVG or CSS, autosave and recovery, recent files, drag and drop, paste from other apps.
 
 ## Controls
 
@@ -46,6 +49,11 @@ Other shortcuts are shown in the menus. 100% means one drawing pixel is one scre
   cannot be exported at full size.
 - Groups and sublayers nest at most 24 deep.
 - Saved swatches, automatic updates and notarization are not built.
+- From 2.0, not built yet: bitmap painting and selections, pattern fills, bitmap masks, bevel,
+  nine-slice, slices and export preview, smart guides, skew and distort, knife, join, reshape,
+  mixed text styles, text on a path, dockable panels, custom shortcuts, a Windows installer.
+- Masks cut with a shape only. Text is exported to SVG as outlines.
+- To change a symbol, double-click an instance; its page opens. Choose your page again to go back.
 
 ## Layout
 
