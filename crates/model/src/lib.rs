@@ -13,7 +13,7 @@ mod pages;
 pub mod sample;
 mod style;
 
-pub use boolean::{BoolOp, Cache};
+pub use boolean::{BoolOp, Cache, combine_paths};
 pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use kurbo;
 pub use library::{SavedStyle, Shown};

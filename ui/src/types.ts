@@ -109,6 +109,7 @@ export type State = {
   textSize: number;
   editText: EditText | null;
   dragging: boolean;
+  measures: { from: [number, number]; to: [number, number]; value: number }[];
 };
 
 export type Command = { cmd: string; [key: string]: unknown };

@@ -4,6 +4,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod commands;
+mod cut;
 mod history;
 mod paths;
 mod snap;
@@ -15,7 +16,7 @@ mod transform;
 
 pub use commands::{Align, Arrange, Command};
 pub use history::History;
-pub use state::{EditText, LayerRow, SelectionInfo, State};
+pub use state::{EditText, LayerRow, Measure, SelectionInfo, State};
 pub use tools::{Modifiers, Tool};
 
 use flare_model::kurbo::{Point, Rect};

@@ -14,6 +14,7 @@ export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[]
   { id: "text", name: "Text", keys: ["t"], icon: "M4 4 H16 M10 4 V17 M7 17 H13" },
   { id: "gradient", name: "Gradient", keys: ["g"], icon: "M3 3 H17 V17 H3 Z M3 17 L17 3 M3 12 L12 3 M8 17 L17 8" },
   { id: "crop", name: "Crop picture", keys: ["c"], icon: "M5 2 V15 H18 M2 5 H15 V18" },
+  { id: "knife", name: "Knife", keys: ["k"], icon: "M3 17 L12 8 M12 8 L17 3 C18 7 16 10 13 11 Z" },
   { id: "eyedropper", name: "Eyedropper (Option: stroke)", keys: ["i"], icon: "M3 17 L4 13 L11 6 L14 9 L7 16 Z M11 4 L16 9 M13 6 C15 2 19 5 15 8" },
   { id: "hand", name: "Hand", keys: ["h"], icon: "M6 11 V5 M9 10 V3 M12 10 V4 M15 11 V6 M6 11 L4 9 C2 9 3 11 7 17 H13 C16 14 15 11 15 9" },
   { id: "zoom", name: "Zoom (Option: out)", keys: ["z"], icon: "M8.5 3 C16 3 16 14 8.5 14 C1 14 1 3 8.5 3 Z M12.5 12.5 L17 17" },

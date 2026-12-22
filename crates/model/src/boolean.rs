@@ -37,6 +37,17 @@ impl Cache {
     }
 }
 
+/// Combines two outlines; open runs are closed first.
+pub fn combine_paths(a: &BezPath, b: &BezPath, op: BoolOp) -> BezPath {
+    let op = match op {
+        BoolOp::Union => BinaryOp::Union,
+        BoolOp::Subtract => BinaryOp::Difference,
+        BoolOp::Intersect => BinaryOp::Intersection,
+        BoolOp::Exclude => BinaryOp::Xor,
+    };
+    pair(&closed(a), &closed(b), op)
+}
+
 /// Closes every run, which combining needs.
 fn closed(path: &BezPath) -> BezPath {
     let mut out = BezPath::new();

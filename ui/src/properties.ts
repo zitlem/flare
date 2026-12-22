@@ -139,6 +139,10 @@ export function properties(state: State, run: Run, fonts: string[]): Node[] {
           button("Back", "Send to back", () => run({ cmd: "arrange", to: "back" })),
         ),
         row(
+          number("Skew X°", 0, (x) => run({ cmd: "skew", x, y: 0 })),
+          number("Skew Y°", 0, (y) => run({ cmd: "skew", x: 0, y })),
+        ),
+        row(
           ...(["left", "center", "right", "top", "middle", "bottom"] as const).map((to, i) =>
             button(["⇤", "↔", "⇥", "⤒", "↕", "⤓"][i], `Align ${to}`, () => run({ cmd: "align", to })),
           ),
@@ -147,6 +151,7 @@ export function properties(state: State, run: Run, fonts: string[]): Node[] {
           s.count > 2 && button("Space across", "Distribute horizontally", () => run({ cmd: "distribute", vertical: false })),
           s.count > 2 && button("Space down", "Distribute vertically", () => run({ cmd: "distribute", vertical: true })),
           s.count > 1 && button("Group", "Group (⌘G)", () => run({ cmd: "group" })),
+          s.kind === "path" && button("Join", "Join open paths, or close one", () => run({ cmd: "join" })),
           (s.kind === "group" || s.kind === "combined") &&
             button(s.kind === "group" ? "Ungroup" : "Split", "Release the originals (⇧⌘G)", () => run({ cmd: "ungroup" })),
         ),

@@ -94,3 +94,5 @@ dialog .recent { text-align: left; }
 #pages { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 #pages select { flex: 1; }
 #pages:empty { display: none; }
+.measure { position: absolute; transform: translate(-50%, -50%); background: var(--accent); color: white; font-size: 10px; padding: 0 4px; border-radius: 3px; pointer-events: none; }
+#stage[data-tool="knife"] { cursor: crosshair; }

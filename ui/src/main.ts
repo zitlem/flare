@@ -121,6 +121,7 @@ function receive(id: number, state: State | null) {
     needFonts(doc);
   }
   if (state.editText) startTyping(doc, state.editText);
+  showMeasures(doc, state);
   core.redraw();
 }
 
@@ -142,6 +143,17 @@ function startTyping(doc: Doc, edit: NonNullable<State["editText"]>) {
     core.call("command", [doc.id, JSON.stringify({ cmd: "setText", id: edit.id, text })], doc.id).catch(report);
     core.redraw();
   });
+}
+
+/** Labels for the distances shown while dragging. */
+function showMeasures(doc: Doc, state: State) {
+  stage.querySelectorAll(".measure").forEach((e) => e.remove());
+  for (const m of state.measures) {
+    const label = h("div", { className: "measure" }, String(Math.round(m.value * 10) / 10));
+    label.style.left = `${((m.from[0] + m.to[0]) / 2) * doc.view.zoom + doc.view.x}px`;
+    label.style.top = `${((m.from[1] + m.to[1]) / 2) * doc.view.zoom + doc.view.y}px`;
+    stage.append(label);
+  }
 }
 
 let shownPanel = "";
@@ -588,6 +600,7 @@ const commands: Record<string, () => void> = {
   intersect: command({ cmd: "combine", op: "intersect" }),
   exclude: command({ cmd: "combine", op: "exclude" }),
   "outline-stroke": command({ cmd: "outlineStroke" }),
+  join: command({ cmd: "join" }),
   "convert-to-path": command({ cmd: "convertToPath" }),
   ungroup: command({ cmd: "ungroup" }),
   "to-front": command({ cmd: "arrange", to: "front" }),

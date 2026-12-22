@@ -405,3 +405,59 @@ fn a_mask_hides_what_is_outside_it_in_one_step() {
     s.run(Command::Ungroup);
     assert_eq!(s.selection().len(), 2);
 }
+
+#[test]
+fn the_knife_cuts_shapes_and_lines() {
+    let mut s = session();
+    let square = draw(&mut s, Tool::Rect, (0.0, 0.0), (100.0, 100.0));
+    s.set_tool(Tool::Knife);
+    drag(&mut s, (50.0, -20.0), (50.0, 120.0));
+    assert!(s.document().node(square).is_none());
+    let halves: Vec<Rect> = s
+        .selection()
+        .to_vec()
+        .iter()
+        .map(|&id| bounds(&s, id))
+        .collect();
+    assert_eq!(halves.len(), 2);
+    assert!(
+        halves
+            .iter()
+            .all(|h| (h.width() - 50.0).abs() < 1e-3 && (h.height() - 100.0).abs() < 1e-3),
+        "{halves:?}"
+    );
+    s.undo();
+    assert!(s.document().node(square).is_some());
+    s.run(Command::Delete);
+    s.run(Command::SelectAll);
+    s.run(Command::Delete);
+    draw(&mut s, Tool::Line, (0.0, 200.0), (100.0, 200.0));
+    s.run(Command::Deselect);
+    s.set_tool(Tool::Knife);
+    drag(&mut s, (30.0, 180.0), (30.0, 220.0));
+    assert_eq!(s.selection().len(), 2);
+    // Joining puts the two pieces back into one path.
+    s.run(Command::Join);
+    let Geometry::Path { path } = geometry(&s, s.selection()[0]) else {
+        unreachable!("not a path")
+    };
+    assert_eq!(path.subpaths[0].anchors.len(), 3);
+    assert_eq!(
+        bounds(&s, s.selection()[0]),
+        Rect::new(0.0, 200.0, 100.0, 200.0)
+    );
+}
+
+#[test]
+fn skew_slants_and_moving_shows_distances() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (100.0, 100.0), (200.0, 200.0));
+    s.run(Command::Skew { x: 45.0, y: 0.0 });
+    assert!((bounds(&s, id).width() - 200.0).abs() < 1e-6);
+    s.undo();
+    s.set_tool(Tool::Select);
+    s.pointer_down(Point::new(150.0, 150.0), NONE, 1.0);
+    s.pointer_move(Point::new(160.0, 150.0), NONE, 1.0);
+    let gaps: Vec<f64> = s.state().measures.iter().map(|m| m.value).collect();
+    assert_eq!(gaps, [110.0, 190.0, 100.0, 100.0]);
+}

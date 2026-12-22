@@ -69,6 +69,13 @@ pub enum Command {
     Combine {
         op: BoolOp,
     },
+    /// Joins open paths, or closes a single one.
+    Join,
+    /// Slants the selection by angles in degrees.
+    Skew {
+        x: f64,
+        y: f64,
+    },
     /// Turns outlines into shapes of their own.
     OutlineStroke,
     /// Needs the fonts, so the caller carries it out with `convert_to_paths`.
@@ -348,6 +355,8 @@ impl Session {
             }
             Command::Combine { op } => self.group(Some(op)),
             Command::OutlineStroke => self.outline_stroke(),
+            Command::Join => self.join(),
+            Command::Skew { x, y } => self.skew(sane(x), sane(y)),
             Command::ConvertToPath => {}
             Command::Ungroup => self.ungroup(),
             Command::Arrange { to } => self.edit("Arrange", |s| s.arrange(to)),
@@ -1039,7 +1048,7 @@ impl Session {
     }
 
     /// The selection in back-to-front order.
-    fn ordered(&self) -> Vec<NodeId> {
+    pub(crate) fn ordered(&self) -> Vec<NodeId> {
         let mut with_path: Vec<(Vec<usize>, NodeId)> = self
             .selection
             .iter()

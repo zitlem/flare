@@ -42,6 +42,8 @@ pub enum Tool {
     Gradient,
     /// Choose which part of a picture shows.
     Crop,
+    /// Cut shapes and paths with a straight stroke.
+    Knife,
 }
 
 /// Keys held during a pointer event.
@@ -148,6 +150,7 @@ enum Kind {
     Guide {
         index: usize,
     },
+    Knife,
 }
 
 pub(crate) struct Drag {
@@ -297,6 +300,7 @@ impl Session {
                 _ => Some(self.press_create(p, zoom)),
             },
             Tool::Pen => self.press_pen(p, zoom),
+            Tool::Knife => Some(Kind::Knife),
             _ => Some(self.press_create(p, zoom)),
         };
         if let Some(kind) = kind {
@@ -836,6 +840,8 @@ impl Session {
                 self.document = drag.before.clone();
                 self.crop_to(id, corner, p);
             }
+            // The cut happens on release; until then only its line shows.
+            Kind::Knife => {}
             Kind::Guide { index } => {
                 if let Some(g) = self.document.guides.get_mut(*index) {
                     g.position = (if g.vertical { p.x } else { p.y }).round();
@@ -1022,6 +1028,10 @@ impl Session {
         self.snapped.clear();
         let label = match drag.kind {
             Kind::Marquee { .. } => return,
+            Kind::Knife => {
+                self.knife(drag.start, p);
+                return;
+            }
             Kind::Move if drag.moved => "Move",
             Kind::Move => {
                 if self.document.layers == drag.before.layers {
@@ -1195,6 +1205,18 @@ impl Session {
             marks.push(Mark::Marquee(b));
         }
         if let Some(Drag {
+            kind: Kind::Knife,
+            start,
+            now,
+            ..
+        }) = &self.drag
+        {
+            marks.push(Mark::Line(*start, *now));
+        }
+        for m in self.measures() {
+            marks.push(Mark::Line(m.from.into(), m.to.into()));
+        }
+        if let Some(Drag {
             kind: Kind::Marquee { .. },
             start,
             now,
@@ -1276,4 +1298,72 @@ fn touched(nodes: &[Arc<Node>], area: Rect, parent: Affine) -> Vec<NodeId> {
         .filter(|n| n.bounds(parent).is_some_and(|b| b.overlaps(area)))
         .map(|n| n.id)
         .collect()
+}
+
+impl Session {
+    /// While something is moved or resized: the gaps to the nearest object, or to the canvas
+    /// edge, on each side.
+    pub(crate) fn measures(&self) -> Vec<crate::Measure> {
+        let moving = matches!(
+            &self.drag,
+            Some(Drag {
+                kind: Kind::Move | Kind::Resize(_),
+                moved: true,
+                ..
+            })
+        );
+        let (true, Some(a)) = (moving, self.selection_bounds()) else {
+            return Vec::new();
+        };
+        let others: Vec<Rect> = self
+            .document
+            .layers
+            .iter()
+            .filter(|l| l.visible)
+            .flat_map(|l| l.children().iter().map(move |n| (n, l.transform)))
+            .filter(|(n, _)| n.visible && !self.selection.contains(&n.id))
+            .filter_map(|(n, t)| n.bounds(t))
+            .collect();
+        let canvas = self.document.canvas();
+        let (cx, cy) = (a.center().x, a.center().y);
+        // Objects count on a side when they overlap the selection across it.
+        let beside = |o: &&Rect| o.y0 < a.y1 && o.y1 > a.y0;
+        let above = |o: &&Rect| o.x0 < a.x1 && o.x1 > a.x0;
+        let left = others
+            .iter()
+            .filter(beside)
+            .map(|o| o.x1)
+            .filter(|&x| x <= a.x0)
+            .fold(canvas.x0, f64::max);
+        let right = others
+            .iter()
+            .filter(beside)
+            .map(|o| o.x0)
+            .filter(|&x| x >= a.x1)
+            .fold(canvas.x1, f64::min);
+        let top = others
+            .iter()
+            .filter(above)
+            .map(|o| o.y1)
+            .filter(|&y| y <= a.y0)
+            .fold(canvas.y0, f64::max);
+        let bottom = others
+            .iter()
+            .filter(above)
+            .map(|o| o.y0)
+            .filter(|&y| y >= a.y1)
+            .fold(canvas.y1, f64::min);
+        [
+            ((left, cy), (a.x0, cy)),
+            ((a.x1, cy), (right, cy)),
+            ((cx, top), (cx, a.y0)),
+            ((cx, a.y1), (cx, bottom)),
+        ]
+        .into_iter()
+        .filter_map(|(from, to)| {
+            let value = (to.0 - from.0) + (to.1 - from.1);
+            (value > 0.5).then_some(crate::Measure { from, to, value })
+        })
+        .collect()
+    }
 }

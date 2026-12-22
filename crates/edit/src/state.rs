@@ -69,6 +69,15 @@ pub struct EditText {
     pub color: Color,
 }
 
+/// A distance shown while dragging, in document coordinates.
+#[derive(Debug, Serialize)]
+#[allow(missing_docs)]
+pub struct Measure {
+    pub from: (f64, f64),
+    pub to: (f64, f64),
+    pub value: f64,
+}
+
 /// Everything the interface needs to draw its panels.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +110,7 @@ pub struct State {
     /// A text object to start typing into.
     pub edit_text: Option<EditText>,
     pub dragging: bool,
+    pub measures: Vec<Measure>,
 }
 
 fn kind(node: &Node) -> &'static str {
@@ -323,6 +333,7 @@ impl Session {
             text_size: set.text_size,
             edit_text: if dragging { None } else { self.edit_request() },
             dragging,
+            measures: self.measures(),
         }
     }
 }
