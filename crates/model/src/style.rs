@@ -1,6 +1,6 @@
 //! How objects are painted.
 
-use kurbo::{BezPath, Point, Shape as _, Vec2};
+use kurbo::{BezPath, PathEl, Point, Shape as _, Vec2};
 use serde::{Deserialize, Serialize};
 
 /// Straight (not premultiplied) RGBA.
@@ -95,6 +95,19 @@ pub enum Join {
     Bevel,
 }
 
+/// Which side of a closed outline the line lies on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StrokeAlign {
+    /// Half on each side.
+    #[default]
+    Center,
+    /// All of it within the shape.
+    Inside,
+    /// All of it around the shape.
+    Outside,
+}
+
 /// The outline of an object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stroke {
@@ -111,6 +124,9 @@ pub struct Stroke {
     /// Corners.
     #[serde(default)]
     pub join: Join,
+    /// Where the line lies. An open path has no inside, so its line is always centred.
+    #[serde(default)]
+    pub align: StrokeAlign,
     /// An arrowhead where an open path starts.
     #[serde(default)]
     pub start_arrow: bool,
@@ -200,10 +216,52 @@ impl Stroke {
             dash: None,
             cap: Cap::default(),
             join: Join::default(),
+            align: StrokeAlign::default(),
             start_arrow: false,
             end_arrow: false,
             texture: None,
         }
+    }
+
+    /// Where the line lies on this path: centred unless every run is closed.
+    pub fn align_on(&self, path: &BezPath) -> StrokeAlign {
+        let mut open = false;
+        for element in path.elements() {
+            match element {
+                PathEl::MoveTo(_) if open => return StrokeAlign::Center,
+                PathEl::MoveTo(_) => {}
+                PathEl::ClosePath => open = false,
+                _ => open = true,
+            }
+        }
+        if open {
+            StrokeAlign::Center
+        } else {
+            self.align
+        }
+    }
+
+    /// The line to draw along the path before cutting one side away for `align`. It is twice
+    /// as wide, with dashes that leave the same gaps; round ends would swell with the width
+    /// and close them, so dash ends are cut flat.
+    pub fn drawn(&self, align: StrokeAlign) -> Stroke {
+        let mut line = self.clone();
+        if align == StrokeAlign::Center {
+            return line;
+        }
+        line.width *= 2.0;
+        // Round and square ends reach half the width past each end of a dash.
+        let ends = if self.cap == Cap::Butt {
+            0.0
+        } else {
+            self.width
+        };
+        line.dash = self
+            .dash
+            .map(|[on, off]| [on + ends, off - ends])
+            .filter(|&[_, off]| off > 0.0);
+        line.cap = Cap::Butt;
+        line
     }
 
     /// How far beyond the path the line and its arrowheads can reach.
@@ -214,7 +272,13 @@ impl Stroke {
         } else {
             0.0
         };
-        (width * 2.0).max(arrows)
+        // A line outside the path is all on one side, so it goes twice as far.
+        let sides = if self.align == StrokeAlign::Outside {
+            4.0
+        } else {
+            2.0
+        };
+        (width * sides).max(arrows)
     }
 }
 

@@ -5,7 +5,7 @@ use crate::{Clipboard, MAX_DEPTH, Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect, Vec2};
 use flare_model::{
     Blend, BoolOp, Cap, Color, Content, Document, Effect, Geometry, Guide, Join, Node, NodeId,
-    Paint, Slice, Stroke, Style, TextAlign, usable_size,
+    Paint, Slice, Stroke, StrokeAlign, Style, TextAlign, usable_size,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -199,6 +199,7 @@ pub enum Command {
         pattern: Option<String>,
         cap: Option<Cap>,
         join: Option<Join>,
+        align: Option<StrokeAlign>,
         start_arrow: Option<bool>,
         end_arrow: Option<bool>,
         /// "none", "grain", "chalk" or "canvas".
@@ -686,6 +687,7 @@ impl Session {
                 pattern,
                 cap,
                 join,
+                align,
                 start_arrow,
                 end_arrow,
                 texture,
@@ -704,6 +706,7 @@ impl Session {
                     }
                     s.cap = cap.unwrap_or(s.cap);
                     s.join = join.unwrap_or(s.join);
+                    s.align = align.unwrap_or(s.align);
                     s.start_arrow = start_arrow.unwrap_or(s.start_arrow);
                     s.end_arrow = end_arrow.unwrap_or(s.end_arrow);
                     let amount = amount.map(|a| sane(a).clamp(0.0, 1.0));

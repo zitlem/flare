@@ -13,7 +13,7 @@ use flare_model::{
     Blend, Cap, Color, Content, Document, Effect, Join, Node, NodeId, Paint, Stroke, Style,
     TextSpec, arrow_size,
 };
-use flare_model::{TEXTURE_SIDE, bevel_sides, surround};
+use flare_model::{BoolOp, StrokeAlign, TEXTURE_SIDE, bevel_sides, combine_paths, surround};
 use std::collections::HashMap;
 use std::sync::Arc;
 use vello_cpu::filter_effects::{EdgeMode, Filter, FilterPrimitive};
@@ -226,12 +226,15 @@ fn line_style(stroke: &Stroke) -> kurbo::Stroke {
 /// The area a line covers, as a path to fill.
 pub fn line_path(path: &BezPath, stroke: &Stroke) -> BezPath {
     let options = kurbo::StrokeOpts::default();
-    kurbo::stroke(
-        path.elements().iter().copied(),
-        &line_style(stroke),
-        &options,
-        0.05,
-    )
+    let align = stroke.align_on(path);
+    // A one-sided line is a wider line with the other half taken away.
+    let style = line_style(&stroke.drawn(align));
+    let line = kurbo::stroke(path.elements().iter().copied(), &style, &options, 0.05);
+    match align {
+        StrokeAlign::Center => line,
+        StrokeAlign::Inside => combine_paths(&line, path, BoolOp::Intersect),
+        StrokeAlign::Outside => combine_paths(&line, path, BoolOp::Subtract),
+    }
 }
 
 /// Triangles at the ends of the open runs of a path, pointing along it.
@@ -337,8 +340,27 @@ fn paint_path(
             area,
             found(&stroke.paint),
         );
-        context.set_stroke(line_style(stroke));
-        context.stroke_path(path);
+        let align = stroke.align_on(path);
+        context.set_stroke(line_style(&stroke.drawn(align)));
+        match align {
+            StrokeAlign::Center => {
+                context.stroke_path(path);
+            }
+            StrokeAlign::Inside => {
+                context.push_clip_path(path);
+                context.stroke_path(path);
+                context.pop_clip();
+            }
+            StrokeAlign::Outside => {
+                context.push_opacity_layer(1.0);
+                context.stroke_path(path);
+                context.push_blend_layer(BlendMode::new(Mix::Normal, Compose::DestOut));
+                context.set_paint(color(Color::BLACK));
+                context.fill_path(path);
+                context.pop_layer();
+                context.pop_layer();
+            }
+        }
         if stroke.start_arrow || stroke.end_arrow {
             context.fill_path(&arrowheads(path, stroke));
         }

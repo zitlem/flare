@@ -230,3 +230,19 @@ fn survives_damaged_files() {
         }
     }
 }
+
+#[test]
+fn lines_keep_their_side_of_the_shape() {
+    for (name, expected) in [
+        ("31-stroke-inside", StrokeAlign::Inside),
+        ("32-stroke-outside", StrokeAlign::Outside),
+    ] {
+        let (document, warnings) = drawing(name);
+        let found: Vec<StrokeAlign> = objects(&document)
+            .iter()
+            .filter_map(|n| Some(n.style()?.stroke.as_ref()?.align))
+            .collect();
+        assert_eq!(found, [expected], "{name}");
+        assert!(warnings.is_empty(), "{name}: {warnings:?}");
+    }
+}

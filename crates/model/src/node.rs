@@ -1,6 +1,8 @@
 //! One thing in the document.
 
-use crate::{Blend, BoolOp, Cache, Effect, Geometry, NodeId, Path, Raster, Shown, Style};
+use crate::{
+    Blend, BoolOp, Cache, Effect, Geometry, NodeId, Path, Raster, Shown, StrokeAlign, Style,
+};
 use kurbo::{Affine, BezPath, ParamCurveNearest as _, Point, Rect, Shape as _};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -339,12 +341,22 @@ impl Node {
                 };
                 let outline = to_world * outline;
                 let scale = to_world.determinant().abs().sqrt();
-                let width = style.stroke.as_ref().map_or(0.0, |s| s.width * scale);
-                let reach = width / 2.0 + tolerance;
+                let inside = outline.winding(point) != 0;
+                // How far the line reaches on the side of the outline the point is on.
+                let width = style.stroke.as_ref().map_or(0.0, |s| {
+                    let width = s.width * scale;
+                    match s.align_on(&outline) {
+                        StrokeAlign::Center => width / 2.0,
+                        StrokeAlign::Inside if inside => width,
+                        StrokeAlign::Outside if !inside => width,
+                        StrokeAlign::Inside | StrokeAlign::Outside => 0.0,
+                    }
+                });
+                let reach = width + tolerance;
                 if !outline.bounding_box().inflate(reach, reach).contains(point) {
                     return false;
                 }
-                (style.fill.is_some() && outline.winding(point) != 0)
+                (style.fill.is_some() && inside)
                     || outline
                         .segments()
                         .any(|s| s.nearest(point, 0.1).distance_sq <= reach * reach)

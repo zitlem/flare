@@ -32,6 +32,7 @@ export type Line = {
   dash: [number, number] | null;
   cap: "butt" | "round" | "square";
   join: "miter" | "round" | "bevel";
+  align: "center" | "inside" | "outside";
   start_arrow: boolean;
   end_arrow: boolean;
   width: number;

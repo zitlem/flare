@@ -1,6 +1,6 @@
 use super::*;
-use flare_model::kurbo::Point;
-use flare_model::{Geometry, ImageAsset, ImageSpec, Stroke};
+use flare_model::kurbo::{Point, Shape as _};
+use flare_model::{Geometry, ImageAsset, ImageSpec, Stroke, StrokeAlign};
 
 const RED: Color = Color([255, 0, 0, 255]);
 const ONE: View = View {
@@ -458,4 +458,52 @@ fn a_textured_line_is_broken_up_and_the_fill_is_not() {
     let (low, high) = (along.iter().min().unwrap(), along.iter().max().unwrap());
     assert!(*high - *low > 80, "uneven: {along:?}");
     assert_eq!(r.pixel(20.0, 20.0), Some(RED));
+}
+
+#[test]
+fn a_line_can_lie_inside_or_outside_its_shape() {
+    // A 20 by 20 box from 10,10 with a line 4 wide: one pixel on each side of its left edge.
+    let at = |align, closed: bool| {
+        let mut stroke = Stroke::new(Paint::solid(Color::BLACK), 4.0);
+        stroke.align = align;
+        let style = Style {
+            fill: Some(Paint::solid(RED)),
+            stroke: Some(stroke.clone()),
+        };
+        let geometry = Geometry::Rect {
+            width: 20.0,
+            height: 20.0,
+            radius: 0.0,
+        };
+        let mut d = Document::new(40.0, 40.0);
+        add(&mut d, Content::shape(geometry, style), 10.0, 10.0);
+        let mut r = Renderer::new();
+        draw(&mut r, Some(&d), ONE, &Screen::default());
+        let mut path = flare_model::kurbo::Rect::new(10.0, 10.0, 30.0, 30.0).to_path(0.1);
+        if !closed {
+            path.pop();
+        }
+        let area = line_path(&path, &stroke);
+        let found = [8.5, 11.5].map(|x| r.pixel(x, 20.0) == Some(Color::BLACK));
+        assert_eq!(
+            found,
+            [8.5, 11.5].map(|x| area.winding(Point::new(x, 20.0)) != 0 || !closed && found[0]),
+            "the outlined stroke covers what is drawn: {align:?}"
+        );
+        found
+    };
+    // Dots set inside a shape stay apart.
+    let mut dotted = Stroke::new(Paint::solid(Color::BLACK), 4.0);
+    dotted.dash = Some([0.0, 8.0]);
+    dotted.align = StrokeAlign::Inside;
+    let square = flare_model::kurbo::Rect::new(10.0, 10.0, 50.0, 50.0).to_path(0.1);
+    let dots = line_path(&square, &dotted);
+    let covered = (10..50)
+        .filter(|x| dots.winding(Point::new(f64::from(*x) + 0.5, 12.0)) != 0)
+        .count();
+    assert!((10..30).contains(&covered), "{covered}");
+
+    assert_eq!(at(StrokeAlign::Center, true), [true, true]);
+    assert_eq!(at(StrokeAlign::Inside, true), [false, true]);
+    assert_eq!(at(StrokeAlign::Outside, true), [true, false]);
 }

@@ -7,7 +7,7 @@ mod tree;
 use flare_model::kurbo::{Affine, Point, Rect, Shape as _};
 use flare_model::{
     Anchor, Blend, Color, Content, Document, Effect, Geometry, GradientStop, Node, Paint, Path,
-    Raster, RunStyle, Stroke, Style, SubPath, TextAlign, TextRun, TextSpec,
+    Raster, RunStyle, Stroke, StrokeAlign, Style, SubPath, TextAlign, TextRun, TextSpec,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read as _;
@@ -439,9 +439,11 @@ impl Import<'_> {
             self.warn("soft brush edges (drawn sharp)");
         }
         // 1 is centred on the path; 0 and 2 are inside and outside it.
-        if element.whole("BRP").is_some_and(|p| p != 1) && width > 1.0 {
-            self.warn("lines drawn inside or outside a shape (drawn centred)");
-        }
+        stroke.align = match element.whole("BRP") {
+            Some(0) => StrokeAlign::Inside,
+            Some(2) => StrokeAlign::Outside,
+            _ => StrokeAlign::Center,
+        };
         Some(stroke)
     }
 

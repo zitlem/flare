@@ -54,8 +54,8 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
 
 - Fireworks `.fw.png` files open with their objects: shapes, paths, text, groups, bitmaps,
   layers, pages and states. Tested only against drawings scripted in Fireworks CS6
-  (`crates/format/tests/fireworks`), not against hand-made files. Lines drawn inside or
-  outside a shape are centred, soft brush edges are sharp, and some effects, blend modes,
+  (`crates/format/tests/fireworks`), not against hand-made files. Soft
+  brush edges are sharp, brush-tip shapes are not reproduced, and some effects, blend modes,
   masks and symbols are left out; Flare says which when it opens a file. The original file
   is never written over.
 - When a font lacks a script, a system font for that script is used. Emoji are not drawn.

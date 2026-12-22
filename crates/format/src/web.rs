@@ -6,7 +6,7 @@ use flare_model::kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use flare_model::{
     Blend, Cap, Color, Content, Document, Effect, Geometry, Join, Node, Paint, Stroke, TextAlign,
 };
-use flare_model::{bevel_sides, surround};
+use flare_model::{StrokeAlign, bevel_sides, surround};
 use flare_render::{Outlines, adjusted, arrowheads};
 use std::fmt::Write as _;
 
@@ -160,6 +160,54 @@ impl Svg<'_> {
         }
     }
 
+    /// A line on one side of a closed path: the fill, then the line with the other half cut
+    /// away.
+    fn one_sided(
+        &mut self,
+        path: &BezPath,
+        attributes: &str,
+        fill: Option<&Paint>,
+        stroke: &Stroke,
+        align: StrokeAlign,
+        area: Rect,
+    ) {
+        let d = path.to_svg();
+        let mut line = attributes.to_string();
+        // A grained line has had its fill drawn already.
+        if let Some(paint) = fill {
+            let paint = self.paint("fill", paint, area);
+            if line.contains(&paint) {
+                let _ = write!(self.body, "<path d=\"{d}\"{paint}/>");
+                line = line.replacen(&paint, " fill=\"none\"", 1);
+            }
+        }
+        let id = self.next();
+        if align == StrokeAlign::Inside {
+            let _ = write!(
+                self.definitions,
+                "<clipPath id=\"{id}\"><path d=\"{d}\"/></clipPath>"
+            );
+            let _ = write!(
+                self.body,
+                "<g clip-path=\"url(#{id})\"><path d=\"{d}\"{line}/></g>"
+            );
+        } else {
+            let reach = stroke.reach();
+            let cover = path.bounding_box().inflate(reach, reach);
+            let (x, y) = (n(cover.x0), n(cover.y0));
+            let (w, h) = (n(cover.width()), n(cover.height()));
+            let _ = write!(
+                self.definitions,
+                "<mask id=\"{id}\" maskUnits=\"userSpaceOnUse\" x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\">\
+                 <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"#fff\"/><path d=\"{d}\" fill=\"#000\"/></mask>"
+            );
+            let _ = write!(
+                self.body,
+                "<g mask=\"url(#{id})\"><path d=\"{d}\"{line}/></g>"
+            );
+        }
+    }
+
     fn path(&mut self, path: &BezPath, fill: Option<&Paint>, stroke: Option<&Stroke>, area: Rect) {
         let mut attributes = match fill {
             Some(paint) => self.paint("fill", paint, area),
@@ -168,7 +216,8 @@ impl Svg<'_> {
         let stroke = stroke.filter(|s| s.width > 0.0);
         if let Some(s) = stroke {
             attributes += &self.paint("stroke", &s.paint, area);
-            let cap = match s.cap {
+            let line = s.drawn(s.align_on(path));
+            let cap = match line.cap {
                 Cap::Butt => "butt",
                 Cap::Round => "round",
                 Cap::Square => "square",
@@ -181,9 +230,9 @@ impl Svg<'_> {
             let _ = write!(
                 attributes,
                 " stroke-width=\"{}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\"",
-                n(s.width),
+                n(line.width),
             );
-            if let Some([on, off]) = s.dash {
+            if let Some([on, off]) = line.dash {
                 let _ = write!(attributes, " stroke-dasharray=\"{} {}\"", n(on), n(off));
             }
         }
@@ -224,7 +273,14 @@ impl Svg<'_> {
                 grained = true;
             }
         }
-        let _ = write!(self.body, "<path d=\"{}\"{attributes}/>", path.to_svg());
+        match stroke.map(|s| (s, s.align_on(path))) {
+            Some((s, align)) if align != StrokeAlign::Center => {
+                self.one_sided(path, &attributes, fill, s, align, area);
+            }
+            _ => {
+                let _ = write!(self.body, "<path d=\"{}\"{attributes}/>", path.to_svg());
+            }
+        }
         if let Some(s) = stroke.filter(|s| s.start_arrow || s.end_arrow) {
             let paint = self.paint("fill", &s.paint, area);
             let _ = write!(
@@ -640,7 +696,13 @@ pub fn css(node: &Node) -> String {
                         }
                         Paint::Pattern { .. } => Color::BLACK,
                     };
-                    let _ = writeln!(out, "border: {}px {line} {};", n(s.width), css_color(color));
+                    // An outline is drawn around a box, a border within it.
+                    let side = if s.align == StrokeAlign::Outside {
+                        "outline"
+                    } else {
+                        "border"
+                    };
+                    let _ = writeln!(out, "{side}: {}px {line} {};", n(s.width), css_color(color));
                 }
             }
             match &node.content {
