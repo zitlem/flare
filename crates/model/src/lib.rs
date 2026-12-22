@@ -1,113 +1,97 @@
 //! The document: objects that stay editable. It knows nothing about drawing or the interface.
+//!
+//! A document is a list of layers. Layers and groups hold nodes. Nodes are shared between
+//! versions of a document (`Arc`), so keeping every past version for undo is cheap.
 
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
+mod geometry;
+mod node;
 pub mod sample;
+mod style;
 
+pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use kurbo;
-use kurbo::{BezPath, Rect, Shape as _};
+pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
+pub use style::{Color, GradientStop, Paint, Stroke, Style};
 
-/// Straight (not premultiplied) RGBA.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Color(pub [u8; 4]);
+use kurbo::{Affine, Point, Rect};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
-impl Color {
-    /// Opaque white.
-    pub const WHITE: Color = Color([255; 4]);
+/// Identifies a node within one document.
+pub type NodeId = u64;
+
+/// Largest canvas side in pixels.
+pub const MAX_SIZE: f64 = 100_000.0;
+
+/// A ruler guide.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Guide {
+    /// A vertical line at x, or else a horizontal line at y.
+    pub vertical: bool,
+    /// Position in document pixels.
+    pub position: f64,
 }
 
-/// How the inside of an object is painted.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Fill {
-    /// One color.
-    Solid(Color),
-    /// Linear gradient from the left to the right edge of the object.
-    Linear(Color, Color),
+/// The bytes of a placed picture, exactly as they were imported.
+#[derive(Debug)]
+pub struct ImageAsset {
+    /// The original file.
+    pub bytes: Vec<u8>,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Decoded straight RGBA, `width * height * 4` bytes.
+    pub rgba: Vec<u8>,
 }
 
-/// The outline of an object.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Stroke {
-    /// Line color.
-    pub color: Color,
-    /// Line width in document pixels.
-    pub width: f64,
-}
-
-/// One drawn thing: a path and how it looks.
-#[derive(Debug, Clone)]
-pub struct Object {
-    path: BezPath,
-    fill: Option<Fill>,
-    stroke: Option<Stroke>,
-    geometry: Rect,
-    bounds: Rect,
-}
-
-impl Object {
-    /// Creates an object from its path and appearance.
-    pub fn new(path: BezPath, fill: Option<Fill>, stroke: Option<Stroke>) -> Self {
-        let geometry = path.bounding_box();
-        // Sharp corners can reach past half the width: allow for the miter limit of 4.
-        let reach = stroke.map_or(0.0, |s| s.width.max(0.0) * 2.0);
-        Object {
-            path,
-            fill,
-            stroke,
-            geometry,
-            bounds: geometry.inflate(reach, reach),
-        }
-    }
-
-    /// The editable outline.
-    pub fn path(&self) -> &BezPath {
-        &self.path
-    }
-
-    /// Inside paint, if any.
-    pub fn fill(&self) -> Option<Fill> {
-        self.fill
-    }
-
-    /// Outline, if any.
-    pub fn stroke(&self) -> Option<Stroke> {
-        self.stroke
-    }
-
-    /// Box around the path itself.
-    pub fn geometry(&self) -> Rect {
-        self.geometry
-    }
-
-    /// Box around everything the object can paint.
-    pub fn bounds(&self) -> Rect {
-        self.bounds
-    }
-}
-
-/// A canvas and the objects on it, back to front.
-#[derive(Debug, Clone)]
+/// A canvas and everything on it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Document {
-    width: f64,
-    height: f64,
-    background: Color,
-    objects: Vec<Object>,
+    /// Canvas width in pixels.
+    pub width: f64,
+    /// Canvas height in pixels.
+    pub height: f64,
+    /// Canvas color; may be transparent.
+    pub background: Color,
+    /// Layers, back to front. Each is a group.
+    pub layers: Vec<Arc<Node>>,
+    /// Ruler guides.
+    #[serde(default)]
+    pub guides: Vec<Guide>,
+    next_id: NodeId,
+    /// Placed pictures by number. Saved beside the description, not inside it.
+    #[serde(skip)]
+    pub images: BTreeMap<u32, Arc<ImageAsset>>,
+}
+
+/// Keeps a canvas side between 1 and `MAX_SIZE`.
+pub fn usable_size(value: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(1.0, MAX_SIZE)
+    } else {
+        1.0
+    }
 }
 
 impl Document {
-    /// An empty white canvas. Sizes are kept between 1 and 100,000 pixels.
+    /// A white canvas with one empty layer.
     pub fn new(width: f64, height: f64) -> Self {
-        let size = |v: f64| {
-            if v.is_finite() {
-                v.clamp(1.0, 100_000.0)
-            } else {
-                1.0
-            }
-        };
-        Document {
-            width: size(width),
-            height: size(height),
+        let mut document = Document {
+            width: usable_size(width),
+            height: usable_size(height),
             background: Color::WHITE,
-            objects: Vec::new(),
-        }
+            layers: Vec::new(),
+            guides: Vec::new(),
+            next_id: 1,
+            images: BTreeMap::new(),
+        };
+        let layer = document.new_node("Layer 1", Content::layer(Vec::new()));
+        document.layers.push(Arc::new(layer));
+        document
     }
 
     /// The canvas rectangle, with its top left at the origin.
@@ -115,59 +99,278 @@ impl Document {
         Rect::new(0.0, 0.0, self.width, self.height)
     }
 
-    /// Canvas color.
-    pub fn background(&self) -> Color {
-        self.background
+    /// Reserves a new node number.
+    pub fn take_id(&mut self) -> NodeId {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
     }
 
-    /// Objects, back to front.
-    pub fn objects(&self) -> &[Object] {
-        &self.objects
+    /// A node with a fresh number; it is not yet part of the document.
+    pub fn new_node(&mut self, name: &str, content: Content) -> Node {
+        Node::new(self.take_id(), name, content)
     }
 
-    /// Adds an object in front of the others.
-    pub fn push(&mut self, object: Object) {
-        self.objects.push(object);
+    /// Stores a picture and returns its number.
+    pub fn add_image(&mut self, asset: ImageAsset) -> u32 {
+        let id = self.images.keys().next_back().map_or(1, |k| k + 1);
+        self.images.insert(id, Arc::new(asset));
+        id
+    }
+
+    /// Finds a node anywhere in the document.
+    pub fn node(&self, id: NodeId) -> Option<&Node> {
+        fn find(nodes: &[Arc<Node>], id: NodeId) -> Option<&Node> {
+            nodes.iter().find_map(|n| {
+                if n.id == id {
+                    Some(n.as_ref())
+                } else {
+                    find(n.children(), id)
+                }
+            })
+        }
+        find(&self.layers, id)
+    }
+
+    /// The numbers from a layer down to the node, ending with the node itself.
+    pub fn path_to(&self, id: NodeId) -> Option<Vec<NodeId>> {
+        fn find(nodes: &[Arc<Node>], id: NodeId, trail: &mut Vec<NodeId>) -> bool {
+            for node in nodes {
+                trail.push(node.id);
+                if node.id == id || find(node.children(), id, trail) {
+                    return true;
+                }
+                trail.pop();
+            }
+            false
+        }
+        let mut trail = Vec::new();
+        find(&self.layers, id, &mut trail).then_some(trail)
+    }
+
+    /// The group holding a node; `None` for a layer at the top or an unknown node.
+    pub fn parent_of(&self, id: NodeId) -> Option<NodeId> {
+        let path = self.path_to(id)?;
+        path.len().checked_sub(2).map(|i| path[i])
+    }
+
+    /// The transform from a node's parent into the document.
+    pub fn parent_transform(&self, id: NodeId) -> Affine {
+        let Some(path) = self.path_to(id) else {
+            return Affine::IDENTITY;
+        };
+        path[..path.len() - 1]
+            .iter()
+            .filter_map(|&p| self.node(p))
+            .fold(Affine::IDENTITY, |t, n| t * n.transform)
+    }
+
+    /// The transform from a node's own coordinates into the document.
+    pub fn world_transform(&self, id: NodeId) -> Affine {
+        self.parent_transform(id) * self.node(id).map_or(Affine::IDENTITY, |n| n.transform)
+    }
+
+    /// Box around a node in document coordinates, without stroke.
+    pub fn world_bounds(&self, id: NodeId) -> Option<Rect> {
+        self.node(id)?.bounds(self.parent_transform(id))
+    }
+
+    /// Changes one node in place. Returns false if there is no such node.
+    pub fn update(&mut self, id: NodeId, change: impl FnOnce(&mut Node)) -> bool {
+        let Some(path) = self.path_to(id) else {
+            return false;
+        };
+        let mut nodes = &mut self.layers;
+        for (depth, step) in path.iter().enumerate() {
+            let Some(at) = nodes.iter().position(|n| n.id == *step) else {
+                return false;
+            };
+            let node = Arc::make_mut(&mut nodes[at]);
+            if depth + 1 == path.len() {
+                change(node);
+                return true;
+            }
+            let Some(children) = node.children_mut() else {
+                return false;
+            };
+            nodes = children;
+        }
+        false
+    }
+
+    /// The list of children of a group, or the layers for `None`.
+    pub fn children_mut(&mut self, parent: Option<NodeId>) -> Option<&mut Vec<Arc<Node>>> {
+        let Some(parent) = parent else {
+            return Some(&mut self.layers);
+        };
+        let path = self.path_to(parent)?;
+        let mut nodes = &mut self.layers;
+        for step in path {
+            let at = nodes.iter().position(|n| n.id == step)?;
+            nodes = Arc::make_mut(&mut nodes[at]).children_mut()?;
+        }
+        Some(nodes)
+    }
+
+    /// The children of a group, or the layers for `None`.
+    pub fn children(&self, parent: Option<NodeId>) -> &[Arc<Node>] {
+        match parent {
+            None => &self.layers,
+            Some(id) => self.node(id).map_or(&[], Node::children),
+        }
+    }
+
+    /// Takes a node out of the document.
+    pub fn remove(&mut self, id: NodeId) -> Option<Arc<Node>> {
+        let parent = self.parent_of(id);
+        let list = self.children_mut(parent)?;
+        let at = list.iter().position(|n| n.id == id)?;
+        Some(list.remove(at))
+    }
+
+    /// Puts a node into a group (or the layer list) at `index`, or at the front.
+    pub fn insert(
+        &mut self,
+        parent: Option<NodeId>,
+        index: Option<usize>,
+        node: Arc<Node>,
+    ) -> bool {
+        let Some(list) = self.children_mut(parent) else {
+            return false;
+        };
+        let at = index.unwrap_or(list.len()).min(list.len());
+        list.insert(at, node);
+        true
+    }
+
+    /// A copy of a node with fresh numbers throughout.
+    pub fn duplicate(&mut self, node: &Node) -> Node {
+        let mut copy = node.clone();
+        copy.id = self.take_id();
+        if let Some(children) = copy.children_mut() {
+            for child in children {
+                let fresh = self.duplicate(child);
+                *child = Arc::new(fresh);
+            }
+        }
+        copy
+    }
+
+    /// True if the node and everything above it is visible and unlocked.
+    pub fn is_editable(&self, id: NodeId) -> bool {
+        self.path_to(id).is_some_and(|path| {
+            path.iter()
+                .filter_map(|&p| self.node(p))
+                .all(|n| n.visible && !n.locked)
+        })
+    }
+
+    /// The front-most editable node directly inside `scope` (or inside any layer) that is under
+    /// the point. A group is returned as a whole.
+    pub fn hit(&self, point: Point, tolerance: f64, scope: Option<NodeId>) -> Option<NodeId> {
+        let front = |nodes: &[Arc<Node>], to_world: Affine| {
+            nodes
+                .iter()
+                .rev()
+                .filter(|n| n.visible && !n.locked)
+                .find(|n| n.hit(point, tolerance, to_world))
+                .map(|n| n.id)
+        };
+        match scope {
+            Some(group) => front(self.children(Some(group)), self.world_transform(group)),
+            None => self
+                .layers
+                .iter()
+                .rev()
+                .filter(|l| l.visible && !l.locked)
+                .find_map(|l| front(l.children(), l.transform)),
+        }
+    }
+
+    /// Checks numbering after loading, so that new nodes never reuse a number.
+    pub fn repair(&mut self) {
+        fn highest(nodes: &[Arc<Node>]) -> NodeId {
+            nodes
+                .iter()
+                .map(|n| n.id.max(highest(n.children())))
+                .max()
+                .unwrap_or(0)
+        }
+        self.next_id = self.next_id.max(highest(&self.layers) + 1);
+        self.width = usable_size(self.width);
+        self.height = usable_size(self.height);
+        if self.layers.is_empty() {
+            let layer = self.new_node("Layer 1", Content::layer(Vec::new()));
+            self.layers.push(Arc::new(layer));
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kurbo::Vec2;
+
+    fn square(document: &mut Document, x: f64) -> NodeId {
+        let geometry = Geometry::Rect {
+            width: 10.0,
+            height: 10.0,
+            radius: 0.0,
+        };
+        let style = Style {
+            fill: Some(Paint::solid(Color::BLACK)),
+            stroke: None,
+        };
+        let mut node = document.new_node("Square", Content::shape(geometry, style));
+        node.transform = Affine::translate((x, 0.0));
+        let id = node.id;
+        let layer = document.layers[0].id;
+        document.insert(Some(layer), None, Arc::new(node));
+        id
+    }
 
     #[test]
-    fn bad_sizes_are_made_usable() {
+    fn finds_changes_and_removes_nodes() {
+        let mut d = Document::new(100.0, 100.0);
+        let id = square(&mut d, 5.0);
+        let before = d.clone();
+        assert!(d.update(id, |n| n.transform =
+            n.transform.then_translate(Vec2::new(1.0, 0.0))));
+        assert_eq!(d.world_bounds(id), Some(Rect::new(6.0, 0.0, 16.0, 10.0)));
         assert_eq!(
-            Document::new(f64::NAN, -5.0).canvas(),
-            Rect::new(0.0, 0.0, 1.0, 1.0)
+            before.world_bounds(id),
+            Some(Rect::new(5.0, 0.0, 15.0, 10.0)),
+            "old version untouched"
         );
+        assert!(d.remove(id).is_some());
+        assert!(d.node(id).is_none());
     }
 
     #[test]
-    fn bounds_include_the_stroke() {
-        let stroke = Stroke {
-            color: Color::WHITE,
-            width: 2.0,
-        };
-        let object = Object::new(
-            Rect::new(10.0, 10.0, 20.0, 20.0).to_path(0.1),
-            None,
-            Some(stroke),
-        );
-        assert_eq!(object.geometry(), Rect::new(10.0, 10.0, 20.0, 20.0));
-        assert_eq!(object.bounds(), Rect::new(6.0, 6.0, 24.0, 24.0));
+    fn hit_prefers_the_front_and_respects_locks() {
+        let mut d = Document::new(100.0, 100.0);
+        let back = square(&mut d, 0.0);
+        let front = square(&mut d, 5.0);
+        assert_eq!(d.hit(Point::new(7.0, 5.0), 1.0, None), Some(front));
+        assert_eq!(d.hit(Point::new(2.0, 5.0), 1.0, None), Some(back));
+        d.update(front, |n| n.locked = true);
+        assert_eq!(d.hit(Point::new(7.0, 5.0), 1.0, None), Some(back));
+        assert_eq!(d.hit(Point::new(50.0, 50.0), 1.0, None), None);
     }
 
     #[test]
-    fn sample_is_the_same_every_time() {
-        let paths = |d: Document| {
-            d.objects()
-                .iter()
-                .map(|o| o.path().to_svg())
-                .collect::<Vec<_>>()
-        };
-        let first = paths(sample::scene(4000.0, 3000.0, 40));
-        assert_eq!(first.len(), 40);
-        assert_eq!(first, paths(sample::scene(4000.0, 3000.0, 40)));
+    fn saved_description_loads_the_same() {
+        let d = sample::scene(400.0, 300.0, 12);
+        let text = serde_json::to_string(&d).unwrap();
+        let back: Document = serde_json::from_str(&text).unwrap();
+        assert_eq!(serde_json::to_string(&back).unwrap(), text);
+    }
+
+    #[test]
+    fn duplicates_get_fresh_numbers() {
+        let mut d = Document::new(10.0, 10.0);
+        let layer = d.layers[0].clone();
+        let copy = d.duplicate(&layer);
+        assert_ne!(copy.id, layer.id);
     }
 }

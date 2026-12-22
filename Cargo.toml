@@ -10,10 +10,13 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+flare-edit = { path = "crates/edit" }
 flare-model = { path = "crates/model" }
 flare-render = { path = "crates/render" }
 # Curves. vello_cpu 0.5 uses the same version.
-kurbo = "0.13"
+kurbo = { version = "0.13", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # Pinned: Vello is before 1.0.
 vello_cpu = { version = "=0.5.0", default-features = false, features = ["std", "u8_pipeline"] }
 

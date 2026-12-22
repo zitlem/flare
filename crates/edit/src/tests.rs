@@ -1,0 +1,270 @@
+use crate::{Command, Modifiers, Session, Tool};
+use flare_model::kurbo::{Point, Rect};
+use flare_model::{Content, Document, Geometry, NodeId};
+
+const NONE: Modifiers = Modifiers {
+    shift: false,
+    alt: false,
+};
+
+fn session() -> Session {
+    let mut s = Session::new(Document::new(400.0, 300.0));
+    s.settings.snap = false;
+    s
+}
+
+fn drag(s: &mut Session, from: (f64, f64), to: (f64, f64)) {
+    s.pointer_down(from.into(), NONE, 1.0);
+    s.pointer_move(to.into(), NONE, 1.0);
+    s.pointer_up(to.into(), NONE, 1.0);
+}
+
+fn draw(s: &mut Session, tool: Tool, from: (f64, f64), to: (f64, f64)) -> NodeId {
+    s.set_tool(tool);
+    drag(s, from, to);
+    s.selection()[0]
+}
+
+fn bounds(s: &Session, id: NodeId) -> Rect {
+    s.document().world_bounds(id).unwrap()
+}
+
+fn geometry(s: &Session, id: NodeId) -> Geometry {
+    match &s.document().node(id).unwrap().content {
+        Content::Shape { geometry, .. } => geometry.clone(),
+        _ => unreachable!("not a shape"),
+    }
+}
+
+#[test]
+fn draws_moves_and_undoes() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (10.0, 20.0), (60.0, 50.0));
+    assert_eq!(bounds(&s, id), Rect::new(10.0, 20.0, 60.0, 50.0));
+    s.set_tool(Tool::Select);
+    drag(&mut s, (30.0, 35.0), (50.0, 45.0));
+    assert_eq!(bounds(&s, id), Rect::new(30.0, 30.0, 80.0, 60.0));
+    s.undo();
+    assert_eq!(bounds(&s, id), Rect::new(10.0, 20.0, 60.0, 50.0));
+    s.undo();
+    assert!(s.document().node(id).is_none());
+    s.redo();
+    s.redo();
+    assert_eq!(bounds(&s, id), Rect::new(30.0, 30.0, 80.0, 60.0));
+}
+
+#[test]
+fn a_click_with_a_shape_tool_draws_nothing() {
+    let mut s = session();
+    s.set_tool(Tool::Ellipse);
+    drag(&mut s, (10.0, 10.0), (10.5, 10.0));
+    assert!(s.document().layers[0].children().is_empty());
+    assert_eq!(s.revision(), 0);
+}
+
+#[test]
+fn resizing_by_a_handle_keeps_the_corner_radius() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (100.0, 100.0), (200.0, 160.0));
+    s.run(Command::SetRadius { value: 8.0 });
+    s.set_tool(Tool::Select);
+    drag(&mut s, (200.0, 160.0), (300.0, 220.0));
+    assert_eq!(
+        geometry(&s, id),
+        Geometry::Rect {
+            width: 200.0,
+            height: 120.0,
+            radius: 8.0
+        }
+    );
+    let close = |a: Rect, b: Rect| {
+        (a.origin() - b.origin()).hypot() + (a.size().to_vec2() - b.size().to_vec2()).hypot() < 1e-6
+    };
+    assert!(close(bounds(&s, id), Rect::new(100.0, 100.0, 300.0, 220.0)));
+    // Past the opposite side the shape mirrors and stays where it was dragged.
+    drag(&mut s, (100.0, 160.0), (400.0, 160.0));
+    assert!(
+        close(bounds(&s, id), Rect::new(300.0, 100.0, 400.0, 220.0)),
+        "{:?}",
+        bounds(&s, id)
+    );
+}
+
+#[test]
+fn exact_values_apply() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (10.0, 10.0), (50.0, 30.0));
+    s.run(Command::SetX { value: 100.0 });
+    s.run(Command::SetWidth { value: 80.0 });
+    assert_eq!(bounds(&s, id), Rect::new(100.0, 10.0, 180.0, 30.0));
+    s.run(Command::SetAngle { value: 90.0 });
+    let b = bounds(&s, id);
+    assert!((b.width() - 20.0).abs() < 1e-6 && (b.height() - 80.0).abs() < 1e-6);
+    let info = s.state().selection.unwrap();
+    assert!((info.angle - 90.0).abs() < 1e-6 && (info.width - 80.0).abs() < 1e-6);
+}
+
+#[test]
+fn groups_and_ungroups_without_moving_anything() {
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (0.0, 0.0), (10.0, 10.0));
+    let b = draw(&mut s, Tool::Ellipse, (20.0, 0.0), (40.0, 10.0));
+    s.set_tool(Tool::Select);
+    s.run(Command::SelectAll);
+    s.run(Command::Group);
+    let group = s.selection()[0];
+    assert_eq!(bounds(&s, group), Rect::new(0.0, 0.0, 40.0, 10.0));
+    s.run(Command::SetX { value: 100.0 });
+    s.run(Command::Ungroup);
+    assert_eq!(bounds(&s, a), Rect::new(100.0, 0.0, 110.0, 10.0));
+    assert_eq!(bounds(&s, b), Rect::new(120.0, 0.0, 140.0, 10.0));
+}
+
+#[test]
+fn double_click_edits_inside_a_group() {
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (0.0, 0.0), (10.0, 10.0));
+    draw(&mut s, Tool::Rect, (20.0, 0.0), (30.0, 10.0));
+    s.set_tool(Tool::Select);
+    s.run(Command::SelectAll);
+    s.run(Command::Group);
+    s.run(Command::Deselect);
+    s.double_click(Point::new(5.0, 5.0), 1.0);
+    assert_eq!(s.selection(), [a]);
+    s.run(Command::Delete);
+    assert!(s.document().node(a).is_none());
+}
+
+#[test]
+fn aligns_distributes_and_orders() {
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (0.0, 0.0), (10.0, 10.0));
+    let b = draw(&mut s, Tool::Rect, (20.0, 40.0), (30.0, 50.0));
+    let c = draw(&mut s, Tool::Rect, (90.0, 80.0), (100.0, 90.0));
+    s.set_tool(Tool::Select);
+    s.run(Command::SelectAll);
+    s.run(Command::Distribute { vertical: false });
+    assert_eq!(bounds(&s, b).x0, 45.0);
+    s.run(Command::Align {
+        to: crate::Align::Top,
+    });
+    assert!([a, b, c].iter().all(|&id| bounds(&s, id).y0 == 0.0));
+    s.run(Command::Select { id: a, add: false });
+    s.run(Command::Arrange {
+        to: crate::Arrange::Front,
+    });
+    let order: Vec<_> = s.document().layers[0]
+        .children()
+        .iter()
+        .map(|n| n.id)
+        .collect();
+    assert_eq!(order, [b, c, a]);
+}
+
+#[test]
+fn the_pen_builds_a_closed_path() {
+    let mut s = session();
+    s.set_tool(Tool::Pen);
+    drag(&mut s, (10.0, 10.0), (10.0, 10.0));
+    drag(&mut s, (60.0, 10.0), (80.0, 30.0));
+    drag(&mut s, (30.0, 60.0), (30.0, 60.0));
+    drag(&mut s, (10.0, 10.0), (10.0, 10.0));
+    let id = s.selection()[0];
+    let Geometry::Path { path } = geometry(&s, id) else {
+        unreachable!("not a path")
+    };
+    assert!(path.subpaths[0].closed);
+    assert_eq!(path.subpaths[0].anchors.len(), 3);
+    assert!(path.subpaths[0].anchors[1].smooth);
+}
+
+#[test]
+fn points_can_be_added_moved_and_removed() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (0.0, 0.0), (100.0, 100.0));
+    s.set_tool(Tool::Points);
+    // Press on the top edge adds a point; dragging it moves it.
+    drag(&mut s, (50.0, 0.0), (50.0, -20.0));
+    assert_eq!(bounds(&s, id), Rect::new(0.0, -20.0, 100.0, 100.0));
+    s.run(Command::Delete);
+    assert_eq!(bounds(&s, id), Rect::new(0.0, 0.0, 100.0, 100.0));
+}
+
+#[test]
+fn freehand_becomes_a_path_with_few_points() {
+    let mut s = session();
+    s.set_tool(Tool::Pencil);
+    s.pointer_down(Point::new(0.0, 0.0), NONE, 1.0);
+    for i in 1..=100 {
+        let x = f64::from(i) * 3.0;
+        s.pointer_move(Point::new(x, (x / 40.0).sin() * 40.0), NONE, 1.0);
+    }
+    s.pointer_up(Point::new(300.0, (7.5f64).sin() * 40.0), NONE, 1.0);
+    let Geometry::Path { path } = geometry(&s, s.selection()[0]) else {
+        unreachable!("not a path")
+    };
+    let n = path.subpaths[0].anchors.len();
+    assert!((4..30).contains(&n), "{n} anchors");
+}
+
+#[test]
+fn moving_snaps_to_other_objects() {
+    let mut s = session();
+    draw(&mut s, Tool::Rect, (100.0, 100.0), (150.0, 150.0));
+    let b = draw(&mut s, Tool::Rect, (10.0, 10.0), (40.0, 40.0));
+    s.settings.snap = true;
+    s.set_tool(Tool::Select);
+    drag(&mut s, (25.0, 25.0), (116.0, 225.0));
+    assert_eq!(bounds(&s, b).x0, 100.0);
+}
+
+#[test]
+fn layers_hide_lock_and_reorder() {
+    let mut s = session();
+    let first = s.document().layers[0].id;
+    let a = draw(&mut s, Tool::Rect, (0.0, 0.0), (10.0, 10.0));
+    s.run(Command::AddLayer);
+    let second = s.document().layers[1].id;
+    s.run(Command::MoveNode {
+        id: a,
+        parent: Some(second),
+        index: 0,
+    });
+    assert_eq!(s.document().parent_of(a), Some(second));
+    s.run(Command::SetLocked {
+        id: second,
+        value: true,
+    });
+    s.set_tool(Tool::Select);
+    drag(&mut s, (5.0, 5.0), (50.0, 50.0));
+    assert_eq!(bounds(&s, a), Rect::new(0.0, 0.0, 10.0, 10.0));
+    s.run(Command::MoveNode {
+        id: second,
+        parent: None,
+        index: 0,
+    });
+    assert_eq!(s.document().layers[1].id, first);
+}
+
+#[test]
+fn copy_and_paste_between_places() {
+    let mut s = session();
+    draw(&mut s, Tool::Rect, (0.0, 0.0), (10.0, 10.0));
+    s.run(Command::Copy);
+    s.run(Command::Paste);
+    assert_eq!(s.document().layers[0].children().len(), 2);
+}
+
+#[test]
+fn commands_are_readable_from_the_interface() {
+    let command: Command = serde_json::from_str(r#"{"cmd":"setText","lineHeight":1.5}"#).unwrap();
+    assert!(matches!(
+        command,
+        Command::SetText {
+            line_height: Some(_),
+            id: None,
+            ..
+        }
+    ));
+    serde_json::from_str::<Command>(r#"{"cmd":"setFill","paint":null}"#).unwrap();
+}

@@ -807,10 +807,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "flare-edit"
+version = "0.0.0"
+dependencies = [
+ "flare-model",
+ "flare-render",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "flare-model"
 version = "0.0.0"
 dependencies = [
  "kurbo",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -825,8 +837,10 @@ dependencies = [
 name = "flare-wasm"
 version = "0.0.0"
 dependencies = [
+ "flare-edit",
  "flare-model",
  "flare-render",
+ "serde_json",
  "wasm-bindgen",
 ]
 
@@ -1645,6 +1659,7 @@ dependencies = [
  "arrayvec",
  "euclid",
  "polycool",
+ "serde",
  "smallvec",
 ]
 
@@ -2725,6 +2740,9 @@ name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "socket2"

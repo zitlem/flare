@@ -1,0 +1,228 @@
+//! Editing: selection, tools, commands and undo. Every change to a document goes through a
+//! [`Session`], which records it so it can be undone.
+
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
+mod commands;
+mod history;
+mod paths;
+mod snap;
+mod state;
+#[cfg(test)]
+mod tests;
+mod tools;
+mod transform;
+
+pub use commands::{Align, Arrange, Command};
+pub use history::History;
+pub use state::{LayerRow, SelectionInfo, State};
+pub use tools::{Modifiers, Tool};
+
+use flare_model::kurbo::{Point, Rect};
+use flare_model::{Color, Document, NodeId, Paint, Stroke, Style};
+
+/// Settings used for new objects and for snapping.
+#[derive(Debug, Clone)]
+pub struct Settings {
+    /// Fill and stroke of the next shape.
+    pub style: Style,
+    /// Stroke of the next line, pen or pencil path.
+    pub line: Stroke,
+    /// Stroke of the next brush path.
+    pub brush: Stroke,
+    /// Corner radius of the next rectangle.
+    pub radius: f64,
+    /// Sides of the next polygon.
+    pub sides: u32,
+    /// Points of the next star.
+    pub points: u32,
+    /// Inner radius of the next star.
+    pub inner: f64,
+    /// Font of the next text.
+    pub font: String,
+    /// Size of the next text.
+    pub text_size: f64,
+    /// Grid spacing in document pixels.
+    pub grid: f64,
+    /// Draw the grid.
+    pub show_grid: bool,
+    /// Snap to the grid.
+    pub snap_grid: bool,
+    /// Snap to guides, the canvas and other objects.
+    pub snap: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let stroke = |width| Stroke {
+            paint: Paint::solid(Color::BLACK),
+            width,
+        };
+        Settings {
+            style: Style {
+                fill: Some(Paint::solid(Color([74, 144, 226, 255]))),
+                stroke: None,
+            },
+            line: stroke(2.0),
+            brush: stroke(8.0),
+            radius: 0.0,
+            sides: 6,
+            points: 5,
+            inner: 0.45,
+            font: "Helvetica Neue".into(),
+            text_size: 32.0,
+            grid: 10.0,
+            show_grid: false,
+            snap_grid: false,
+            snap: true,
+        }
+    }
+}
+
+/// One open document with its selection, tool and history.
+pub struct Session {
+    pub(crate) document: Document,
+    pub(crate) history: History,
+    pub(crate) selection: Vec<NodeId>,
+    /// The group being edited from inside.
+    pub(crate) scope: Option<NodeId>,
+    pub(crate) layer: NodeId,
+    pub(crate) tool: Tool,
+    pub(crate) settings: Settings,
+    pub(crate) drag: Option<tools::Drag>,
+    /// The path the pen is still adding to.
+    pub(crate) pen: Option<NodeId>,
+    /// The selected anchor of the selected path.
+    pub(crate) anchor: Option<(usize, usize)>,
+    /// Guides shown while snapping.
+    pub(crate) snapped: Vec<(bool, f64)>,
+    /// Counts committed changes, to tell when there is something new to save.
+    pub(crate) revision: u64,
+    /// A text object the interface should start editing.
+    pub(crate) edit_text: Option<NodeId>,
+    /// Copied nodes, placed in the document's own coordinates.
+    pub(crate) clipboard: Vec<flare_model::Node>,
+}
+
+impl Session {
+    /// Starts editing a document.
+    pub fn new(document: Document) -> Self {
+        let layer = document.layers.last().map_or(0, |l| l.id);
+        Session {
+            document,
+            history: History::default(),
+            selection: Vec::new(),
+            scope: None,
+            layer,
+            tool: Tool::Select,
+            settings: Settings::default(),
+            drag: None,
+            pen: None,
+            anchor: None,
+            snapped: Vec::new(),
+            revision: 0,
+            edit_text: None,
+            clipboard: Vec::new(),
+        }
+    }
+
+    /// The document as it now is.
+    pub fn document(&self) -> &Document {
+        &self.document
+    }
+
+    /// The document, for filling in things that are not edits, such as measured text sizes.
+    pub fn document_mut(&mut self) -> &mut Document {
+        &mut self.document
+    }
+
+    /// Selected nodes.
+    pub fn selection(&self) -> &[NodeId] {
+        &self.selection
+    }
+
+    /// The current tool.
+    pub fn tool(&self) -> Tool {
+        self.tool
+    }
+
+    /// Settings for new objects.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// Increases with every change.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Box around the whole selection.
+    pub fn selection_bounds(&self) -> Option<Rect> {
+        self.selection
+            .iter()
+            .filter_map(|&id| self.document.world_bounds(id))
+            .reduce(|a, b| a.union(b))
+    }
+
+    /// The front-most selectable node at a point.
+    pub(crate) fn hit(&self, point: Point, tolerance: f64) -> Option<NodeId> {
+        self.document.hit(point, tolerance, self.scope)
+    }
+
+    /// The group or layer that new objects go into.
+    pub(crate) fn target(&mut self) -> NodeId {
+        if let Some(scope) = self.scope.filter(|&s| self.document.node(s).is_some()) {
+            return scope;
+        }
+        if self.document.node(self.layer).is_none() {
+            self.layer = self.document.layers.last().map_or(0, |l| l.id);
+        }
+        self.layer
+    }
+
+    /// Records the document as it was before a change.
+    pub(crate) fn commit(&mut self, label: &str, before: Document, selection: Vec<NodeId>) {
+        self.history.push(label, before, selection);
+        self.revision += 1;
+    }
+
+    /// Runs a change and records it if it did anything.
+    pub(crate) fn edit(&mut self, label: &str, change: impl FnOnce(&mut Self) -> bool) {
+        let before = self.document.clone();
+        let selection = self.selection.clone();
+        if change(self) {
+            self.commit(label, before, selection);
+        }
+    }
+
+    /// Drops selection entries that no longer exist.
+    pub(crate) fn prune(&mut self) {
+        let document = &self.document;
+        self.selection.retain(|&id| document.node(id).is_some());
+        self.scope = self.scope.filter(|&s| document.node(s).is_some());
+        self.pen = self.pen.filter(|&s| document.node(s).is_some());
+        self.anchor = None;
+    }
+
+    /// Goes back one change.
+    pub fn undo(&mut self) {
+        self.cancel();
+        if let Some(selection) = self.history.undo(&mut self.document, &self.selection) {
+            self.selection = selection;
+            self.pen = None;
+            self.revision += 1;
+            self.prune();
+        }
+    }
+
+    /// Repeats an undone change.
+    pub fn redo(&mut self) {
+        self.cancel();
+        if let Some(selection) = self.history.redo(&mut self.document, &self.selection) {
+            self.selection = selection;
+            self.pen = None;
+            self.revision += 1;
+            self.prune();
+        }
+    }
+}

@@ -1,0 +1,232 @@
+//! One thing in the document.
+
+use crate::{Geometry, NodeId, Style};
+use kurbo::{Affine, ParamCurveNearest as _, Point, Rect, Shape as _};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// Horizontal alignment of text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextAlign {
+    /// Aligned left.
+    #[default]
+    Left,
+    /// Centered.
+    Center,
+    /// Aligned right.
+    Right,
+}
+
+/// Text that can always be retyped.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TextSpec {
+    /// The characters.
+    pub text: String,
+    /// Font family name.
+    pub font: String,
+    /// Weight, 100 to 900.
+    pub weight: u16,
+    /// Slanted.
+    pub italic: bool,
+    /// Size in pixels.
+    pub size: f64,
+    /// Line height as a multiple of the size.
+    pub line_height: f64,
+    /// Extra space between letters in pixels.
+    pub spacing: f64,
+    /// Alignment.
+    pub align: TextAlign,
+    /// Wrap width for box text; `None` for point text.
+    pub width: Option<f64>,
+    /// Size of the laid out text, filled in by whoever lays it out.
+    #[serde(default)]
+    pub measured: (f64, f64),
+}
+
+/// A placed picture. The original is never altered; only the part shown changes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImageSpec {
+    /// Which stored picture.
+    pub image: u32,
+    /// Shown width on the canvas.
+    pub width: f64,
+    /// Shown height on the canvas.
+    pub height: f64,
+    /// Part of the original shown, in its pixels.
+    pub crop: Rect,
+}
+
+/// What a node is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Content {
+    /// A drawn shape or path.
+    Shape {
+        /// Outline settings.
+        geometry: Geometry,
+        /// Paint.
+        style: Style,
+    },
+    /// Text.
+    Text {
+        /// Characters and settings.
+        text: TextSpec,
+        /// Paint.
+        style: Style,
+    },
+    /// A picture.
+    Image {
+        /// Which picture and how much of it.
+        image: ImageSpec,
+    },
+    /// Several nodes handled as one. A layer is a group at the top.
+    Group {
+        /// Back to front.
+        children: Vec<Arc<Node>>,
+        /// Shown as a layer.
+        layer: bool,
+    },
+}
+
+impl Content {
+    /// A shape.
+    pub fn shape(geometry: Geometry, style: Style) -> Self {
+        Content::Shape { geometry, style }
+    }
+
+    /// A layer.
+    pub fn layer(children: Vec<Arc<Node>>) -> Self {
+        Content::Group {
+            children,
+            layer: true,
+        }
+    }
+}
+
+/// An object, group or layer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Node {
+    /// Number within the document.
+    pub id: NodeId,
+    /// Name shown in the layer list.
+    pub name: String,
+    /// Drawn.
+    pub visible: bool,
+    /// Cannot be selected or changed on the canvas.
+    pub locked: bool,
+    /// 0 to 1.
+    pub opacity: f64,
+    /// Placement within the parent.
+    pub transform: Affine,
+    /// What it is.
+    pub content: Content,
+}
+
+impl Node {
+    /// A visible, unlocked, opaque node at the origin.
+    pub fn new(id: NodeId, name: &str, content: Content) -> Self {
+        Node {
+            id,
+            name: name.into(),
+            visible: true,
+            locked: false,
+            opacity: 1.0,
+            transform: Affine::IDENTITY,
+            content,
+        }
+    }
+
+    /// Children of a group; empty for anything else.
+    pub fn children(&self) -> &[Arc<Node>] {
+        match &self.content {
+            Content::Group { children, .. } => children,
+            _ => &[],
+        }
+    }
+
+    /// Children of a group, to change.
+    pub fn children_mut(&mut self) -> Option<&mut Vec<Arc<Node>>> {
+        match &mut self.content {
+            Content::Group { children, .. } => Some(children),
+            _ => None,
+        }
+    }
+
+    /// Paint, for shapes and text.
+    pub fn style(&self) -> Option<&Style> {
+        match &self.content {
+            Content::Shape { style, .. } | Content::Text { style, .. } => Some(style),
+            _ => None,
+        }
+    }
+
+    /// Paint, to change.
+    pub fn style_mut(&mut self) -> Option<&mut Style> {
+        match &mut self.content {
+            Content::Shape { style, .. } | Content::Text { style, .. } => Some(style),
+            _ => None,
+        }
+    }
+
+    /// The box of the content in the node's own coordinates; `None` for an empty group.
+    pub fn local_box(&self) -> Option<Rect> {
+        match &self.content {
+            Content::Shape { geometry, .. } => Some(geometry.local_box()),
+            Content::Text { text, .. } => {
+                let width = text.width.unwrap_or(text.measured.0).max(1.0);
+                let height = text.measured.1.max(text.size * text.line_height);
+                Some(Rect::new(0.0, 0.0, width, height))
+            }
+            Content::Image { image } => Some(Rect::new(0.0, 0.0, image.width, image.height)),
+            Content::Group { children, .. } => children
+                .iter()
+                .filter_map(|c| c.bounds(Affine::IDENTITY))
+                .reduce(|a, b| a.union(b)),
+        }
+    }
+
+    /// Box after placing the node with `parent` as the outer transform.
+    pub fn bounds(&self, parent: Affine) -> Option<Rect> {
+        let to_world = parent * self.transform;
+        match &self.content {
+            // Exact for curves: transform the outline, not its box.
+            Content::Shape { geometry, .. } => Some((to_world * geometry.outline()).bounding_box()),
+            Content::Group { children, .. } => children
+                .iter()
+                .filter_map(|c| c.bounds(to_world))
+                .reduce(|a, b| a.union(b)),
+            _ => self.local_box().map(|b| to_world.transform_rect_bbox(b)),
+        }
+    }
+
+    /// True if the document point touches what the node paints.
+    pub fn hit(&self, point: Point, tolerance: f64, parent: Affine) -> bool {
+        let to_world = parent * self.transform;
+        match &self.content {
+            Content::Shape { geometry, style } => {
+                let outline = to_world * geometry.outline();
+                let scale = to_world.determinant().abs().sqrt();
+                let width = style.stroke.as_ref().map_or(0.0, |s| s.width * scale);
+                let reach = width / 2.0 + tolerance;
+                if !outline.bounding_box().inflate(reach, reach).contains(point) {
+                    return false;
+                }
+                (style.fill.is_some() && outline.winding(point) != 0)
+                    || outline
+                        .segments()
+                        .any(|s| s.nearest(point, 0.1).distance_sq <= reach * reach)
+            }
+            Content::Group { children, .. } => children
+                .iter()
+                .any(|c| c.visible && c.hit(point, tolerance, to_world)),
+            _ => {
+                if to_world.determinant().abs() < 1e-12 {
+                    return false;
+                }
+                let local = to_world.inverse() * point;
+                self.local_box().is_some_and(|b| b.contains(local))
+            }
+        }
+    }
+}

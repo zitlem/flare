@@ -1,0 +1,1035 @@
+//! Everything the menus and panels can ask for. Changes to the document are recorded for undo.
+
+use crate::transform::{apply_world, lift, translate};
+use crate::{Session, Tool};
+use flare_model::kurbo::{Affine, Point, Rect, Vec2};
+use flare_model::{
+    Color, Content, Document, Geometry, Guide, Node, NodeId, Paint, Stroke, TextAlign, usable_size,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// Which edge or center to line objects up on.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Align {
+    /// Left edges.
+    Left,
+    /// Horizontal centers.
+    Center,
+    /// Right edges.
+    Right,
+    /// Top edges.
+    Top,
+    /// Vertical centers.
+    Middle,
+    /// Bottom edges.
+    Bottom,
+}
+
+/// Where to move objects in the stacking order.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Arrange {
+    /// In front of everything in the same layer or group.
+    Front,
+    /// One step forward.
+    Forward,
+    /// One step back.
+    Backward,
+    /// Behind everything.
+    Back,
+}
+
+/// A request from the interface.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "cmd", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[allow(missing_docs)]
+pub enum Command {
+    Undo,
+    Redo,
+    /// Undo or redo until this many changes are applied.
+    GoTo {
+        at: usize,
+    },
+    SetTool {
+        tool: Tool,
+    },
+    Delete,
+    SelectAll,
+    Deselect,
+    Duplicate,
+    Copy,
+    Cut,
+    Paste,
+    Group,
+    Ungroup,
+    Arrange {
+        to: Arrange,
+    },
+    Align {
+        to: Align,
+    },
+    Distribute {
+        vertical: bool,
+    },
+    Flip {
+        vertical: bool,
+    },
+    Rotate {
+        degrees: f64,
+    },
+    Nudge {
+        dx: f64,
+        dy: f64,
+    },
+    Escape,
+    Enter,
+    SetX {
+        value: f64,
+    },
+    SetY {
+        value: f64,
+    },
+    SetWidth {
+        value: f64,
+    },
+    SetHeight {
+        value: f64,
+    },
+    SetAngle {
+        value: f64,
+    },
+    SetOpacity {
+        value: f64,
+    },
+    SetRadius {
+        value: f64,
+    },
+    SetSides {
+        value: u32,
+    },
+    SetPoints {
+        value: u32,
+    },
+    SetInner {
+        value: f64,
+    },
+    SetFill {
+        paint: Option<Paint>,
+    },
+    SetStroke {
+        paint: Option<Paint>,
+    },
+    SetStrokeWidth {
+        value: f64,
+    },
+    SetText {
+        id: Option<NodeId>,
+        text: Option<String>,
+        font: Option<String>,
+        weight: Option<u16>,
+        italic: Option<bool>,
+        size: Option<f64>,
+        line_height: Option<f64>,
+        spacing: Option<f64>,
+        align: Option<TextAlign>,
+    },
+    AddLayer,
+    AddSublayer,
+    Select {
+        id: NodeId,
+        add: bool,
+    },
+    Rename {
+        id: NodeId,
+        name: String,
+    },
+    SetVisible {
+        id: NodeId,
+        value: bool,
+    },
+    SetLocked {
+        id: NodeId,
+        value: bool,
+    },
+    /// Moves a node into a layer or group (or the layer list) at a position counted from the back.
+    MoveNode {
+        id: NodeId,
+        parent: Option<NodeId>,
+        index: usize,
+    },
+    DeleteNode {
+        id: NodeId,
+    },
+    SetCanvas {
+        width: f64,
+        height: f64,
+    },
+    SetBackground {
+        color: Color,
+    },
+    TrimCanvas,
+    AddGuide {
+        vertical: bool,
+        position: f64,
+    },
+    ClearGuides,
+    SetSettings {
+        grid: Option<f64>,
+        show_grid: Option<bool>,
+        snap_grid: Option<bool>,
+        snap: Option<bool>,
+    },
+}
+
+/// Every node in `ids` and below them.
+fn with_descendants(document: &Document, ids: &[NodeId]) -> Vec<NodeId> {
+    fn walk(node: &Node, out: &mut Vec<NodeId>) {
+        out.push(node.id);
+        node.children().iter().for_each(|c| walk(c, out));
+    }
+    let mut out = Vec::new();
+    for &id in ids {
+        if let Some(node) = document.node(id) {
+            walk(node, &mut out);
+        }
+    }
+    out
+}
+
+impl Session {
+    /// Carries out a request.
+    pub fn run(&mut self, command: Command) {
+        match command {
+            Command::Undo => self.undo(),
+            Command::Redo => self.redo(),
+            Command::GoTo { at } => {
+                while self.history.labels().1 > at {
+                    self.undo();
+                }
+                while self.history.labels().1 < at.min(self.history.labels().0.len()) {
+                    self.redo();
+                }
+            }
+            Command::SetTool { tool } => self.set_tool(tool),
+            Command::Delete => self.delete(),
+            Command::SelectAll => self.select_all(),
+            Command::Deselect => self.selection.clear(),
+            Command::Duplicate => self.edit("Duplicate", |s| {
+                s.duplicate_selection(Vec2::new(10.0, 10.0))
+            }),
+            Command::Copy => self.copy(),
+            Command::Cut => {
+                self.copy();
+                self.delete();
+            }
+            Command::Paste => self.paste(),
+            Command::Group => self.group(),
+            Command::Ungroup => self.ungroup(),
+            Command::Arrange { to } => self.edit("Arrange", |s| s.arrange(to)),
+            Command::Align { to } => self.edit("Align", |s| s.align(to)),
+            Command::Distribute { vertical } => self.edit("Distribute", |s| s.distribute(vertical)),
+            Command::Flip { vertical } => self.edit("Flip", |s| {
+                let Some(center) = s.selection_bounds().map(|b| b.center()) else {
+                    return false;
+                };
+                let scale = if vertical { (1.0, -1.0) } else { (-1.0, 1.0) };
+                let by = Affine::translate(center.to_vec2())
+                    * Affine::scale_non_uniform(scale.0, scale.1)
+                    * Affine::translate(-center.to_vec2());
+                for id in s.selection.clone() {
+                    apply_world(&mut s.document, id, by);
+                }
+                true
+            }),
+            Command::Rotate { degrees } => self.edit("Rotate", |s| s.rotate(degrees)),
+            Command::Nudge { dx, dy } => self.edit("Move", |s| {
+                translate(&mut s.document, &s.selection.clone(), Vec2::new(dx, dy));
+                !s.selection.is_empty()
+            }),
+            Command::Escape => {
+                if self.drag.is_some() {
+                    self.cancel();
+                } else if self.pen.is_some() {
+                    self.finish_pen();
+                } else if !self.selection.is_empty() && self.scope.is_none() {
+                    self.selection.clear();
+                } else {
+                    self.leave_group();
+                }
+            }
+            Command::Enter => {
+                self.finish_pen();
+            }
+            Command::SetX { value } => self.edit("Position", |s| s.move_to(Some(value), None)),
+            Command::SetY { value } => self.edit("Position", |s| s.move_to(None, Some(value))),
+            Command::SetWidth { value } => self.edit("Size", |s| s.set_size(Some(value), None)),
+            Command::SetHeight { value } => self.edit("Size", |s| s.set_size(None, Some(value))),
+            Command::SetAngle { value } => self.edit("Rotate", |s| {
+                let [id] = s.selection[..] else {
+                    return false;
+                };
+                let [a, b, ..] = s.document.world_transform(id).as_coeffs();
+                s.rotate(value - b.atan2(a).to_degrees())
+            }),
+            Command::SetOpacity { value } => {
+                let value = value.clamp(0.0, 1.0);
+                self.change_selected("Opacity", |n| n.opacity = value);
+            }
+            Command::SetRadius { value } => {
+                self.settings.radius = value.max(0.0);
+                self.change_geometry("Corner radius", |g| {
+                    if let Geometry::Rect { radius, .. } = g {
+                        *radius = value.max(0.0);
+                    }
+                });
+            }
+            Command::SetSides { value } => {
+                let value = value.clamp(3, 360);
+                self.settings.sides = value;
+                self.change_geometry("Sides", |g| {
+                    if let Geometry::Polygon { sides, .. } = g {
+                        *sides = value;
+                    }
+                });
+            }
+            Command::SetPoints { value } => {
+                let value = value.clamp(3, 360);
+                self.settings.points = value;
+                self.change_geometry("Points", |g| {
+                    if let Geometry::Star { points, .. } = g {
+                        *points = value;
+                    }
+                });
+            }
+            Command::SetInner { value } => {
+                let value = value.clamp(0.01, 1.0);
+                self.settings.inner = value;
+                self.change_geometry("Inner radius", |g| {
+                    if let Geometry::Star { inner, .. } = g {
+                        *inner = value;
+                    }
+                });
+            }
+            Command::SetFill { paint } => {
+                self.settings.style.fill = paint.clone();
+                self.change_leaves("Fill", |n| {
+                    if let Some(style) = n.style_mut() {
+                        style.fill = paint.clone();
+                    }
+                });
+            }
+            Command::SetStroke { paint } => {
+                let with = |width: f64| paint.clone().map(|paint| Stroke { paint, width });
+                let width = self.settings.style.stroke.as_ref().map_or(1.0, |s| s.width);
+                self.settings.style.stroke = with(width);
+                if let Some(p) = &paint {
+                    self.settings.line.paint = p.clone();
+                    self.settings.brush.paint = p.clone();
+                }
+                self.change_leaves("Stroke", |n| {
+                    if let Some(style) = n.style_mut() {
+                        let width = style.stroke.as_ref().map_or(1.0, |s| s.width);
+                        style.stroke = with(width);
+                    }
+                });
+            }
+            Command::SetStrokeWidth { value } => {
+                let width = value.clamp(0.0, 1000.0);
+                if let Some(s) = &mut self.settings.style.stroke {
+                    s.width = width;
+                }
+                match self.tool {
+                    Tool::Brush => self.settings.brush.width = width,
+                    _ => self.settings.line.width = width,
+                }
+                self.change_leaves("Stroke width", |n| {
+                    if let Some(s) = n.style_mut().and_then(|s| s.stroke.as_mut()) {
+                        s.width = width;
+                    }
+                });
+            }
+            Command::SetText {
+                id,
+                text,
+                font,
+                weight,
+                italic,
+                size,
+                line_height,
+                spacing,
+                align,
+            } => {
+                if let Some(f) = &font {
+                    self.settings.font = f.clone();
+                }
+                if let Some(v) = size {
+                    self.settings.text_size = v.clamp(1.0, 2000.0);
+                }
+                let ids = id.map_or_else(|| self.selection.clone(), |i| vec![i]);
+                let typed = text.is_some();
+                self.edit(if typed { "Type" } else { "Text style" }, |s| {
+                    let mut changed = false;
+                    for id in with_descendants(&s.document, &ids) {
+                        let before = s.document.node(id).cloned();
+                        s.document.update(id, |node| {
+                            let Content::Text { text: spec, .. } = &mut node.content else {
+                                return;
+                            };
+                            if let Some(v) = &text {
+                                spec.text = v.clone();
+                                node.name = v
+                                    .lines()
+                                    .next()
+                                    .unwrap_or("Text")
+                                    .chars()
+                                    .take(30)
+                                    .collect();
+                            }
+                            if let Some(v) = &font {
+                                spec.font = v.clone();
+                            }
+                            spec.weight = weight.unwrap_or(spec.weight).clamp(100, 900);
+                            spec.italic = italic.unwrap_or(spec.italic);
+                            spec.size = size.unwrap_or(spec.size).clamp(1.0, 2000.0);
+                            spec.line_height =
+                                line_height.unwrap_or(spec.line_height).clamp(0.5, 5.0);
+                            spec.spacing = spacing.unwrap_or(spec.spacing).clamp(-100.0, 500.0);
+                            spec.align = align.unwrap_or(spec.align);
+                        });
+                        changed |= before.as_ref() != s.document.node(id);
+                    }
+                    // Text with nothing typed into it is not kept.
+                    if typed {
+                        for &id in &ids {
+                            let empty = matches!(
+                                s.document.node(id).map(|n| &n.content),
+                                Some(Content::Text { text, .. }) if text.text.is_empty()
+                            );
+                            if empty {
+                                s.document.remove(id);
+                                s.prune();
+                                changed = true;
+                            }
+                        }
+                    }
+                    changed
+                });
+            }
+            Command::AddLayer => self.edit("Add layer", |s| {
+                let name = format!("Layer {}", s.document.layers.len() + 1);
+                let node = s.document.new_node(&name, Content::layer(Vec::new()));
+                s.layer = node.id;
+                s.scope = None;
+                s.selection.clear();
+                s.document.layers.push(Arc::new(node));
+                true
+            }),
+            Command::AddSublayer => self.edit("Add sublayer", |s| {
+                let parent = s.target();
+                let name = format!("Sublayer {}", s.document.children(Some(parent)).len() + 1);
+                let node = s.document.new_node(&name, Content::layer(Vec::new()));
+                s.layer = node.id;
+                s.document.insert(Some(parent), None, Arc::new(node))
+            }),
+            Command::Select { id, add } => self.select(id, add),
+            Command::Rename { id, name } => {
+                self.edit("Rename", |s| s.document.update(id, |n| n.name = name))
+            }
+            Command::SetVisible { id, value } => self.edit("Show or hide", |s| {
+                s.document.update(id, |n| n.visible = value)
+            }),
+            Command::SetLocked { id, value } => {
+                self.edit("Lock", |s| s.document.update(id, |n| n.locked = value))
+            }
+            Command::MoveNode { id, parent, index } => {
+                self.edit("Reorder", |s| s.move_node(id, parent, index))
+            }
+            Command::DeleteNode { id } => self.edit("Delete", |s| {
+                // The last layer cannot go.
+                if s.document.parent_of(id).is_none() && s.document.layers.len() <= 1 {
+                    return false;
+                }
+                let removed = s.document.remove(id).is_some();
+                s.prune();
+                removed
+            }),
+            Command::SetCanvas { width, height } => self.edit("Canvas size", |s| {
+                let size = (usable_size(width).round(), usable_size(height).round());
+                let changed = size != (s.document.width, s.document.height);
+                (s.document.width, s.document.height) = size;
+                changed
+            }),
+            Command::SetBackground { color } => self.edit("Canvas color", |s| {
+                let changed = s.document.background != color;
+                s.document.background = color;
+                changed
+            }),
+            Command::TrimCanvas => self.edit("Trim canvas", Session::trim),
+            Command::AddGuide { vertical, position } => self.edit("Guide", |s| {
+                s.document.guides.push(Guide {
+                    vertical,
+                    position: position.round(),
+                });
+                true
+            }),
+            Command::ClearGuides => self.edit("Clear guides", |s| {
+                let any = !s.document.guides.is_empty();
+                s.document.guides.clear();
+                any
+            }),
+            Command::SetSettings {
+                grid,
+                show_grid,
+                snap_grid,
+                snap,
+            } => {
+                let set = &mut self.settings;
+                set.grid = grid.unwrap_or(set.grid).clamp(1.0, 1000.0);
+                set.show_grid = show_grid.unwrap_or(set.show_grid);
+                set.snap_grid = snap_grid.unwrap_or(set.snap_grid);
+                set.snap = snap.unwrap_or(set.snap);
+            }
+        }
+    }
+
+    /// Changes every selected node, as one step.
+    fn change_selected(&mut self, label: &str, change: impl Fn(&mut Node)) {
+        self.edit(label, |s| {
+            let mut changed = false;
+            for id in s.selection.clone() {
+                let before = s.document.node(id).cloned();
+                s.document.update(id, &change);
+                changed |= before.as_ref() != s.document.node(id);
+            }
+            changed
+        });
+    }
+
+    /// Changes every selected node and everything inside selected groups, as one step.
+    fn change_leaves(&mut self, label: &str, change: impl Fn(&mut Node)) {
+        self.edit(label, |s| {
+            let mut changed = false;
+            for id in with_descendants(&s.document, &s.selection) {
+                let before = s.document.node(id).cloned();
+                s.document.update(id, &change);
+                changed |= before.as_ref() != s.document.node(id);
+            }
+            changed
+        });
+    }
+
+    fn change_geometry(&mut self, label: &str, change: impl Fn(&mut Geometry)) {
+        self.change_leaves(label, |n| {
+            if let Content::Shape { geometry, .. } = &mut n.content {
+                change(geometry);
+            }
+        });
+    }
+
+    fn move_to(&mut self, x: Option<f64>, y: Option<f64>) -> bool {
+        let Some(b) = self.selection_bounds() else {
+            return false;
+        };
+        let by = Vec2::new(x.map_or(0.0, |x| x - b.x0), y.map_or(0.0, |y| y - b.y0));
+        translate(&mut self.document, &self.selection.clone(), by);
+        by.hypot() > 1e-9
+    }
+
+    fn set_size(&mut self, width: Option<f64>, height: Option<f64>) -> bool {
+        let factor = |new: Option<f64>, old: f64| match new {
+            Some(v) if old > 1e-9 => v.max(0.01) / old,
+            _ => 1.0,
+        };
+        match self.selection[..] {
+            [id] => {
+                let Some(old) = self.document.node(id).and_then(Node::local_box) else {
+                    return false;
+                };
+                let kx = factor(width, old.width());
+                let ky = factor(height, old.height());
+                let size = Vec2::new(old.width() * kx, old.height() * ky);
+                self.document.update(id, |n| {
+                    crate::transform::resize_local(n, old, (old.origin(), old.origin() + size));
+                });
+                true
+            }
+            _ => {
+                let Some(b) = self.selection_bounds() else {
+                    return false;
+                };
+                let by = Affine::translate(b.origin().to_vec2())
+                    * Affine::scale_non_uniform(
+                        factor(width, b.width()),
+                        factor(height, b.height()),
+                    )
+                    * Affine::translate(-b.origin().to_vec2());
+                for id in self.selection.clone() {
+                    apply_world(&mut self.document, id, by);
+                }
+                true
+            }
+        }
+    }
+
+    fn rotate(&mut self, degrees: f64) -> bool {
+        let center = match self.selection[..] {
+            [id] => self
+                .document
+                .node(id)
+                .and_then(Node::local_box)
+                .map(|b| self.document.world_transform(id) * b.center()),
+            _ => self.selection_bounds().map(|b| b.center()),
+        };
+        let Some(center) = center else {
+            return false;
+        };
+        for id in self.selection.clone() {
+            apply_world(
+                &mut self.document,
+                id,
+                Affine::rotate_about(degrees.to_radians(), center),
+            );
+        }
+        degrees.abs() > 1e-9
+    }
+
+    /// Selects a node from the layer list. A layer becomes the one new objects go into.
+    fn select(&mut self, id: NodeId, add: bool) {
+        let Some(node) = self.document.node(id) else {
+            return;
+        };
+        if matches!(node.content, Content::Group { layer: true, .. }) {
+            self.layer = id;
+            self.scope = None;
+            self.selection.clear();
+            return;
+        }
+        // Objects inside a group can be picked from the list: edit inside that group.
+        self.scope = self.document.parent_of(id).filter(|&p| {
+            matches!(
+                self.document.node(p).map(|n| &n.content),
+                Some(Content::Group { layer: false, .. })
+            )
+        });
+        if add {
+            match self.selection.iter().position(|&s| s == id) {
+                Some(at) => {
+                    self.selection.remove(at);
+                }
+                None => self.selection.push(id),
+            }
+        } else {
+            self.selection = vec![id];
+        }
+    }
+
+    fn select_all(&mut self) {
+        let editable = |nodes: &[Arc<Node>]| {
+            nodes
+                .iter()
+                .filter(|n| n.visible && !n.locked)
+                .map(|n| n.id)
+                .collect::<Vec<_>>()
+        };
+        self.selection = match self.scope {
+            Some(group) => editable(self.document.children(Some(group))),
+            None => self
+                .document
+                .layers
+                .iter()
+                .filter(|l| l.visible && !l.locked)
+                .flat_map(|l| editable(l.children()))
+                .collect(),
+        };
+    }
+
+    fn delete(&mut self) {
+        // With points selected, Delete removes the point rather than the path.
+        if self.tool == Tool::Points
+            && let (Some((s, i)), [id]) = (self.anchor, &self.selection[..])
+        {
+            let id = *id;
+            self.edit("Delete point", |session| {
+                let mut remaining = 0;
+                session.document.update(id, |node| {
+                    if let Content::Shape { geometry, .. } = &mut node.content {
+                        if !matches!(geometry, Geometry::Path { .. }) {
+                            *geometry = Geometry::Path {
+                                path: flare_model::Path::from_bez(&geometry.outline()),
+                            };
+                        }
+                        if let Geometry::Path { path } = geometry {
+                            if let Some(sub) = path.subpaths.get_mut(s)
+                                && i < sub.anchors.len()
+                            {
+                                sub.anchors.remove(i);
+                            }
+                            path.subpaths.retain(|p| p.anchors.len() > 1);
+                            remaining = path.subpaths.len();
+                        }
+                    }
+                });
+                if remaining == 0 {
+                    session.document.remove(id);
+                    session.prune();
+                }
+                session.anchor = None;
+                true
+            });
+            return;
+        }
+        self.edit("Delete", |s| {
+            let mut removed = false;
+            for id in std::mem::take(&mut s.selection) {
+                removed |= s.document.remove(id).is_some();
+            }
+            s.prune();
+            removed
+        });
+    }
+
+    /// Copies of the selection placed just in front of the originals; they become selected.
+    pub(crate) fn duplicate_selection(&mut self, by: Vec2) -> bool {
+        let mut copies = Vec::new();
+        for id in std::mem::take(&mut self.selection) {
+            let Some(node) = self.document.node(id).cloned() else {
+                continue;
+            };
+            let parent = self.document.parent_of(id);
+            let index = self
+                .document
+                .children(parent)
+                .iter()
+                .position(|n| n.id == id);
+            let copy = self.document.duplicate(&node);
+            let new = copy.id;
+            self.document
+                .insert(parent, index.map(|i| i + 1), Arc::new(copy));
+            copies.push(new);
+        }
+        translate(&mut self.document, &copies, by);
+        self.selection = copies;
+        !self.selection.is_empty()
+    }
+
+    fn copy(&mut self) {
+        let nodes: Vec<Node> = self
+            .selection
+            .iter()
+            .filter_map(|&id| {
+                let mut node = self.document.node(id)?.clone();
+                node.transform = self.document.world_transform(id);
+                Some(node)
+            })
+            .collect();
+        if !nodes.is_empty() {
+            self.clipboard = nodes;
+        }
+    }
+
+    /// Copied nodes, for pasting into another document.
+    pub fn clipboard(&self) -> &[Node] {
+        &self.clipboard
+    }
+
+    /// Replaces the copied nodes.
+    pub fn set_clipboard(&mut self, nodes: Vec<Node>) {
+        self.clipboard = nodes;
+    }
+
+    fn paste(&mut self) {
+        let nodes = self.clipboard.clone();
+        self.place("Paste", nodes);
+    }
+
+    /// Adds nodes whose transforms are in document coordinates, and selects them.
+    pub fn place(&mut self, label: &str, nodes: Vec<Node>) {
+        self.edit(label, |s| {
+            let parent = s.target();
+            let to_world = s.document.world_transform(parent);
+            if nodes.is_empty() || to_world.determinant().abs() < 1e-12 {
+                return false;
+            }
+            s.selection.clear();
+            for node in &nodes {
+                let mut copy = s.document.duplicate(node);
+                copy.transform = to_world.inverse() * copy.transform;
+                s.selection.push(copy.id);
+                s.document.insert(Some(parent), None, Arc::new(copy));
+            }
+            true
+        });
+    }
+
+    /// The selection in back-to-front order.
+    fn ordered(&self) -> Vec<NodeId> {
+        let mut with_path: Vec<(Vec<usize>, NodeId)> = self
+            .selection
+            .iter()
+            .filter_map(|&id| {
+                let path = self.document.path_to(id)?;
+                let mut parent = None;
+                let mut indexes = Vec::new();
+                for step in path {
+                    indexes.push(
+                        self.document
+                            .children(parent)
+                            .iter()
+                            .position(|n| n.id == step)?,
+                    );
+                    parent = Some(step);
+                }
+                Some((indexes, id))
+            })
+            .collect();
+        with_path.sort();
+        with_path.into_iter().map(|(_, id)| id).collect()
+    }
+
+    fn group(&mut self) {
+        self.edit("Group", |s| {
+            let ids = s.ordered();
+            // The group takes the place of the front-most selected object.
+            let Some(&front) = ids.last() else {
+                return false;
+            };
+            let parent = s.document.parent_of(front);
+            if parent.is_none() {
+                return false;
+            }
+            let to_parent = s.document.parent_transform(front);
+            if to_parent.determinant().abs() < 1e-12 {
+                return false;
+            }
+            let front_index = s
+                .document
+                .children(parent)
+                .iter()
+                .position(|n| n.id == front)
+                .unwrap_or(0);
+            let below = s.document.children(parent)[..front_index]
+                .iter()
+                .filter(|n| !ids.contains(&n.id))
+                .count();
+            let mut children = Vec::new();
+            for &id in &ids {
+                let world = s.document.world_transform(id);
+                if let Some(node) = s.document.remove(id) {
+                    let mut node = node.as_ref().clone();
+                    node.transform = to_parent.inverse() * world;
+                    children.push(Arc::new(node));
+                }
+            }
+            let group = s.document.new_node(
+                "Group",
+                Content::Group {
+                    children,
+                    layer: false,
+                },
+            );
+            s.selection = vec![group.id];
+            s.document.insert(parent, Some(below), Arc::new(group))
+        });
+    }
+
+    fn ungroup(&mut self) {
+        self.edit("Ungroup", |s| {
+            let mut released = Vec::new();
+            let mut changed = false;
+            for id in std::mem::take(&mut s.selection) {
+                let group = s.document.node(id).cloned();
+                match group {
+                    Some(group) if matches!(group.content, Content::Group { layer: false, .. }) => {
+                        let parent = s.document.parent_of(id);
+                        let index = s
+                            .document
+                            .children(parent)
+                            .iter()
+                            .position(|n| n.id == id)
+                            .unwrap_or(0);
+                        s.document.remove(id);
+                        for (at, child) in (index..).zip(group.children()) {
+                            released.push(child.id);
+                            s.document.insert(parent, Some(at), lift(&group, child));
+                        }
+                        changed = true;
+                    }
+                    _ => released.push(id),
+                }
+            }
+            s.selection = released;
+            s.prune();
+            changed
+        });
+    }
+
+    fn arrange(&mut self, to: Arrange) -> bool {
+        let mut ids = self.ordered();
+        // Move the ones nearest the destination first so they keep their order.
+        if matches!(to, Arrange::Forward | Arrange::Back) {
+            ids.reverse();
+        }
+        let mut changed = false;
+        for id in ids {
+            let parent = self.document.parent_of(id);
+            let Some(list) = self.document.children_mut(parent) else {
+                continue;
+            };
+            let Some(at) = list.iter().position(|n| n.id == id) else {
+                continue;
+            };
+            let last = list.len() - 1;
+            let new = match to {
+                Arrange::Front => last,
+                Arrange::Back => 0,
+                Arrange::Forward => (at + 1).min(last),
+                Arrange::Backward => at.saturating_sub(1),
+            };
+            // Do not leapfrog another selected object.
+            let blocked = matches!(to, Arrange::Forward | Arrange::Backward)
+                && self.selection.contains(&list[new].id);
+            if new != at && !blocked {
+                let node = list.remove(at);
+                list.insert(new, node);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    fn align(&mut self, to: Align) -> bool {
+        let area = if self.selection.len() > 1 {
+            self.selection_bounds()
+        } else {
+            Some(self.document.canvas())
+        };
+        let Some(area) = area else {
+            return false;
+        };
+        let mut changed = false;
+        for id in self.selection.clone() {
+            let Some(b) = self.document.world_bounds(id) else {
+                continue;
+            };
+            let by = match to {
+                Align::Left => Vec2::new(area.x0 - b.x0, 0.0),
+                Align::Center => Vec2::new(area.center().x - b.center().x, 0.0),
+                Align::Right => Vec2::new(area.x1 - b.x1, 0.0),
+                Align::Top => Vec2::new(0.0, area.y0 - b.y0),
+                Align::Middle => Vec2::new(0.0, area.center().y - b.center().y),
+                Align::Bottom => Vec2::new(0.0, area.y1 - b.y1),
+            };
+            if by.hypot() > 1e-9 {
+                translate(&mut self.document, &[id], by);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Makes the gaps between three or more objects equal.
+    fn distribute(&mut self, vertical: bool) -> bool {
+        let span = |r: Rect| if vertical { (r.y0, r.y1) } else { (r.x0, r.x1) };
+        let mut items: Vec<(NodeId, (f64, f64))> = self
+            .selection
+            .iter()
+            .filter_map(|&id| Some((id, span(self.document.world_bounds(id)?))))
+            .collect();
+        if items.len() < 3 {
+            return false;
+        }
+        items.sort_by(|a, b| (a.1.0 + a.1.1).total_cmp(&(b.1.0 + b.1.1)));
+        let start = items[0].1.0;
+        let end = items[items.len() - 1].1.1;
+        let filled: f64 = items.iter().map(|i| i.1.1 - i.1.0).sum();
+        let gap = (end - start - filled) / (items.len() - 1) as f64;
+        let mut at = start;
+        for (id, (lo, hi)) in items {
+            let d = at - lo;
+            let by = if vertical {
+                Vec2::new(0.0, d)
+            } else {
+                Vec2::new(d, 0.0)
+            };
+            translate(&mut self.document, &[id], by);
+            at += hi - lo + gap;
+        }
+        true
+    }
+
+    /// Shrinks or grows the canvas to what is on it.
+    fn trim(&mut self) -> bool {
+        let content = self
+            .document
+            .layers
+            .iter()
+            .filter(|l| l.visible)
+            .filter_map(|l| l.bounds(Affine::IDENTITY))
+            .reduce(|a, b| a.union(b));
+        let Some(content) = content else {
+            return false;
+        };
+        let content = content.expand();
+        if content == self.document.canvas() {
+            return false;
+        }
+        let by = Affine::translate(-content.origin().to_vec2());
+        for layer in &mut self.document.layers {
+            let layer = Arc::make_mut(layer);
+            layer.transform = by * layer.transform;
+        }
+        for g in &mut self.document.guides {
+            g.position -= if g.vertical { content.x0 } else { content.y0 };
+        }
+        self.document.width = usable_size(content.width());
+        self.document.height = usable_size(content.height());
+        true
+    }
+
+    fn move_node(&mut self, id: NodeId, parent: Option<NodeId>, index: usize) -> bool {
+        // A node cannot go inside itself, and only layers live at the top.
+        if parent
+            .is_some_and(|p| p == id || self.document.path_to(p).is_none_or(|t| t.contains(&id)))
+        {
+            return false;
+        }
+        let Some(node) = self.document.node(id) else {
+            return false;
+        };
+        let is_layer = matches!(node.content, Content::Group { layer: true, .. });
+        if parent.is_none() && !is_layer {
+            return false;
+        }
+        if self.document.parent_of(id).is_none() && self.document.layers.len() <= 1 {
+            return false;
+        }
+        let to_world = parent.map_or(Affine::IDENTITY, |p| self.document.world_transform(p));
+        if to_world.determinant().abs() < 1e-12 {
+            return false;
+        }
+        let world = self.document.world_transform(id);
+        let old_parent = self.document.parent_of(id);
+        let old_index = self
+            .document
+            .children(old_parent)
+            .iter()
+            .position(|n| n.id == id);
+        let Some(node) = self.document.remove(id) else {
+            return false;
+        };
+        let mut node = node.as_ref().clone();
+        node.transform = to_world.inverse() * world;
+        let index = match old_index {
+            Some(old) if old_parent == parent && old < index => index - 1,
+            _ => index,
+        };
+        self.document.insert(parent, Some(index), Arc::new(node))
+    }
+
+    /// The point at the middle of the canvas, where pasted and imported things go.
+    pub fn middle(&self) -> Point {
+        self.document.canvas().center()
+    }
+}

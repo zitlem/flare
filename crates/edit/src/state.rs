@@ -1,0 +1,263 @@
+//! What the panels show.
+
+use crate::{Session, Tool};
+use flare_model::kurbo::Shape as _;
+use flare_model::{Color, Content, Geometry, Node, NodeId, Paint, TextSpec};
+use serde::Serialize;
+
+/// The selected objects. Settings that differ between them show the first one's.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub struct SelectionInfo {
+    pub count: usize,
+    pub kind: String,
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub angle: f64,
+    pub opacity: f64,
+    pub radius: Option<f64>,
+    pub sides: Option<u32>,
+    pub points: Option<u32>,
+    pub inner: Option<f64>,
+    pub painted: bool,
+    pub fill: Option<Paint>,
+    pub stroke: Option<Paint>,
+    pub stroke_width: f64,
+    pub text: Option<TextSpec>,
+}
+
+/// A line of the layer list.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub struct LayerRow {
+    pub id: NodeId,
+    pub parent: Option<NodeId>,
+    /// Position within the parent, counted from the back.
+    pub index: usize,
+    pub depth: usize,
+    pub name: String,
+    pub kind: String,
+    pub visible: bool,
+    pub locked: bool,
+    pub selected: bool,
+    pub active: bool,
+    /// The outline of a shape as SVG path data, for its little picture.
+    pub outline: Option<String>,
+    /// The box of that outline: x, y, width, height.
+    pub view_box: Option<[f64; 4]>,
+    /// The color to draw it with.
+    pub color: Option<Color>,
+}
+
+/// Everything the interface needs to draw its panels.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub struct State {
+    pub tool: Tool,
+    pub revision: u64,
+    pub width: f64,
+    pub height: f64,
+    pub background: Color,
+    pub selection: Option<SelectionInfo>,
+    pub fill: Option<Paint>,
+    pub stroke: Option<Paint>,
+    pub stroke_width: f64,
+    /// Front first. Left out while dragging, when it cannot change.
+    pub layers: Option<Vec<LayerRow>>,
+    pub history: Option<Vec<String>>,
+    pub history_at: usize,
+    pub grid: f64,
+    pub show_grid: bool,
+    pub snap_grid: bool,
+    pub snap: bool,
+    pub font: String,
+    pub text_size: f64,
+    /// A text object to start typing into.
+    pub edit_text: Option<NodeId>,
+    pub dragging: bool,
+}
+
+fn kind(node: &Node) -> &'static str {
+    match &node.content {
+        Content::Shape { geometry, .. } => match geometry {
+            Geometry::Rect { .. } => "rectangle",
+            Geometry::Ellipse { .. } => "ellipse",
+            Geometry::Polygon { .. } => "polygon",
+            Geometry::Star { .. } => "star",
+            Geometry::Path { .. } => "path",
+        },
+        Content::Text { .. } => "text",
+        Content::Image { .. } => "image",
+        Content::Group { layer: true, .. } => "layer",
+        Content::Group { .. } => "group",
+    }
+}
+
+impl Session {
+    fn info(&self) -> Option<SelectionInfo> {
+        let first = *self.selection.first()?;
+        let node = self.document.node(first)?;
+        let bounds = self.selection_bounds()?;
+        let single = self.selection.len() == 1;
+        let (mut width, mut height, mut angle) = (bounds.width(), bounds.height(), 0.0);
+        if single {
+            let [a, b, c, d, ..] = self.document.world_transform(first).as_coeffs();
+            angle = b.atan2(a).to_degrees();
+            if let Some(local) = node.local_box() {
+                width = local.width() * a.hypot(b);
+                height = local.height() * c.hypot(d);
+            }
+        }
+        let geometry = match &node.content {
+            Content::Shape { geometry, .. } => Some(geometry),
+            _ => None,
+        };
+        // A group shows the paint of its first painted object.
+        fn painted(node: &Node) -> Option<&Node> {
+            if node.style().is_some() {
+                return Some(node);
+            }
+            node.children().iter().find_map(|c| painted(c))
+        }
+        let style = painted(node).and_then(Node::style);
+        let stroke = style.and_then(|s| s.stroke.as_ref());
+        Some(SelectionInfo {
+            count: self.selection.len(),
+            kind: kind(node).into(),
+            name: node.name.clone(),
+            x: bounds.x0,
+            y: bounds.y0,
+            width,
+            height,
+            angle,
+            opacity: node.opacity,
+            radius: match geometry {
+                Some(Geometry::Rect { radius, .. }) => Some(*radius),
+                _ => None,
+            },
+            sides: match geometry {
+                Some(Geometry::Polygon { sides, .. }) => Some(*sides),
+                _ => None,
+            },
+            points: match geometry {
+                Some(Geometry::Star { points, .. }) => Some(*points),
+                _ => None,
+            },
+            inner: match geometry {
+                Some(Geometry::Star { inner, .. }) => Some(*inner),
+                _ => None,
+            },
+            painted: style.is_some(),
+            fill: style.and_then(|s| s.fill.clone()),
+            stroke: stroke.map(|s| s.paint.clone()),
+            stroke_width: stroke.map_or(0.0, |s| s.width),
+            text: match &node.content {
+                Content::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            },
+        })
+    }
+
+    fn rows(&self) -> Vec<LayerRow> {
+        fn walk(s: &Session, parent: Option<NodeId>, depth: usize, rows: &mut Vec<LayerRow>) {
+            for (index, node) in s.document.children(parent).iter().enumerate().rev() {
+                let shape = match &node.content {
+                    Content::Shape { geometry, style } => Some((geometry.outline(), style)),
+                    _ => None,
+                };
+                let color = shape.as_ref().and_then(|(_, style)| {
+                    let paint = style
+                        .fill
+                        .as_ref()
+                        .or(style.stroke.as_ref().map(|s| &s.paint))?;
+                    Some(match paint {
+                        Paint::Solid { color } => *color,
+                        Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => {
+                            stops.first()?.color
+                        }
+                    })
+                });
+                let view_box = shape.as_ref().map(|(o, _)| {
+                    let b = o.bounding_box();
+                    [b.x0, b.y0, b.width(), b.height()]
+                });
+                rows.push(LayerRow {
+                    id: node.id,
+                    parent,
+                    index,
+                    depth,
+                    name: node.name.clone(),
+                    kind: kind(node).into(),
+                    visible: node.visible,
+                    locked: node.locked,
+                    selected: s.selection.contains(&node.id),
+                    active: s.layer == node.id,
+                    outline: shape.map(|(o, _)| o.to_svg()),
+                    view_box,
+                    color,
+                });
+                walk(s, Some(node.id), depth + 1, rows);
+            }
+        }
+        let mut rows = Vec::new();
+        walk(self, None, 0, &mut rows);
+        rows
+    }
+
+    /// What the panels should show. A text edit request is reported once.
+    pub fn state(&mut self) -> State {
+        let dragging = self.drag.is_some();
+        let set = &self.settings;
+        let stroke = set.style.stroke.as_ref();
+        let (fill, stroke_paint, stroke_width) = match self.tool {
+            Tool::Brush => (
+                set.style.fill.clone(),
+                Some(set.brush.paint.clone()),
+                set.brush.width,
+            ),
+            Tool::Line | Tool::Pen | Tool::Pencil => (
+                set.style.fill.clone(),
+                Some(set.line.paint.clone()),
+                set.line.width,
+            ),
+            _ => (
+                set.style.fill.clone(),
+                stroke.map(|s| s.paint.clone()),
+                stroke.map_or(1.0, |s| s.width),
+            ),
+        };
+        let (names, history_at) = self.history.labels();
+        State {
+            tool: self.tool,
+            revision: self.revision,
+            width: self.document.width,
+            height: self.document.height,
+            background: self.document.background,
+            selection: self.info(),
+            fill,
+            stroke: stroke_paint,
+            stroke_width,
+            layers: (!dragging).then(|| self.rows()),
+            history: (!dragging).then_some(names),
+            history_at,
+            grid: set.grid,
+            show_grid: set.show_grid,
+            snap_grid: set.snap_grid,
+            snap: set.snap,
+            font: set.font.clone(),
+            text_size: set.text_size,
+            edit_text: if dragging {
+                None
+            } else {
+                self.edit_text.take()
+            },
+            dragging,
+        }
+    }
+}

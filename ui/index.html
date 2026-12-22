@@ -7,10 +7,34 @@
   </head>
   <body>
     <div id="tabs" role="tablist"></div>
-    <main id="stage">
-      <canvas id="canvas"></canvas>
-      <p id="empty" hidden>No open drawing. Press ⌘N for a new one.</p>
-    </main>
+    <div id="middle">
+      <nav id="toolbar"></nav>
+      <div id="work">
+        <div id="corner"></div>
+        <canvas id="ruler-x" class="ruler"></canvas>
+        <canvas id="ruler-y" class="ruler"></canvas>
+        <main id="stage">
+          <canvas id="canvas"></canvas>
+          <p id="empty" hidden>No open drawing. Press ⌘N for a new one.</p>
+        </main>
+      </div>
+      <aside id="panel">
+        <div id="properties"></div>
+        <details id="layers-box" open>
+          <summary>Layers</summary>
+          <div class="row">
+            <button data-command="add-layer" title="New layer">+ Layer</button>
+            <button data-command="add-sublayer" title="New layer inside the current one">+ Sublayer</button>
+            <button data-command="delete-row" title="Delete the current layer">Delete layer</button>
+          </div>
+          <div id="layers"></div>
+        </details>
+        <details id="history-box">
+          <summary>History</summary>
+          <div id="history"></div>
+        </details>
+      </aside>
+    </div>
     <footer>
       <span id="status">Loading…</span>
       <span class="spacer"></span>

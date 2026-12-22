@@ -24,3 +24,10 @@ test("steps go to the neighbouring level", () => {
   assert.equal(step(1.2, 1), 1.5);
   assert.equal(percent(2 / 3), "67%");
 });
+
+test("ruler steps are round and far enough apart", async () => {
+  const { tick } = await import("../src/rulers.ts");
+  assert.equal(tick(1), 100);
+  assert.equal(tick(0.25), 500);
+  assert.equal(tick(32), 2);
+});

@@ -1,0 +1,48 @@
+// The tool buttons and their keys. Icons are simple drawings on a 20 by 20 grid.
+
+export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[] = [
+  { id: "select", name: "Pointer", keys: ["v", "0"], icon: "M5 2 L5 17 L9 13 L11.5 18 L14 17 L11.5 12 L17 12 Z" },
+  { id: "points", name: "Edit points", keys: ["a", "1"], icon: "M6 3 L6 15 L9 12 L11 17 L13 16 L11 11 L15 11 Z M2 2 h3 v3 h-3 Z" },
+  { id: "rect", name: "Rectangle", keys: ["r", "u"], icon: "M3 5 H17 V15 H3 Z" },
+  { id: "ellipse", name: "Ellipse", keys: ["e"], icon: "M10 4 C18 4 18 16 10 16 C2 16 2 4 10 4 Z" },
+  { id: "polygon", name: "Polygon", keys: ["q"], icon: "M10 2 L17 6 V14 L10 18 L3 14 V6 Z" },
+  { id: "star", name: "Star", keys: ["s"], icon: "M10 2 L12 8 H18 L13 11.5 L15 18 L10 14 L5 18 L7 11.5 L2 8 H8 Z" },
+  { id: "line", name: "Line", keys: ["n"], icon: "M3 17 L17 3" },
+  { id: "pen", name: "Pen", keys: ["p"], icon: "M4 16 L6 9 L12 3 L17 8 L11 14 Z M4 16 L10 10" },
+  { id: "pencil", name: "Pencil", keys: ["y"], icon: "M3 17 L4 13 L14 3 L17 6 L7 16 Z" },
+  { id: "brush", name: "Brush", keys: ["b"], icon: "M17 3 L9 11 M9 11 C5 11 6 16 3 17 C8 19 11 16 9 11" },
+  { id: "text", name: "Text", keys: ["t"], icon: "M4 4 H16 M10 4 V17 M7 17 H13" },
+  { id: "gradient", name: "Gradient", keys: ["g"], icon: "M3 3 H17 V17 H3 Z M3 17 L17 3 M3 12 L12 3 M8 17 L17 8" },
+  { id: "crop", name: "Crop picture", keys: ["c"], icon: "M5 2 V15 H18 M2 5 H15 V18" },
+  { id: "eyedropper", name: "Eyedropper (Option: stroke)", keys: ["i"], icon: "M3 17 L4 13 L11 6 L14 9 L7 16 Z M11 4 L16 9 M13 6 C15 2 19 5 15 8" },
+  { id: "hand", name: "Hand", keys: ["h"], icon: "M6 11 V5 M9 10 V3 M12 10 V4 M15 11 V6 M6 11 L4 9 C2 9 3 11 7 17 H13 C16 14 15 11 15 9" },
+  { id: "zoom", name: "Zoom (Option: out)", keys: ["z"], icon: "M8.5 3 C16 3 16 14 8.5 14 C1 14 1 3 8.5 3 Z M12.5 12.5 L17 17" },
+];
+
+/** Tools the interface handles by itself. */
+export const LOCAL = new Set(["eyedropper", "hand", "zoom"]);
+
+export function toolbar(element: HTMLElement, choose: (id: string) => void) {
+  const SVG = "http://www.w3.org/2000/svg";
+  element.replaceChildren(
+    ...TOOLS.map((tool) => {
+      const button = document.createElement("button");
+      button.dataset.tool = tool.id;
+      button.title = `${tool.name} (${tool.keys[0].toUpperCase()})`;
+      button.onclick = () => choose(tool.id);
+      const svg = document.createElementNS(SVG, "svg");
+      svg.setAttribute("viewBox", "0 0 20 20");
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", tool.icon);
+      svg.append(path);
+      button.append(svg);
+      return button;
+    }),
+  );
+}
+
+export function showTool(element: HTMLElement, id: string) {
+  for (const button of element.querySelectorAll<HTMLButtonElement>("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.tool === id));
+  }
+}

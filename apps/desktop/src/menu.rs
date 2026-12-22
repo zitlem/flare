@@ -1,64 +1,137 @@
 //! The native menu bar. Items Flare handles itself are passed to the interface by id.
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
-pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    let item =
-        |id: &str, text: &str, keys: &str| MenuItem::with_id(app, id, text, true, Some(keys));
-    let line = || PredefinedMenuItem::separator(app);
+/// One line of a menu: its id, text and shortcut; `None` draws a separator.
+type Line = Option<(&'static str, &'static str, &'static str)>;
 
-    let flare = Submenu::with_items(
-        app,
-        "Flare",
-        true,
-        &[
-            &PredefinedMenuItem::about(app, None, None)?,
-            &line()?,
-            &PredefinedMenuItem::services(app, None)?,
-            &line()?,
-            &PredefinedMenuItem::hide(app, None)?,
-            &PredefinedMenuItem::hide_others(app, None)?,
-            &PredefinedMenuItem::show_all(app, None)?,
-            &line()?,
-            &PredefinedMenuItem::quit(app, None)?,
-        ],
-    )?;
-    let file = Submenu::with_items(
+fn items<R: Runtime>(app: &AppHandle<R>, menu: &Submenu<R>, lines: &[Line]) -> tauri::Result<()> {
+    for line in lines {
+        match *line {
+            Some((id, text, keys)) => {
+                let keys = (!keys.is_empty()).then_some(keys);
+                menu.append(&MenuItem::with_id(app, id, text, true, keys)?)?;
+            }
+            None => menu.append(&PredefinedMenuItem::separator(app)?)?,
+        }
+    }
+    Ok(())
+}
+
+fn submenu<R: Runtime>(app: &AppHandle<R>, title: &str, lines: &[Line]) -> tauri::Result<Submenu<R>> {
+    let menu = Submenu::new(app, title, true)?;
+    items(app, &menu, lines)?;
+    Ok(menu)
+}
+
+pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let predefined: [&dyn IsMenuItem<R>; 9] = [
+        &PredefinedMenuItem::about(app, None, None)?,
+        &PredefinedMenuItem::separator(app)?,
+        &PredefinedMenuItem::services(app, None)?,
+        &PredefinedMenuItem::separator(app)?,
+        &PredefinedMenuItem::hide(app, None)?,
+        &PredefinedMenuItem::hide_others(app, None)?,
+        &PredefinedMenuItem::show_all(app, None)?,
+        &PredefinedMenuItem::separator(app)?,
+        &PredefinedMenuItem::quit(app, None)?,
+    ];
+    let flare = Submenu::with_items(app, "Flare", true, &predefined)?;
+    let file = submenu(
         app,
         "File",
-        true,
         &[
-            &item("new", "New", "CmdOrCtrl+N")?,
-            &item("open-sample", "New Sample Drawing", "CmdOrCtrl+Shift+N")?,
-            &line()?,
-            &item("close-tab", "Close Tab", "CmdOrCtrl+W")?,
+            Some(("new", "New…", "CmdOrCtrl+N")),
+            Some(("open-sample", "New Sample Drawing", "CmdOrCtrl+Shift+N")),
+            None,
+            Some(("close-tab", "Close Tab", "CmdOrCtrl+W")),
         ],
     )?;
-    // macOS needs these for the usual shortcuts to work in text fields.
-    let edit = Submenu::with_items(
+    let edit = submenu(
         app,
         "Edit",
-        true,
         &[
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
-            &PredefinedMenuItem::select_all(app, None)?,
+            Some(("undo", "Undo", "CmdOrCtrl+Z")),
+            Some(("redo", "Redo", "CmdOrCtrl+Shift+Z")),
+            None,
         ],
     )?;
-    let view = Submenu::with_items(
+    // The standard items, so the usual shortcuts work in text fields too.
+    edit.append(&PredefinedMenuItem::cut(app, None)?)?;
+    edit.append(&PredefinedMenuItem::copy(app, None)?)?;
+    edit.append(&PredefinedMenuItem::paste(app, None)?)?;
+    items(
+        app,
+        &edit,
+        &[
+            Some(("duplicate", "Duplicate", "CmdOrCtrl+D")),
+            Some(("delete", "Delete", "")),
+            None,
+            Some(("select-all", "Select All", "CmdOrCtrl+A")),
+            Some(("deselect", "Deselect", "CmdOrCtrl+Shift+A")),
+        ],
+    )?;
+    let align = submenu(
+        app,
+        "Align",
+        &[
+            Some(("align-left", "Left", "CmdOrCtrl+Alt+1")),
+            Some(("align-center", "Center", "CmdOrCtrl+Alt+2")),
+            Some(("align-right", "Right", "CmdOrCtrl+Alt+3")),
+            Some(("align-top", "Top", "CmdOrCtrl+Alt+4")),
+            Some(("align-middle", "Middle", "CmdOrCtrl+Alt+5")),
+            Some(("align-bottom", "Bottom", "CmdOrCtrl+Alt+6")),
+            None,
+            Some(("distribute-across", "Distribute Across", "CmdOrCtrl+Alt+7")),
+            Some(("distribute-down", "Distribute Down", "CmdOrCtrl+Alt+9")),
+        ],
+    )?;
+    let modify = submenu(
+        app,
+        "Modify",
+        &[
+            Some(("canvas-size", "Canvas Size…", "")),
+            Some(("trim-canvas", "Trim Canvas", "CmdOrCtrl+Alt+T")),
+            None,
+            Some(("group", "Group", "CmdOrCtrl+G")),
+            Some(("ungroup", "Ungroup", "CmdOrCtrl+Shift+G")),
+            None,
+            Some(("to-front", "Bring to Front", "CmdOrCtrl+Shift+Up")),
+            Some(("forward", "Bring Forward", "CmdOrCtrl+Up")),
+            Some(("backward", "Send Backward", "CmdOrCtrl+Down")),
+            Some(("to-back", "Send to Back", "CmdOrCtrl+Shift+Down")),
+            None,
+            Some(("flip-horizontal", "Flip Horizontal", "")),
+            Some(("flip-vertical", "Flip Vertical", "")),
+            Some(("rotate-right", "Rotate 90° Clockwise", "CmdOrCtrl+9")),
+            Some(("rotate-left", "Rotate 90° Counterclockwise", "CmdOrCtrl+7")),
+            None,
+            Some(("add-layer", "New Layer", "")),
+            Some(("add-sublayer", "New Sublayer", "")),
+        ],
+    )?;
+    modify.append(&align)?;
+    let view = submenu(
         app,
         "View",
-        true,
         &[
-            &item("zoom-in", "Zoom In", "CmdOrCtrl+=")?,
-            &item("zoom-out", "Zoom Out", "CmdOrCtrl+-")?,
-            &item("fit", "Fit Canvas", "CmdOrCtrl+0")?,
-            &item("actual-size", "Actual Size", "CmdOrCtrl+1")?,
-            &line()?,
-            &item("next-tab", "Next Tab", "CmdOrCtrl+Shift+]")?,
-            &item("previous-tab", "Previous Tab", "CmdOrCtrl+Shift+[")?,
+            Some(("zoom-in", "Zoom In", "CmdOrCtrl+=")),
+            Some(("zoom-out", "Zoom Out", "CmdOrCtrl+-")),
+            Some(("fit", "Fit Canvas", "CmdOrCtrl+0")),
+            Some(("actual-size", "Actual Size", "CmdOrCtrl+1")),
+            Some(("pixel-preview", "Pixel Preview", "CmdOrCtrl+K")),
+            None,
+            Some(("rulers", "Show or Hide Rulers", "CmdOrCtrl+Alt+R")),
+            Some(("grid", "Show or Hide Grid", "CmdOrCtrl+'")),
+            Some(("snap-grid", "Snap to Grid", "CmdOrCtrl+Shift+'")),
+            Some(("snap", "Snap to Guides and Objects", "CmdOrCtrl+;")),
+            Some(("clear-guides", "Clear Guides", "")),
+            None,
+            Some(("theme", "Switch Light or Dark", "")),
+            None,
+            Some(("next-tab", "Next Tab", "CmdOrCtrl+Shift+]")),
+            Some(("previous-tab", "Previous Tab", "CmdOrCtrl+Shift+[")),
         ],
     )?;
     let window = Submenu::with_items(
@@ -71,5 +144,5 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;
-    Menu::with_items(app, &[&flare, &file, &edit, &view, &window])
+    Menu::with_items(app, &[&flare, &file, &edit, &modify, &view, &window])
 }
