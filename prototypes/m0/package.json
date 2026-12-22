@@ -1,0 +1,18 @@
+{
+  "name": "flare-m0",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "wasm": "cargo build --release -p flare-m0-wasm --target wasm32-unknown-unknown && .tools/bin/wasm-bindgen --target web --out-dir src/pkg target/wasm32-unknown-unknown/release/flare_m0_wasm.wasm",
+    "dev": "vite",
+    "build": "npm run wasm && tsc --noEmit && vite build",
+    "start": "npm run build && cargo run --release -p flare-m0",
+    "bench": "npm run build && FLARE_BENCH=1 cargo run --release -p flare-m0"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

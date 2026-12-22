@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Flare rendering prototype</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #222; color: #eee; font: 13px system-ui; }
+      #bar { height: 36px; display: flex; gap: 8px; align-items: center; padding: 0 8px; }
+      #stage { position: absolute; top: 36px; left: 0; right: 0; bottom: 0; }
+      #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+      button[aria-pressed="true"] { background: #4a8; }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <button data-backend="skia">tiny-skia (CPU)</button>
+      <button data-backend="vcpu">Vello CPU</button>
+      <button data-backend="vgpu">Vello GPU (WebGL2)</button>
+      <button id="fit">Fit</button>
+      <span id="info">Loading…</span>
+    </div>
+    <div id="stage">
+      <canvas id="c2d"></canvas>
+      <canvas id="gl"></canvas>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

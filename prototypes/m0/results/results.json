@@ -1,0 +1,1021 @@
+{
+ "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+ "devicePixelRatio": 1,
+ "idleMs": {
+  "mean": 16.68,
+  "p50": 17,
+  "p95": 18,
+  "max": 18
+ },
+ "results": [
+  {
+   "shapes": 1000,
+   "backend": "skia",
+   "size": "1600x892",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 17.96,
+    "p50": 18,
+    "p95": 19,
+    "max": 20
+   },
+   "syncedMs": {
+    "mean": 18.37,
+    "p50": 18,
+    "p95": 19.00000000000091,
+    "max": 19.00000000000091
+   },
+   "fps": 53.5,
+   "lateFrames": 2
+  },
+  {
+   "shapes": 1000,
+   "backend": "skia",
+   "size": "1600x892",
+   "scenario": "pan at 4x",
+   "maxDrawn": 134,
+   "workMs": {
+    "mean": 10.21,
+    "p50": 10,
+    "p95": 12,
+    "max": 12
+   },
+   "syncedMs": {
+    "mean": 10.48,
+    "p50": 11,
+    "p95": 12,
+    "max": 12
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "skia",
+   "size": "1600x892",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 12.57,
+    "p50": 11,
+    "p95": 23.99999999999818,
+    "max": 24.00000000000182
+   },
+   "syncedMs": {
+    "mean": 12.92,
+    "p50": 11.999999999998181,
+    "p95": 24,
+    "max": 24
+   },
+   "fps": 56.6,
+   "lateFrames": 22
+  },
+  {
+   "shapes": 1000,
+   "backend": "skia",
+   "size": "1600x892",
+   "scenario": "pan at 32x",
+   "maxDrawn": 14,
+   "workMs": {
+    "mean": 4.75,
+    "p50": 4,
+    "p95": 10,
+    "max": 11
+   },
+   "syncedMs": {
+    "mean": 5.3,
+    "p50": 5,
+    "p95": 12,
+    "max": 14
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vcpu",
+   "size": "1600x892",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 6.23,
+    "p50": 6,
+    "p95": 7,
+    "max": 7.000000000003638
+   },
+   "syncedMs": {
+    "mean": 6.77,
+    "p50": 7,
+    "p95": 7.000000000003638,
+    "max": 7.000000000003638
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vcpu",
+   "size": "1600x892",
+   "scenario": "pan at 4x",
+   "maxDrawn": 134,
+   "workMs": {
+    "mean": 3.82,
+    "p50": 4,
+    "p95": 4.000000000003638,
+    "max": 5
+   },
+   "syncedMs": {
+    "mean": 4.42,
+    "p50": 4.000000000003638,
+    "p95": 5.000000000003638,
+    "max": 5.000000000003638
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vcpu",
+   "size": "1600x892",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 4.24,
+    "p50": 4,
+    "p95": 6.000000000003638,
+    "max": 7.000000000003638
+   },
+   "syncedMs": {
+    "mean": 4.85,
+    "p50": 4,
+    "p95": 8,
+    "max": 8
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vcpu",
+   "size": "1600x892",
+   "scenario": "pan at 32x",
+   "maxDrawn": 14,
+   "workMs": {
+    "mean": 2.26,
+    "p50": 2,
+    "p95": 3,
+    "max": 3.000000000003638
+   },
+   "syncedMs": {
+    "mean": 3.35,
+    "p50": 3,
+    "p95": 4.000000000007276,
+    "max": 5
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vgpu",
+   "size": "1600x892",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 5.25,
+    "p50": 5,
+    "p95": 6,
+    "max": 6
+   },
+   "syncedMs": {
+    "mean": 7.15,
+    "p50": 7,
+    "p95": 8,
+    "max": 8
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vgpu",
+   "size": "1600x892",
+   "scenario": "pan at 4x",
+   "maxDrawn": 134,
+   "workMs": {
+    "mean": 2.49,
+    "p50": 2.000000000007276,
+    "p95": 3,
+    "max": 3
+   },
+   "syncedMs": {
+    "mean": 4.83,
+    "p50": 5,
+    "p95": 6,
+    "max": 6
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vgpu",
+   "size": "1600x892",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 2.83,
+    "p50": 3,
+    "p95": 6,
+    "max": 6
+   },
+   "syncedMs": {
+    "mean": 4.7,
+    "p50": 4.000000000007276,
+    "p95": 8.000000000007276,
+    "max": 9
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vgpu",
+   "size": "1600x892",
+   "scenario": "pan at 32x",
+   "maxDrawn": 14,
+   "workMs": {
+    "mean": 0.43,
+    "p50": 0,
+    "p95": 1.000000000007276,
+    "max": 1.000000000007276
+   },
+   "syncedMs": {
+    "mean": 2.2,
+    "p50": 2,
+    "p95": 3,
+    "max": 4
+   },
+   "fps": 60,
+   "lateFrames": 1
+  },
+  {
+   "shapes": 1000,
+   "backend": "skia",
+   "size": "3200x1784",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 48.84,
+    "p50": 49,
+    "p95": 50,
+    "max": 50.000000000007276
+   },
+   "syncedMs": {
+    "mean": 50.25,
+    "p50": 50,
+    "p95": 51.000000000007276,
+    "max": 51.999999999992724
+   },
+   "fps": 19.7,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 1000,
+   "backend": "skia",
+   "size": "3200x1784",
+   "scenario": "pan at 4x",
+   "maxDrawn": 134,
+   "workMs": {
+    "mean": 27.4,
+    "p50": 27.000000000007276,
+    "p95": 30.000000000007276,
+    "max": 31.999999999992724
+   },
+   "syncedMs": {
+    "mean": 28.8,
+    "p50": 29,
+    "p95": 32,
+    "max": 33
+   },
+   "fps": 34.2,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 1000,
+   "backend": "skia",
+   "size": "3200x1784",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 33.65,
+    "p50": 29.000000000014552,
+    "p95": 54,
+    "max": 56
+   },
+   "syncedMs": {
+    "mean": 35.05,
+    "p50": 31,
+    "p95": 56.00000000001455,
+    "max": 57
+   },
+   "fps": 28.2,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 1000,
+   "backend": "skia",
+   "size": "3200x1784",
+   "scenario": "pan at 32x",
+   "maxDrawn": 14,
+   "workMs": {
+    "mean": 12.45,
+    "p50": 9,
+    "p95": 32.00000000001455,
+    "max": 36
+   },
+   "syncedMs": {
+    "mean": 13.55,
+    "p50": 11,
+    "p95": 35,
+    "max": 38
+   },
+   "fps": 52.7,
+   "lateFrames": 34
+  },
+  {
+   "shapes": 1000,
+   "backend": "vcpu",
+   "size": "3200x1784",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 10.74,
+    "p50": 11,
+    "p95": 11.000000000014552,
+    "max": 11.000000000014552
+   },
+   "syncedMs": {
+    "mean": 12.05,
+    "p50": 12,
+    "p95": 13,
+    "max": 13.000000000014552
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vcpu",
+   "size": "3200x1784",
+   "scenario": "pan at 4x",
+   "maxDrawn": 134,
+   "workMs": {
+    "mean": 6.63,
+    "p50": 7,
+    "p95": 7.000000000014552,
+    "max": 7.000000000014552
+   },
+   "syncedMs": {
+    "mean": 7.88,
+    "p50": 8,
+    "p95": 8.999999999985448,
+    "max": 9
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vcpu",
+   "size": "3200x1784",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 7.56,
+    "p50": 7,
+    "p95": 11,
+    "max": 12
+   },
+   "syncedMs": {
+    "mean": 9.03,
+    "p50": 8,
+    "p95": 12.999999999985448,
+    "max": 13
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vcpu",
+   "size": "3200x1784",
+   "scenario": "pan at 32x",
+   "maxDrawn": 14,
+   "workMs": {
+    "mean": 4.74,
+    "p50": 4.999999999985448,
+    "p95": 7,
+    "max": 8
+   },
+   "syncedMs": {
+    "mean": 7,
+    "p50": 7,
+    "p95": 9,
+    "max": 10
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vgpu",
+   "size": "3200x1784",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 6.84,
+    "p50": 7,
+    "p95": 7.000000000014552,
+    "max": 8
+   },
+   "syncedMs": {
+    "mean": 9.9,
+    "p50": 10,
+    "p95": 10.000000000014552,
+    "max": 11
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vgpu",
+   "size": "3200x1784",
+   "scenario": "pan at 4x",
+   "maxDrawn": 134,
+   "workMs": {
+    "mean": 3.09,
+    "p50": 3,
+    "p95": 4,
+    "max": 4.000000000014552
+   },
+   "syncedMs": {
+    "mean": 6.47,
+    "p50": 6,
+    "p95": 8,
+    "max": 8.000000000014552
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vgpu",
+   "size": "3200x1784",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 1000,
+   "workMs": {
+    "mean": 3.63,
+    "p50": 3,
+    "p95": 7,
+    "max": 8
+   },
+   "syncedMs": {
+    "mean": 7.35,
+    "p50": 6,
+    "p95": 12,
+    "max": 12.999999999985448
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 1000,
+   "backend": "vgpu",
+   "size": "3200x1784",
+   "scenario": "pan at 32x",
+   "maxDrawn": 14,
+   "workMs": {
+    "mean": 0.68,
+    "p50": 1,
+    "p95": 1.000000000014552,
+    "max": 2
+   },
+   "syncedMs": {
+    "mean": 4.3,
+    "p50": 4,
+    "p95": 6,
+    "max": 7
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 10000,
+   "backend": "skia",
+   "size": "1600x892",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 177.91,
+    "p50": 178,
+    "p95": 179,
+    "max": 185
+   },
+   "syncedMs": {
+    "mean": 179.05,
+    "p50": 179,
+    "p95": 181,
+    "max": 181
+   },
+   "fps": 5.6,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "skia",
+   "size": "1600x892",
+   "scenario": "pan at 4x",
+   "maxDrawn": 1282,
+   "workMs": {
+    "mean": 98.07,
+    "p50": 99,
+    "p95": 105,
+    "max": 108.0000000000291
+   },
+   "syncedMs": {
+    "mean": 98.58,
+    "p50": 100,
+    "p95": 106.0000000000291,
+    "max": 107
+   },
+   "fps": 10.1,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "skia",
+   "size": "1600x892",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 109.31,
+    "p50": 99,
+    "p95": 235,
+    "max": 238
+   },
+   "syncedMs": {
+    "mean": 110.52,
+    "p50": 102,
+    "p95": 237,
+    "max": 238
+   },
+   "fps": 9.1,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "skia",
+   "size": "1600x892",
+   "scenario": "pan at 32x",
+   "maxDrawn": 82,
+   "workMs": {
+    "mean": 31.66,
+    "p50": 31,
+    "p95": 42,
+    "max": 46
+   },
+   "syncedMs": {
+    "mean": 32.08,
+    "p50": 32,
+    "p95": 41,
+    "max": 45
+   },
+   "fps": 30.8,
+   "lateFrames": 175
+  },
+  {
+   "shapes": 10000,
+   "backend": "vcpu",
+   "size": "1600x892",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 49.81,
+    "p50": 50,
+    "p95": 50.000000000029104,
+    "max": 51.000000000029104
+   },
+   "syncedMs": {
+    "mean": 50.4,
+    "p50": 50.000000000029104,
+    "p95": 52,
+    "max": 52
+   },
+   "fps": 19.8,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "vcpu",
+   "size": "1600x892",
+   "scenario": "pan at 4x",
+   "maxDrawn": 1282,
+   "workMs": {
+    "mean": 15.66,
+    "p50": 16,
+    "p95": 17,
+    "max": 17.000000000029104
+   },
+   "syncedMs": {
+    "mean": 16.07,
+    "p50": 16,
+    "p95": 17,
+    "max": 17.000000000029104
+   },
+   "fps": 59.8,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 10000,
+   "backend": "vcpu",
+   "size": "1600x892",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 22.35,
+    "p50": 17,
+    "p95": 51.000000000029104,
+    "max": 52.000000000029104
+   },
+   "syncedMs": {
+    "mean": 23.08,
+    "p50": 18,
+    "p95": 52,
+    "max": 52
+   },
+   "fps": 36.8,
+   "lateFrames": 82
+  },
+  {
+   "shapes": 10000,
+   "backend": "vcpu",
+   "size": "1600x892",
+   "scenario": "pan at 32x",
+   "maxDrawn": 82,
+   "workMs": {
+    "mean": 4.09,
+    "p50": 4,
+    "p95": 5.000000000029104,
+    "max": 5.000000000029104
+   },
+   "syncedMs": {
+    "mean": 4.77,
+    "p50": 5,
+    "p95": 6,
+    "max": 6
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 10000,
+   "backend": "vgpu",
+   "size": "1600x892",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 40.81,
+    "p50": 41,
+    "p95": 41.000000000029104,
+    "max": 42
+   },
+   "syncedMs": {
+    "mean": 45.5,
+    "p50": 45.000000000029104,
+    "p95": 47,
+    "max": 47
+   },
+   "fps": 22,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "vgpu",
+   "size": "1600x892",
+   "scenario": "pan at 4x",
+   "maxDrawn": 1282,
+   "workMs": {
+    "mean": 10.92,
+    "p50": 11,
+    "p95": 12,
+    "max": 12.000000000029104
+   },
+   "syncedMs": {
+    "mean": 13.6,
+    "p50": 13.999999999970896,
+    "p95": 15,
+    "max": 15
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 10000,
+   "backend": "vgpu",
+   "size": "1600x892",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 17.3,
+    "p50": 12,
+    "p95": 41,
+    "max": 43
+   },
+   "syncedMs": {
+    "mean": 20.75,
+    "p50": 15.999999999970896,
+    "p95": 47,
+    "max": 47
+   },
+   "fps": 39.9,
+   "lateFrames": 74
+  },
+  {
+   "shapes": 10000,
+   "backend": "vgpu",
+   "size": "1600x892",
+   "scenario": "pan at 32x",
+   "maxDrawn": 82,
+   "workMs": {
+    "mean": 2.27,
+    "p50": 2,
+    "p95": 3,
+    "max": 3.0000000000582077
+   },
+   "syncedMs": {
+    "mean": 4.38,
+    "p50": 4.000000000029104,
+    "p95": 5,
+    "max": 6.000000000029104
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 10000,
+   "backend": "skia",
+   "size": "3200x1784",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 475.76,
+    "p50": 476,
+    "p95": 479,
+    "max": 482.0000000000582
+   },
+   "syncedMs": {
+    "mean": 480.9,
+    "p50": 477,
+    "p95": 511.0000000000582,
+    "max": 516
+   },
+   "fps": 2.1,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "skia",
+   "size": "3200x1784",
+   "scenario": "pan at 4x",
+   "maxDrawn": 1282,
+   "workMs": {
+    "mean": 260.77,
+    "p50": 263,
+    "p95": 284.9999999999418,
+    "max": 289.9999999999418
+   },
+   "syncedMs": {
+    "mean": 261.93,
+    "p50": 264,
+    "p95": 283,
+    "max": 286
+   },
+   "fps": 3.8,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "skia",
+   "size": "3200x1784",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 282.43,
+    "p50": 247,
+    "p95": 534,
+    "max": 547
+   },
+   "syncedMs": {
+    "mean": 283.9,
+    "p50": 252,
+    "p95": 541,
+    "max": 550
+   },
+   "fps": 3.5,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "skia",
+   "size": "3200x1784",
+   "scenario": "pan at 32x",
+   "maxDrawn": 82,
+   "workMs": {
+    "mean": 113.59,
+    "p50": 113,
+    "p95": 157.0000000000582,
+    "max": 168
+   },
+   "syncedMs": {
+    "mean": 114.92,
+    "p50": 115.99999999994179,
+    "p95": 148.0000000000582,
+    "max": 166.0000000000582
+   },
+   "fps": 8.7,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "vcpu",
+   "size": "3200x1784",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 85.9,
+    "p50": 86,
+    "p95": 87,
+    "max": 87
+   },
+   "syncedMs": {
+    "mean": 87.25,
+    "p50": 87,
+    "p95": 88,
+    "max": 88.00000000011642
+   },
+   "fps": 11.4,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "vcpu",
+   "size": "3200x1784",
+   "scenario": "pan at 4x",
+   "maxDrawn": 1282,
+   "workMs": {
+    "mean": 29.31,
+    "p50": 29,
+    "p95": 31,
+    "max": 32.000000000116415
+   },
+   "syncedMs": {
+    "mean": 30.7,
+    "p50": 31,
+    "p95": 32,
+    "max": 32
+   },
+   "fps": 32.1,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "vcpu",
+   "size": "3200x1784",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 39.99,
+    "p50": 30,
+    "p95": 90,
+    "max": 91
+   },
+   "syncedMs": {
+    "mean": 41.83,
+    "p50": 34,
+    "p95": 92,
+    "max": 93
+   },
+   "fps": 23.5,
+   "lateFrames": 117
+  },
+  {
+   "shapes": 10000,
+   "backend": "vcpu",
+   "size": "3200x1784",
+   "scenario": "pan at 32x",
+   "maxDrawn": 82,
+   "workMs": {
+    "mean": 7.62,
+    "p50": 7.000000000116415,
+    "p95": 10,
+    "max": 11
+   },
+   "syncedMs": {
+    "mean": 8.9,
+    "p50": 9,
+    "p95": 11,
+    "max": 12
+   },
+   "fps": 60,
+   "lateFrames": 0
+  },
+  {
+   "shapes": 10000,
+   "backend": "vgpu",
+   "size": "3200x1784",
+   "scenario": "pan, all shapes in view",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 63.55,
+    "p50": 64,
+    "p95": 64,
+    "max": 64.00000000011642
+   },
+   "syncedMs": {
+    "mean": 73.1,
+    "p50": 73,
+    "p95": 74,
+    "max": 75
+   },
+   "fps": 13.7,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "vgpu",
+   "size": "3200x1784",
+   "scenario": "pan at 4x",
+   "maxDrawn": 1282,
+   "workMs": {
+    "mean": 19.44,
+    "p50": 19,
+    "p95": 20.000000000116415,
+    "max": 21
+   },
+   "syncedMs": {
+    "mean": 24.53,
+    "p50": 24,
+    "p95": 26.000000000116415,
+    "max": 27
+   },
+   "fps": 40.5,
+   "lateFrames": 180
+  },
+  {
+   "shapes": 10000,
+   "backend": "vgpu",
+   "size": "3200x1784",
+   "scenario": "zoom 0.5x to 32x",
+   "maxDrawn": 10000,
+   "workMs": {
+    "mean": 27.66,
+    "p50": 21,
+    "p95": 64.99999999988358,
+    "max": 67
+   },
+   "syncedMs": {
+    "mean": 33.8,
+    "p50": 27,
+    "p95": 77,
+    "max": 77
+   },
+   "fps": 27.7,
+   "lateFrames": 100
+  },
+  {
+   "shapes": 10000,
+   "backend": "vgpu",
+   "size": "3200x1784",
+   "scenario": "pan at 32x",
+   "maxDrawn": 82,
+   "workMs": {
+    "mean": 3.61,
+    "p50": 3.9999999998835847,
+    "p95": 5,
+    "max": 6
+   },
+   "syncedMs": {
+    "mean": 6.95,
+    "p50": 7,
+    "p95": 8.999999999883585,
+    "max": 10.000000000116415
+   },
+   "fps": 60,
+   "lateFrames": 0
+  }
+ ],
+ "errors": []
+}

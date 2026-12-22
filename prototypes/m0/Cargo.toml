@@ -1,0 +1,9 @@
+# Milestone 0 prototype. Separate from the future app workspace on purpose.
+[workspace]
+resolver = "3"
+members = ["wasm", "src-tauri"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -1,0 +1,16 @@
+[package]
+name = "flare-m0-wasm"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+kurbo = "0.13"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+vello_cpu = { version = "0.5", default-features = false, features = ["std", "u8_pipeline"] }
+vello_gpu = { version = "0.5", default-features = false, features = ["std", "webgl"] }
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
