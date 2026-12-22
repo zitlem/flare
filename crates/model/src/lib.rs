@@ -58,6 +58,9 @@ pub struct Slice {
     pub name: String,
     /// The part of the canvas.
     pub area: Rect,
+    /// Where clicking it leads in an HTML prototype: a page name or an address.
+    #[serde(default)]
+    pub link: String,
 }
 
 /// The bytes of a placed picture, exactly as they were imported.

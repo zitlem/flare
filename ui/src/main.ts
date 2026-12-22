@@ -499,6 +499,41 @@ async function exportSlices() {
   }
 }
 
+/** Writes each page as an HTML file with its picture; linked slices can be clicked. */
+async function exportHtml() {
+  const doc = current();
+  if (!doc) return;
+  editor?.finish();
+  await needFonts(doc);
+  const answer = await choose(
+    "Export HTML prototype",
+    "Each page becomes an HTML file and a picture in the folder you choose. The first is index.html. Files with the same names are replaced.",
+    ["Choose folder…", "Cancel"],
+  );
+  if (answer === "Cancel") return;
+  const folder = await Files.pickFolder();
+  if (!folder) return;
+  try {
+    const packed = await core.call<Uint8Array>("export_prototype", [doc.id, 1]);
+    const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
+    let at = 0;
+    const part = () => {
+      const length = view.getUint32(at, true);
+      at += 4 + length;
+      return packed.slice(at - length, at);
+    };
+    let count = 0;
+    while (at < packed.byteLength) {
+      const name = new TextDecoder().decode(part());
+      await Files.writeInFolder(folder.path, name, part());
+      count++;
+    }
+    status.textContent = `Exported ${count} files to ${folder.name}`;
+  } catch (error) {
+    await choose("Could not export", String(error), ["OK"]);
+  }
+}
+
 async function copyAs(method: "selection_svg" | "selection_css", what: string) {
   const doc = current();
   if (!doc) return;
@@ -682,6 +717,7 @@ const commands: Record<string, () => void> = {
   },
   export: () => void exportPicture().catch(report),
   "export-slices": () => void exportSlices().catch(report),
+  "export-html": () => void exportHtml().catch(report),
   "copy-svg": () => void copyAs("selection_svg", "SVG").catch(report),
   "copy-css": () => void copyAs("selection_css", "CSS").catch(report),
   quit: () => void quit().catch(report),

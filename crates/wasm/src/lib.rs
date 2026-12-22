@@ -314,6 +314,36 @@ impl Engine {
         .map_err(error)
     }
 
+    /// The files of an HTML prototype: for each, the length of its name, the name, the length
+    /// of its contents and the contents, lengths as four little-endian bytes.
+    pub fn export_prototype(&mut self, id: u32, scale: f64) -> Result<Vec<u8>, JsError> {
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let (renderer, text) = (&mut self.renderer, &mut self.text);
+        let files = flare_format::prototype(session.document(), |page| {
+            let (width, height, rgba) = renderer
+                .export(page, &mut *text, scale, None)
+                .ok_or_else(|| flare_format::Error("A page is too large to export.".into()))?;
+            Ok(Pixels {
+                width,
+                height,
+                rgba,
+            })
+        })
+        .map_err(error)?;
+        let mut out = Vec::new();
+        for (name, bytes) in files {
+            for part in [name.as_bytes(), &bytes] {
+                let length = u32::try_from(part.len()).map_err(|_| JsError::new("too large"))?;
+                out.extend(length.to_le_bytes());
+                out.extend_from_slice(part);
+            }
+        }
+        Ok(out)
+    }
+
     /// One slice of the current page in a picture format.
     pub fn export_slice(
         &mut self,

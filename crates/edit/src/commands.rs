@@ -104,6 +104,11 @@ pub enum Command {
         index: usize,
         name: String,
     },
+    /// Where a slice leads in an HTML prototype.
+    LinkSlice {
+        index: usize,
+        link: String,
+    },
     DeleteSlice {
         index: usize,
     },
@@ -461,7 +466,11 @@ impl Session {
                     return false;
                 }
                 let name = format!("slice-{}", s.document.slices.len() + 1);
-                s.document.slices.push(Slice { name, area });
+                s.document.slices.push(Slice {
+                    name,
+                    area,
+                    link: String::new(),
+                });
                 true
             }),
             Command::RenameSlice { index, name } => self.edit("Rename slice", |s| {
@@ -471,6 +480,14 @@ impl Session {
                     .get_mut(index)
                     .filter(|_| !name.is_empty());
                 slice.map(|slice| slice.name = name).is_some()
+            }),
+            Command::LinkSlice { index, link } => self.edit("Link slice", |s| {
+                let slice = s.document.slices.get_mut(index);
+                let link = link.trim().to_string();
+                slice
+                    .filter(|slice| slice.link != link)
+                    .map(|slice| slice.link = link)
+                    .is_some()
             }),
             Command::DeleteSlice { index } => self.edit("Delete slice", |s| {
                 let there = index < s.document.slices.len();

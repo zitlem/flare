@@ -127,7 +127,7 @@ export type State = {
   strength: number;
   heal: boolean;
   pixelSelection: boolean;
-  slices: [string, number, number][];
+  slices: [string, number, number, string][];
   measures: { from: [number, number]; to: [number, number]; value: number }[];
 };
 

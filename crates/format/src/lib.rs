@@ -7,12 +7,14 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod prototype;
 #[cfg(test)]
 mod stress;
 #[cfg(test)]
 mod tests;
 mod web;
 
+pub use prototype::{File, prototype};
 pub use web::{css, svg};
 
 use flare_model::{Content, Document, ImageAsset, ImageSpec, Node, Paint, Raster, kurbo::Rect};

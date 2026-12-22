@@ -127,7 +127,7 @@ pub struct State {
     pub heal: bool,
     pub pixel_selection: bool,
     /// Name, width and height of each slice.
-    pub slices: Vec<(String, f64, f64)>,
+    pub slices: Vec<(String, f64, f64, String)>,
     pub measures: Vec<Measure>,
 }
 
@@ -376,7 +376,14 @@ impl Session {
                 .document
                 .slices
                 .iter()
-                .map(|s| (s.name.clone(), s.area.width(), s.area.height()))
+                .map(|s| {
+                    (
+                        s.name.clone(),
+                        s.area.width(),
+                        s.area.height(),
+                        s.link.clone(),
+                    )
+                })
                 .collect(),
             measures: self.measures(),
         }
