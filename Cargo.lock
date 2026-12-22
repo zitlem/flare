@@ -942,6 +942,7 @@ name = "flare"
 version = "0.1.0"
 dependencies = [
  "fontdb",
+ "muda",
  "serde",
  "serde_json",
  "tauri",

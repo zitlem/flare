@@ -172,10 +172,19 @@ fn item<R: Runtime>(
 ) -> tauri::Result<MenuItem<R>> {
     let keys = chosen.get(id).map_or(usual, |k| k.trim());
     let keys = (!keys.is_empty()).then_some(keys);
-    MenuItem::with_id(app, id, text, true, keys).or_else(|_| {
-        refused.push(id.to_string());
-        MenuItem::with_id(app, id, text, true, (!usual.is_empty()).then_some(usual))
-    })
+    // Tauri drops keys it cannot read without saying so.
+    let keys = match keys {
+        Some(k) if !readable(k) => {
+            refused.push(id.to_string());
+            (!usual.is_empty()).then_some(usual)
+        }
+        keys => keys,
+    };
+    MenuItem::with_id(app, id, text, true, keys)
+}
+
+fn readable(keys: &str) -> bool {
+    keys.parse::<muda::accelerator::Accelerator>().is_ok()
 }
 
 fn items<R: Runtime>(
@@ -271,5 +280,10 @@ mod tests {
         keys.dedup();
         assert_eq!((ids.len(), keys.len()), count);
         assert!(all.iter().any(|s| s.id == "menu-keys"));
+        for item in all.iter().filter(|s| !s.usual.is_empty()) {
+            assert!(readable(&item.usual), "{}: {}", item.id, item.usual);
+        }
+        assert!(readable("Cmd+Alt+Z"));
+        assert!(!readable("Banana+Q") && !readable("Cmd+"));
     }
 }
