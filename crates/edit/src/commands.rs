@@ -197,6 +197,19 @@ pub enum Command {
     SetBlend {
         blend: Blend,
     },
+    /// Styles some characters of the selected text apart from the rest; `clear` makes them
+    /// follow the text's own style again.
+    SetTextRun {
+        start: usize,
+        end: usize,
+        #[serde(default)]
+        clear: bool,
+        font: Option<String>,
+        weight: Option<u16>,
+        italic: Option<bool>,
+        size: Option<f64>,
+        color: Option<Color>,
+    },
     SetEffects {
         effects: Vec<Effect>,
     },
@@ -664,6 +677,33 @@ impl Session {
                 let effects: Vec<Effect> = effects.into_iter().take(8).collect();
                 self.change_selected("Effects", |n| n.effects = effects.clone());
             }
+            Command::SetTextRun {
+                start,
+                end,
+                clear,
+                font,
+                weight,
+                italic,
+                size,
+                color,
+            } => {
+                let change = flare_model::RunStyle {
+                    font,
+                    weight: weight.map(|w| w.clamp(100, 900)),
+                    italic,
+                    size: size.map(|s| sane(s).clamp(1.0, 2000.0)),
+                    color,
+                };
+                self.change_selected("Style characters", |n| {
+                    if let Content::Text { text, .. } = &mut n.content {
+                        if clear {
+                            text.unstyle(start, end);
+                        } else {
+                            text.restyle(start, end, &change);
+                        }
+                    }
+                });
+            }
             Command::SetText {
                 id,
                 text,
@@ -694,7 +734,7 @@ impl Session {
                             return;
                         };
                         if let Some(v) = &text {
-                            spec.text = v.clone();
+                            spec.retype(v.clone());
                             node.name = v
                                 .lines()
                                 .next()
@@ -705,6 +745,16 @@ impl Session {
                         }
                         if let Some(v) = &font {
                             spec.font = v.clone();
+                        }
+                        // What is set for the whole text replaces what its parts said.
+                        if font.is_some() || weight.is_some() || italic.is_some() || size.is_some()
+                        {
+                            spec.override_runs(|run| {
+                                run.font = run.font.take().filter(|_| font.is_none());
+                                run.weight = run.weight.filter(|_| weight.is_none());
+                                run.italic = run.italic.filter(|_| italic.is_none());
+                                run.size = run.size.filter(|_| size.is_none());
+                            });
                         }
                         spec.weight = weight.unwrap_or(spec.weight).clamp(100, 900);
                         spec.italic = italic.unwrap_or(spec.italic);
@@ -1552,6 +1602,35 @@ impl Session {
         self.edit("Convert to path", |s| {
             let mut changed = false;
             for id in with_descendants(&s.document, &s.selection) {
+                let Some(node) = s.document.node(id) else {
+                    continue;
+                };
+                // Text in several colors becomes a group with a path for each.
+                if let Content::Text { text: spec, style } = &node.content {
+                    let (colors, style) = (text.colored(spec), style.clone());
+                    if colors.len() > 1 {
+                        let parts = colors
+                            .into_iter()
+                            .filter(|(_, o)| !o.elements().is_empty())
+                            .map(|(color, outline)| {
+                                let mut style = style.clone();
+                                if let Some(color) = color {
+                                    style.fill = Some(flare_model::Paint::solid(color));
+                                }
+                                let path = flare_model::Path::from_bez(&outline);
+                                let content = Content::shape(Geometry::Path { path }, style);
+                                std::sync::Arc::new(s.document.new_node("Letters", content))
+                            })
+                            .collect();
+                        changed |= s.document.update(id, |n| {
+                            n.content = Content::Group {
+                                children: parts,
+                                layer: false,
+                            }
+                        });
+                        continue;
+                    }
+                }
                 let Some(node) = s.document.node(id) else {
                     continue;
                 };

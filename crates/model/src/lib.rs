@@ -12,6 +12,7 @@ mod mask;
 mod node;
 mod pages;
 mod raster;
+mod runs;
 pub mod sample;
 mod style;
 
@@ -23,6 +24,7 @@ pub use mask::Mask;
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
 pub use pages::Page;
 pub use raster::{Raster, TILE};
+pub use runs::{RunStyle, TextRun};
 pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, Style};
 pub use style::{arrow_size, bevel_sides, surround};
 

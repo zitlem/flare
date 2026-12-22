@@ -410,9 +410,12 @@ impl Svg<'_> {
             }
             // Letters become outlines, so they look the same without the font.
             Content::Text { text, style } => {
-                let glyphs = self.text.outline(text);
                 let area = node.local_box().unwrap_or_default();
-                self.path(&glyphs, style.fill.as_ref(), style.stroke.as_ref(), area);
+                for (own, glyphs) in self.text.colored(text) {
+                    let own = own.map(Paint::solid);
+                    let fill = own.as_ref().or(style.fill.as_ref());
+                    self.path(&glyphs, fill, style.stroke.as_ref(), area);
+                }
             }
             Content::Image { image } => self.picture(image)?,
             Content::Bitmap {

@@ -7,7 +7,7 @@ use cosmic_text::{
     Style, SwashCache, Weight, fontdb,
 };
 use flare_model::kurbo::{Affine, BezPath, ParamCurve as _, ParamCurveArclen as _, PathSeg, Point};
-use flare_model::{TextAlign, TextSpec};
+use flare_model::{Color, RunStyle, TextAlign, TextSpec};
 use flare_render::Outlines;
 use std::collections::HashMap;
 
@@ -16,8 +16,96 @@ use std::collections::HashMap;
 pub struct Layout {
     /// Glyphs, with the text box's top left at the origin.
     pub outline: BezPath,
+    /// The same glyphs apart by the color their part of the text asks for.
+    pub colors: Vec<(Option<Color>, BezPath)>,
     /// Width and height.
     pub size: (f64, f64),
+}
+
+/// All the glyphs together.
+fn joined(inks: &[BezPath]) -> BezPath {
+    inks.iter()
+        .flat_map(|p| p.elements().iter().copied())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .fold(BezPath::new(), |mut all, e| {
+            all.push(e);
+            all
+        })
+}
+
+/// How one part of a text is set; `line` is the line height at the text's own size.
+fn attributes<'a>(spec: &'a TextSpec, style: &'a RunStyle, line: f32, color: usize) -> Attrs<'a> {
+    let size = spec.size.min(2000.0) as f32;
+    let own = style.size.unwrap_or(spec.size).clamp(1.0, 2000.0) as f32;
+    let slanted = style.italic.unwrap_or(spec.italic);
+    let font = style.font.as_deref().unwrap_or(&spec.font);
+    let attrs = Attrs::new()
+        .family(Family::Name(font))
+        .weight(Weight(style.weight.unwrap_or(spec.weight)))
+        .style(if slanted {
+            Style::Italic
+        } else {
+            Style::Normal
+        })
+        .letter_spacing(spec.spacing as f32 / own)
+        .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
+        .metadata(color);
+    match style.size {
+        // Lines grow with the largest letters on them.
+        Some(_) => attrs.metrics(Metrics::new(own, line * own / size)),
+        None => attrs,
+    }
+}
+
+/// Gives the buffer the text with each part's style, and returns the colors in use; a glyph's
+/// metadata says which of them is its own.
+fn fill(
+    buffer: &mut Buffer,
+    spec: &TextSpec,
+    line: f32,
+    align: Option<Align>,
+) -> Vec<Option<Color>> {
+    let whole = RunStyle::default();
+    let plain = attributes(spec, &whole, line, 0);
+    let mut colors = vec![None];
+    if spec.runs.is_empty() {
+        buffer.set_text(&spec.text, &plain, Shaping::Advanced, align);
+        return colors;
+    }
+    let styles = spec.character_styles();
+    let mut pieces: Vec<(usize, RunStyle)> = Vec::new();
+    for (i, (at, _)) in spec.text.char_indices().enumerate() {
+        let style = styles.get(i).cloned().unwrap_or_default();
+        if pieces.last().is_none_or(|(_, last)| *last != style) {
+            pieces.push((at, style));
+        }
+    }
+    let ends: Vec<usize> = pieces
+        .iter()
+        .skip(1)
+        .map(|p| p.0)
+        .chain([spec.text.len()])
+        .collect();
+    let spans: Vec<(&str, Attrs)> = pieces
+        .iter()
+        .zip(ends)
+        .map(|((start, style), end)| {
+            let color = colors
+                .iter()
+                .position(|c| *c == style.color)
+                .unwrap_or_else(|| {
+                    colors.push(style.color);
+                    colors.len() - 1
+                });
+            (
+                &spec.text[*start..end],
+                attributes(spec, style, line, color),
+            )
+        })
+        .collect();
+    buffer.set_rich_text(spans, &plain, Shaping::Advanced, align);
+    colors
 }
 
 /// Holds the loaded fonts. It reads no files by itself: fonts are handed to it.
@@ -63,7 +151,8 @@ impl TextEngine {
             return Layout::default();
         }
         let key = format!(
-            "{:?}\u{1}{}\u{1}{}\u{1}{} {} {} {} {} {:?} {:?}",
+            "{:?}{:?}\u{1}{}\u{1}{}\u{1}{} {} {} {} {} {:?} {:?}",
+            spec.runs,
             spec.along,
             spec.text,
             spec.font,
@@ -107,17 +196,7 @@ impl TextEngine {
         }
         let size = flat.size.min(2000.0) as f32;
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, size * 1.2));
-        let attrs = Attrs::new()
-            .family(Family::Name(&flat.font))
-            .weight(Weight(flat.weight))
-            .style(if flat.italic {
-                Style::Italic
-            } else {
-                Style::Normal
-            })
-            .letter_spacing(flat.spacing as f32 / size)
-            .cache_key_flags(CacheKeyFlags::DISABLE_HINTING);
-        buffer.set_text(&flat.text, &attrs, Shaping::Advanced, None);
+        let colors = fill(&mut buffer, &flat, size * 1.2, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
         let mut glyphs = Vec::new();
         let mut width = 0.0f32;
@@ -130,6 +209,7 @@ impl TextEngine {
                     glyph.x,
                     y,
                     glyph.w,
+                    glyph.metadata,
                 ));
             }
         }
@@ -139,8 +219,8 @@ impl TextEngine {
             TextAlign::Center => (length - f64::from(width)) / 2.0,
             TextAlign::Right => length - f64::from(width),
         };
-        let mut outline = BezPath::new();
-        for (key, x, y, advance) in glyphs {
+        let mut inks = vec![BezPath::new(); colors.len()];
+        for (key, x, y, advance, color) in glyphs {
             let half = f64::from(advance) / 2.0;
             let middle = start + f64::from(x) + half;
             if middle < 0.0 || middle > length {
@@ -166,10 +246,13 @@ impl TextEngine {
                 * Affine::translate((-half, f64::from(y)));
             let mut letter = BezPath::new();
             self.glyph(key, 0.0, 0.0, &mut letter);
-            outline.extend((place * letter).elements().iter().copied());
+            if let Some(ink) = inks.get_mut(color) {
+                ink.extend((place * letter).elements().iter().copied());
+            }
         }
         Layout {
-            outline,
+            outline: joined(&inks),
+            colors: colors.into_iter().zip(inks).collect(),
             size: (f64::from(width), f64::from(size * 1.2)),
         }
     }
@@ -198,16 +281,6 @@ impl TextEngine {
         let size = spec.size.min(2000.0) as f32;
         let line = (spec.size * spec.line_height).max(1.0) as f32;
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, line));
-        let attrs = Attrs::new()
-            .family(Family::Name(&spec.font))
-            .weight(Weight(spec.weight))
-            .style(if spec.italic {
-                Style::Italic
-            } else {
-                Style::Normal
-            })
-            .letter_spacing(spec.spacing as f32 / size)
-            .cache_key_flags(CacheKeyFlags::DISABLE_HINTING);
         let align = match spec.align {
             TextAlign::Left => Align::Left,
             TextAlign::Center => Align::Center,
@@ -215,7 +288,7 @@ impl TextEngine {
         };
         let mut width = spec.width.map(|w| w as f32);
         buffer.set_size(width, None);
-        buffer.set_text(&spec.text, &attrs, Shaping::Advanced, Some(align));
+        let colors = fill(&mut buffer, spec, line, Some(align));
         buffer.shape_until_scroll(&mut self.fonts, false);
         let widest = |b: &Buffer| b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
         if width.is_none() {
@@ -224,7 +297,6 @@ impl TextEngine {
             buffer.set_size(width, None);
             buffer.shape_until_scroll(&mut self.fonts, false);
         }
-        let mut outline = BezPath::new();
         let mut height = 0.0f32;
         let mut glyphs = Vec::new();
         for run in buffer.layout_runs() {
@@ -232,14 +304,19 @@ impl TextEngine {
             for glyph in run.glyphs {
                 let x = glyph.x + glyph.font_size * glyph.x_offset;
                 let y = run.line_y + glyph.y - glyph.font_size * glyph.y_offset;
-                glyphs.push((glyph.physical((0.0, 0.0), 1.0).cache_key, x, y));
+                let key = glyph.physical((0.0, 0.0), 1.0).cache_key;
+                glyphs.push((key, x, y, glyph.metadata));
             }
         }
-        for (key, x, y) in glyphs {
-            self.glyph(key, x, y, &mut outline);
+        let mut inks = vec![BezPath::new(); colors.len()];
+        for (key, x, y, color) in glyphs {
+            if let Some(ink) = inks.get_mut(color) {
+                self.glyph(key, x, y, ink);
+            }
         }
         Layout {
-            outline,
+            outline: joined(&inks),
+            colors: colors.into_iter().zip(inks).collect(),
             size: (f64::from(width.unwrap_or(0.0)), f64::from(height.max(line))),
         }
     }
@@ -248,6 +325,10 @@ impl TextEngine {
 impl Outlines for TextEngine {
     fn outline(&mut self, text: &TextSpec) -> BezPath {
         self.layout(text).outline
+    }
+
+    fn colored(&mut self, text: &TextSpec) -> Vec<(Option<Color>, BezPath)> {
+        self.layout(text).colors
     }
 }
 
@@ -268,8 +349,37 @@ mod tests {
             align: TextAlign::Left,
             width: None,
             along: None,
+            runs: Vec::new(),
             measured: (0.0, 0.0),
         }
+    }
+
+    #[test]
+    fn parts_of_a_text_take_their_own_size_and_color() {
+        let Ok(font) = std::fs::read("/System/Library/Fonts/Geneva.ttf") else {
+            return;
+        };
+        let mut engine = TextEngine::new();
+        engine.add_font(font);
+        let mut mixed = spec("ab cd");
+        let plain = engine.layout(&mixed);
+        mixed.restyle(
+            3,
+            5,
+            &RunStyle {
+                size: Some(80.0),
+                color: Some(Color([255, 0, 0, 255])),
+                ..RunStyle::default()
+            },
+        );
+        let layout = engine.layout(&mixed);
+        assert!(layout.size.0 > plain.size.0 && layout.size.1 > plain.size.1);
+        assert_eq!(layout.colors.len(), 2);
+        let (first, second) = (
+            layout.colors[0].1.bounding_box(),
+            layout.colors[1].1.bounding_box(),
+        );
+        assert!(second.x0 > first.x1 && second.height() > first.height() * 1.5);
     }
 
     #[test]

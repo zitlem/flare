@@ -432,6 +432,7 @@ impl Engine {
             align: TextAlign::Left,
             width: None,
             along: None,
+            runs: Vec::new(),
             measured: (0.0, 0.0),
         };
         let fill = settings

@@ -42,6 +42,9 @@ pub struct TextSpec {
     /// A path the first line follows, in the text's own coordinates.
     #[serde(default)]
     pub along: Option<Path>,
+    /// Parts styled differently from the rest.
+    #[serde(default)]
+    pub runs: Vec<crate::TextRun>,
     /// Size of the laid out text, filled in by whoever lays it out.
     #[serde(default)]
     pub measured: (f64, f64),

@@ -9,7 +9,7 @@ import { Layers } from "./layers";
 import { properties } from "./properties";
 import { drawRuler, RULER } from "./rulers";
 import * as Tabs from "./tabs";
-import { editText, type Editor } from "./text-editor";
+import { editText, type Editor, type TextRange } from "./text-editor";
 import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
 import type { Command, State } from "./types";
 import * as View from "./view";
@@ -47,6 +47,8 @@ let tool = "select";
 let pixelPreview = false;
 let dark = true;
 let editor: Editor | null = null;
+/** What was selected when typing last ended, for styling just those characters. */
+let picked: TextRange | null = null;
 const thumbnails = new Map<number, HTMLCanvasElement>();
 
 const current = () => tabs.items.find((t) => t.id === tabs.active);
@@ -138,8 +140,11 @@ function startTyping(doc: Doc, edit: NonNullable<State["editText"]>) {
   loadFont(core, edit.spec.font).catch(report);
   core.call("set_editing", [doc.id, edit.id]).catch(report);
   core.redraw();
-  editor = editText(stage, edit, doc.view, (text) => {
+  editor = editText(stage, edit, doc.view, (text, range) => {
     editor = null;
+    // All or nothing selected means the whole text, which the usual controls cover.
+    const part = range.end > range.start && range.end - range.start < [...text].length;
+    picked = part ? range : null;
     core.call("set_editing", [doc.id, 0]).catch(report);
     core.call("command", [doc.id, JSON.stringify({ cmd: "setText", id: edit.id, text })], doc.id).catch(report);
     core.redraw();
@@ -166,10 +171,10 @@ function showState(doc: Doc, lists: boolean) {
   // Rebuilding the panel would take the keyboard away, so only do it when it differs.
   const key = JSON.stringify([doc.id, state.selection, state.fill, state.stroke, state.strokeWidth, state.width,
     state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, families.length, state.tool, state.brushSize, state.hardness,
-    state.tolerance, state.reshapeSize, state.pixelSelection, state.slices]);
+    state.tolerance, picked, state.reshapeSize, state.pixelSelection, state.slices]);
   if (key !== shownPanel && !(state.dragging && !state.selection)) {
     shownPanel = key;
-    element("properties").replaceChildren(...properties(state, run, families, choosePattern));
+    element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked));
   }
   if (lists) {
     showPages(state);

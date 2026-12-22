@@ -73,6 +73,11 @@ pub struct Screen<'a> {
 
 /// Lays out text as outlines in the text box's own coordinates.
 pub trait Outlines {
+    /// The glyphs apart by color; `None` is the text object's own paint.
+    fn colored(&mut self, text: &TextSpec) -> Vec<(Option<Color>, BezPath)> {
+        vec![(None, self.outline(text))]
+    }
+
     /// The glyphs of a text object.
     fn outline(&mut self, text: &TextSpec) -> BezPath;
 }
@@ -605,9 +610,14 @@ impl Walk<'_> {
                 paint_path(self.context, &outline, style, area, &self.adjust, &patterns);
             }
             Content::Text { text, style } => {
-                let glyphs = self.text.outline(text);
                 let patterns = self.patterns(style);
-                paint_path(self.context, &glyphs, style, area, &self.adjust, &patterns);
+                for (own, glyphs) in self.text.colored(text) {
+                    let mut style = style.clone();
+                    if let Some(color) = own {
+                        style.fill = Some(Paint::solid(color));
+                    }
+                    paint_path(self.context, &glyphs, &style, area, &self.adjust, &patterns);
+                }
             }
             Content::Image { image } => {
                 if let Some(pixmap) = self.picture(image.image) {

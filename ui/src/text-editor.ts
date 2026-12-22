@@ -5,13 +5,16 @@ import { h } from "./dom";
 import type { EditText } from "./types";
 import type { View } from "./view";
 
+/** Characters picked out while typing, counted as characters rather than UTF-16 units. */
+export type TextRange = { text: string; start: number; end: number };
+
 export type Editor = { id: number; place: (view: View) => void; finish: () => void };
 
 export function editText(
   stage: HTMLElement,
   edit: EditText,
   view: View,
-  done: (text: string) => void,
+  done: (text: string, picked: TextRange) => void,
 ): Editor {
   const s = edit.spec;
   const box = h("textarea", { id: "text-input", value: s.text, spellcheck: false, wrap: s.width ? "soft" : "off" });
@@ -39,8 +42,10 @@ export function editText(
     if (finished) return;
     finished = true;
     const text = box.value;
+    const count = (units: number) => [...text.slice(0, units)].length;
+    const picked = { text, start: count(box.selectionStart), end: count(box.selectionEnd) };
     box.remove();
-    done(text);
+    done(text, picked);
   };
   box.addEventListener("input", fit);
   box.addEventListener("blur", finish);

@@ -2,7 +2,8 @@
 
 import { convert, css, hex, parse, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
-import type { Color, Command, Effect, Line, Paint, State } from "./types";
+import type { TextRange } from "./text-editor";
+import type { TextSpec, Color, Command, Effect, Line, Paint, State } from "./types";
 
 type Run = (command: Command) => void;
 
@@ -99,7 +100,13 @@ function paintEditor(
 
 const row = (...children: (Node | null | false)[]) => h("div", { className: "row" }, ...children);
 
-export function properties(state: State, run: Run, fonts: string[], pattern: () => void): Node[] {
+export function properties(
+  state: State,
+  run: Run,
+  fonts: string[],
+  pattern: () => void,
+  picked: TextRange | null = null,
+): Node[] {
   const out: Node[] = [];
   const s = state.selection;
   if (state.tool === "slice" || state.slices.length) out.push(sliceList(state, run));
@@ -186,6 +193,7 @@ export function properties(state: State, run: Run, fonts: string[], pattern: () 
       ),
     );
     if (s.text) out.push(textSection(s.text, run, fonts));
+    if (s.text && s.count === 1 && picked?.text === s.text.text) out.push(rangeSection(s.text, picked, run, fonts));
     if (s.nine) out.push(nineSlice(s.nine, run));
   }
   // With nothing selected these are the settings for the next object.
@@ -220,20 +228,42 @@ function maskSection(has: boolean, painting: boolean, run: Run): HTMLElement {
   );
 }
 
-function textSection(text: NonNullable<NonNullable<State["selection"]>["text"]>, run: Run, fonts: string[]) {
+const WEIGHTS: [string, string][] = [
+  ["100", "Thin"], ["300", "Light"], ["400", "Regular"], ["500", "Medium"],
+  ["600", "Semibold"], ["700", "Bold"], ["900", "Black"],
+];
+
+/** Controls for only the characters that were selected while typing. */
+function rangeSection(text: TextSpec, range: TextRange, run: Run, fonts: string[]): HTMLElement {
+  const set = (change: Record<string, unknown>) =>
+    run({ cmd: "setTextRun", start: range.start, end: range.end, ...change });
+  const families: [string, string][] = [["", "Font…"], ...fonts.map((f) => [f, f] as [string, string])];
+  const chosen = [...text.text].slice(range.start, range.end).join("");
+  return h(
+    "section",
+    {},
+    h("h3", {}, `Only “${chosen.length > 24 ? `${chosen.slice(0, 24)}…` : chosen}”`),
+    select(families, "", (font) => font && set({ font })),
+    row(
+      select([["", "Weight…"], ...WEIGHTS], "", (w) => w && set({ weight: Number(w) })),
+      check("Italic", text.italic, (italic) => set({ italic })),
+    ),
+    row(number("Size", text.size, (size) => set({ size }), { min: "1" })),
+    colorField([0, 0, 0, 255], (color) => set({ color })),
+    row(button("Same as the rest", "Remove these characters' own style", () => set({ clear: true }))),
+  );
+}
+
+function textSection(text: TextSpec, run: Run, fonts: string[]) {
   const set = (change: Record<string, unknown>) => run({ cmd: "setText", ...change });
   const families: [string, string][] = [...new Set([text.font, ...fonts])].map((f) => [f, f]);
-  const weights: [string, string][] = [
-    ["100", "Thin"], ["300", "Light"], ["400", "Regular"], ["500", "Medium"],
-    ["600", "Semibold"], ["700", "Bold"], ["900", "Black"],
-  ];
   return h(
     "section",
     {},
     h("h3", {}, "Text"),
     select(families, text.font, (font) => set({ font })),
     row(
-      select(weights, String(text.weight), (w) => set({ weight: Number(w) })),
+      select(WEIGHTS, String(text.weight), (w) => set({ weight: Number(w) })),
       check("Italic", text.italic, (italic) => set({ italic })),
     ),
     row(
