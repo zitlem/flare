@@ -572,3 +572,28 @@ fn moving_snaps_to_equal_spacing() {
     drag(&mut s, (310.0, 210.0), (263.0, 110.0));
     assert_eq!(bounds(&s, d).x0, 250.0);
 }
+
+#[test]
+fn painting_a_mask_hides_parts_and_leaves_the_object_alone() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (10.0, 10.0), (110.0, 110.0));
+    s.run(Command::AddMask);
+    let hidden = |s: &Session, x: u32, y: u32| {
+        let mask = s.document().node(id).unwrap().mask.as_ref().unwrap();
+        let at = mask.area.origin();
+        mask.pixels
+            .get((f64::from(x) - at.x) as u32, (f64::from(y) - at.y) as u32)[3]
+    };
+    assert_eq!(hidden(&s, 50, 50), 0);
+    s.set_tool(Tool::Eraser);
+    drag(&mut s, (60.0, 60.0), (60.0, 61.0));
+    assert_eq!(hidden(&s, 50, 50), 255);
+    s.set_tool(Tool::Paint);
+    drag(&mut s, (60.0, 60.0), (60.0, 61.0));
+    assert_eq!(hidden(&s, 50, 50), 0);
+    s.run(Command::Undo);
+    assert_eq!(hidden(&s, 50, 50), 255);
+    s.run(Command::RemoveMask);
+    assert!(s.document().node(id).unwrap().mask.is_none());
+    assert_eq!(bounds(&s, id).x0, 10.0);
+}

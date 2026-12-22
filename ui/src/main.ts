@@ -650,6 +650,7 @@ const commands: Record<string, () => void> = {
   "detach-text": command({ cmd: "detachText" }),
   "tool-keys": () => void toolKeys().catch(report),
   "new-bitmap": command({ cmd: "newBitmap" }),
+  "add-mask": command({ cmd: "addMask" }),
   "flatten-bitmap": command({ cmd: "flattenToBitmap" }),
   "convert-to-path": command({ cmd: "convertToPath" }),
   ungroup: command({ cmd: "ungroup" }),

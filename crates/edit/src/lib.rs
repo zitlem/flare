@@ -117,6 +117,8 @@ pub struct Session {
     pub(crate) anchor: Option<(usize, usize)>,
     /// Guides shown while snapping.
     pub(crate) snapped: Vec<(bool, f64)>,
+    /// The node whose mask the paint tools work on.
+    pub(crate) mask_edit: Option<NodeId>,
     /// Counts committed changes, to tell when there is something new to save.
     pub(crate) revision: u64,
     /// A text object the interface should start editing.
@@ -145,6 +147,7 @@ impl Session {
             pen: None,
             anchor: None,
             snapped: Vec::new(),
+            mask_edit: None,
             revision: 0,
             edit_text: None,
             pixels: None,

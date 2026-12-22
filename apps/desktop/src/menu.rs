@@ -119,6 +119,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             Some(("make-mask", "Mask with Front Object", "CmdOrCtrl+Alt+M")),
             Some(("make-symbol", "Make Symbol…", "")),
             Some(("place-symbol", "Place Symbol…", "")),
+            Some(("add-mask", "Add Bitmap Mask", "")),
             Some(("new-bitmap", "New Bitmap", "")),
             Some(("flatten-bitmap", "Flatten Selection to Bitmap", "")),
             Some(("join", "Join Paths", "CmdOrCtrl+J")),

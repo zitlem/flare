@@ -71,6 +71,13 @@ pub enum Command {
     },
     /// Adds a clear bitmap the size of the canvas.
     NewBitmap,
+    /// Gives the selected object a paintable mask.
+    AddMask,
+    RemoveMask,
+    /// Whether the paint tools work on the selected object's mask.
+    EditMask {
+        on: bool,
+    },
     SetPaint {
         size: Option<f64>,
         hardness: Option<f64>,
@@ -453,6 +460,9 @@ impl Session {
                 });
             }
             Command::NewBitmap => self.edit("New bitmap", |s| s.add_bitmap().is_some()),
+            Command::AddMask => self.add_mask(),
+            Command::RemoveMask => self.remove_mask(),
+            Command::EditMask { on } => self.edit_mask(on),
             Command::SetPaint {
                 size,
                 hardness,
@@ -859,7 +869,7 @@ impl Session {
     }
 
     /// Changes every selected node, as one step.
-    fn change_selected(&mut self, label: &str, change: impl Fn(&mut Node)) {
+    pub(crate) fn change_selected(&mut self, label: &str, change: impl Fn(&mut Node)) {
         self.edit(label, |s| {
             let mut changed = false;
             for id in s.selection.clone() {

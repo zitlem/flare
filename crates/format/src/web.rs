@@ -231,6 +231,38 @@ impl Svg<'_> {
         Some(id)
     }
 
+    /// Opens a group that hides what the node's mask hides; returns how many it opened.
+    fn mask(&mut self, node: &Node) -> Result<usize, Error> {
+        let (Some(mask), Some(placement)) = (&node.mask, node.mask_placement()) else {
+            return Ok(0);
+        };
+        let (width, height) = (mask.pixels.width(), mask.pixels.height());
+        let data = base64::engine::general_purpose::STANDARD.encode(crate::png(&Pixels {
+            width,
+            height,
+            rgba: mask.pixels.to_rgba(),
+        })?);
+        let id = self.next();
+        let m = placement.as_coeffs().map(n).join(" ");
+        // White shows; the hidden pixels are black on top of it. The white reaches well past
+        // the mask, because everything outside it shows.
+        let (w, h) = (f64::from(width), f64::from(height));
+        let (x, y, wide, high) = (
+            n(-w - 100.0),
+            n(-h - 100.0),
+            n(w * 3.0 + 200.0),
+            n(h * 3.0 + 200.0),
+        );
+        let _ = write!(
+            self.definitions,
+            "<mask id=\"{id}\" maskUnits=\"userSpaceOnUse\" x=\"-100000\" y=\"-100000\" width=\"200000\" height=\"200000\">\
+             <g transform=\"matrix({m})\"><rect x=\"{x}\" y=\"{y}\" width=\"{wide}\" height=\"{high}\" fill=\"#fff\"/>\
+             <image width=\"{width}\" height=\"{height}\" href=\"data:image/png;base64,{data}\"/></g></mask>"
+        );
+        let _ = write!(self.body, "<g mask=\"url(#{id})\">");
+        Ok(1)
+    }
+
     /// Lit and shaded inner edges, drawn as the renderer draws them.
     fn bevels(&mut self, node: &Node) {
         for effect in &node.effects {
@@ -368,6 +400,7 @@ impl Svg<'_> {
             let _ = write!(self.body, "<g transform=\"matrix({m})\">");
             open += 1;
         }
+        open += self.mask(node)?;
         match &node.content {
             Content::Shape { style, .. } | Content::Boolean { style, .. } => {
                 if let Some(outline) = node.outline() {

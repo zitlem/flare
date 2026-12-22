@@ -33,6 +33,8 @@ pub struct SelectionInfo {
     pub text: Option<TextSpec>,
     pub style_id: Option<u32>,
     pub nine: Option<[f64; 4]>,
+    pub has_mask: bool,
+    pub painting_mask: bool,
 }
 
 /// A line of the layer list.
@@ -214,6 +216,8 @@ impl Session {
             blend: node.blend,
             effects: node.effects.clone(),
             style_id: node.style_id,
+            has_mask: node.mask.is_some(),
+            painting_mask: self.painting_mask(node.id),
             nine: match &node.content {
                 Content::Image { image } => Some(image.nine.unwrap_or_default()),
                 _ => None,

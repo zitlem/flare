@@ -100,3 +100,8 @@ dialog .recent { text-align: left; }
 #stage[data-tool="lasso"], #stage[data-tool="wand"] { cursor: crosshair; }
 .preview { max-width: 420px; max-height: 260px; object-fit: contain; align-self: center; background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
 #stage[data-tool="slice"] { cursor: crosshair; }
+
+.hint {
+  opacity: 0.7;
+  margin: 4px 0 0;
+}

@@ -184,3 +184,24 @@ fn bitmaps_are_saved_with_the_document() {
         ([1, 2, 3, 255], [0; 4])
     );
 }
+
+#[test]
+fn masks_survive_saving() {
+    let mut document = sample::scene(100.0, 100.0, 3);
+    let id = document.layers[0].children()[0].id;
+    document.update(id, |n| {
+        let mut mask = flare_model::Mask::new(n.own_box().unwrap(), 2.0).unwrap();
+        mask.pixels
+            .update(1, 1, 5, 5, |_, _, p| p.copy_from_slice(&[0, 0, 0, 200]));
+        n.mask = Some(mask);
+    });
+    let preview = Pixels {
+        width: 1,
+        height: 1,
+        rgba: vec![0; 4],
+    };
+    let opened = open(save(&document, &preview).unwrap(), "a.fl.png").unwrap();
+    let mask = opened.document.node(id).unwrap().mask.as_ref().unwrap();
+    assert_eq!(mask.pixels.get(2, 2), [0, 0, 0, 200]);
+    assert_eq!(mask.pixels.get(0, 0), [0; 4]);
+}

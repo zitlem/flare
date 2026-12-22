@@ -403,3 +403,36 @@ fn a_bevel_lights_one_side_and_shades_the_other() {
     assert_eq!(at(20.0, 20.0), RED.0, "flat in the middle");
     assert_eq!(at(2.0, 2.0), Color::WHITE.0, "nothing outside");
 }
+
+#[test]
+fn a_bitmap_mask_hides_what_is_painted_on_it_and_nothing_else() {
+    let mut d = Document::new(40.0, 40.0);
+    add(&mut d, red_box(30.0, 30.0), 5.0, 5.0);
+    add(&mut d, red_box(4.0, 4.0), 36.0, 36.0);
+    let id = d.layers[0].children()[0].id;
+    d.update(id, |n| {
+        let base = n.own_box().unwrap();
+        let mut mask = flare_model::Mask::new(base, 0.0).unwrap();
+        mask.pixels
+            .update(0, 0, 15, 30, |_, _, p| p.copy_from_slice(&[0, 0, 0, 255]));
+        n.mask = Some(mask);
+    });
+    let mut r = Renderer::new();
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    assert_eq!(r.pixel(10.0, 20.0), Some(Color::WHITE), "hidden half");
+    assert_eq!(r.pixel(30.0, 20.0), Some(RED), "shown half");
+    assert_eq!(r.pixel(38.0, 38.0), Some(RED), "another object");
+    // The mask stretches with its object.
+    d.update(id, |n| {
+        if let Content::Shape {
+            geometry: Geometry::Rect { width, .. },
+            ..
+        } = &mut n.content
+        {
+            *width = 20.0;
+        }
+    });
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    assert_eq!(r.pixel(12.0, 20.0), Some(Color::WHITE));
+    assert_eq!(r.pixel(18.0, 20.0), Some(RED));
+}

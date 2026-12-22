@@ -198,8 +198,25 @@ export function properties(state: State, run: Run, fonts: string[], pattern: () 
     if (stroke && s?.line) editor.append(...lineStyle(s.line, run));
     out.push(editor);
   }
+  if (s && s.count === 1) out.push(maskSection(s.hasMask, s.paintingMask, run));
   if (s) out.push(appearance(s.blend, s.effects, run), savedStyles(state, s.styleId, run));
   return out;
+}
+
+function maskSection(has: boolean, painting: boolean, run: Run): HTMLElement {
+  if (!has) {
+    return h("section", {}, h("h3", {}, "Mask"), row(button("Add bitmap mask", "Hide parts by painting", () => run({ cmd: "addMask" }))));
+  }
+  return h(
+    "section",
+    {},
+    h("h3", {}, "Mask"),
+    row(
+      check("Paint on mask", painting, (on) => run({ cmd: "editMask", on })),
+      button("Remove", "Remove the mask", () => run({ cmd: "removeMask" })),
+    ),
+    ...(painting ? [h("p", { className: "hint" }, "Eraser hides, Paint Brush brings back.")] : []),
+  );
 }
 
 function textSection(text: NonNullable<NonNullable<State["selection"]>["text"]>, run: Run, fonts: string[]) {

@@ -68,6 +68,8 @@ export type Selection = {
   text: TextSpec | null;
   styleId: number | null;
   nine: [number, number, number, number] | null;
+  hasMask: boolean;
+  paintingMask: boolean;
 };
 
 export type LayerRow = {

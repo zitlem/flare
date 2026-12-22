@@ -465,6 +465,58 @@ impl Walk<'_> {
         (0..layers).for_each(|_| self.context.pop_layer());
     }
 
+    /// Gathers a masked object into its own layer, so that only it is cut.
+    fn begin_mask(&mut self, node: &Node) -> bool {
+        let masked = node.mask.is_some();
+        if masked {
+            self.context.push_opacity_layer(1.0);
+        }
+        masked
+    }
+
+    /// Takes away what the mask hides.
+    fn end_mask(&mut self, node: &Node, to: Affine, masked: bool) {
+        if !masked {
+            return;
+        }
+        if let (Some(mask), Some(placement)) = (&node.mask, node.mask_placement()) {
+            let key = (mask.pixels.version(), Vec::new());
+            // Masks share the cache of bitmaps, under numbers no node has.
+            let slot = node.id | 1 << 63;
+            let ready = match self.bitmaps.get(&slot) {
+                Some((found, pixmap)) if *found == key => Some(pixmap.clone()),
+                _ => pixmap(
+                    mask.pixels.width(),
+                    mask.pixels.height(),
+                    &mask.pixels.to_rgba(),
+                    &[],
+                ),
+            };
+            if let Some(pixmap) = ready {
+                self.bitmaps.insert(slot, (key, pixmap.clone()));
+                self.context
+                    .push_blend_layer(BlendMode::new(Mix::Normal, Compose::DestOut));
+                self.context.set_transform(to * placement);
+                self.context.set_paint(Image {
+                    image: ImageSource::Pixmap(pixmap),
+                    sampler: ImageSampler {
+                        quality: ImageQuality::Low,
+                        ..Default::default()
+                    },
+                });
+                let area = Rect::new(
+                    0.0,
+                    0.0,
+                    mask.pixels.width().into(),
+                    mask.pixels.height().into(),
+                );
+                self.context.fill_rect(&area);
+                self.context.pop_layer();
+            }
+        }
+        self.context.pop_layer();
+    }
+
     /// The pictures a style repeats, ready to paint.
     fn patterns(&mut self, style: &Style) -> HashMap<u32, Arc<Pixmap>> {
         [style.fill.as_ref(), style.stroke.as_ref().map(|s| &s.paint)]
@@ -500,6 +552,7 @@ impl Walk<'_> {
         };
         if let Some(children) = inner {
             let layers = self.push(node, scale);
+            let masked = self.begin_mask(node);
             let clip = node.clip_path();
             if let Some(path) = &clip {
                 self.context.set_transform(to);
@@ -509,6 +562,7 @@ impl Walk<'_> {
             if clip.is_some() {
                 self.context.pop_clip();
             }
+            self.end_mask(node, to, masked);
             self.pop(layers);
         } else {
             self.leaf(node, to, scale);
@@ -543,6 +597,7 @@ impl Walk<'_> {
             return;
         }
         let layers = self.push(node, scale);
+        let masked = self.begin_mask(node);
         self.context.set_transform(to);
         match &node.content {
             Content::Shape { style, .. } | Content::Boolean { style, .. } => {
@@ -612,6 +667,7 @@ impl Walk<'_> {
             Content::Group { .. } | Content::Instance { .. } => {}
         }
         self.bevels(node, &outline, area, to, scale);
+        self.end_mask(node, to, masked);
         self.pop(layers);
         self.drawn += 1;
     }

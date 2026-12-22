@@ -8,6 +8,7 @@
 mod boolean;
 mod geometry;
 mod library;
+mod mask;
 mod node;
 mod pages;
 mod raster;
@@ -18,6 +19,7 @@ pub use boolean::{BoolOp, Cache, combine_paths};
 pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use kurbo;
 pub use library::{SavedStyle, Shown};
+pub use mask::Mask;
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
 pub use pages::Page;
 pub use raster::{Raster, TILE};
@@ -367,12 +369,28 @@ impl Document {
         self.relink();
         self.width = usable_size(self.width);
         self.height = usable_size(self.height);
+        repair_masks(&mut self.layers);
+        for page in &mut self.others {
+            repair_masks(&mut page.layers);
+        }
         // Only groups can be layers.
         self.layers
             .retain(|l| matches!(l.content, Content::Group { .. }));
         if self.layers.is_empty() {
             let layer = self.new_node("Layer 1", Content::layer(Vec::new()));
             self.layers.push(Arc::new(layer));
+        }
+    }
+}
+
+fn repair_masks(nodes: &mut [Arc<Node>]) {
+    for node in nodes {
+        let node = Arc::make_mut(node);
+        if let Some(mask) = &mut node.mask {
+            mask.repair();
+        }
+        if let Some(children) = node.children_mut() {
+            repair_masks(children);
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use crate::Session;
 use flare_model::kurbo::{Affine, Point, Rect};
-use flare_model::{Content, Node, NodeId, Raster};
+use flare_model::{Content, Mask, Node, NodeId, Raster};
 use std::sync::Arc;
 
 /// Largest bitmap that can be painted on.
@@ -178,9 +178,18 @@ fn feather(mask: &mut [u8], width: usize, height: usize, radius: usize) {
 }
 
 impl Session {
-    /// The raster of a bitmap node.
+    /// Whether painting on this node paints its mask.
+    pub(crate) fn painting_mask(&self, id: NodeId) -> bool {
+        self.mask_edit == Some(id) && self.document.node(id).is_some_and(|n| n.mask.is_some())
+    }
+
+    /// The pixels the paint tools see: a node's mask while it is being painted, or a bitmap.
     pub(crate) fn raster(&self, id: NodeId) -> Option<&Raster> {
-        match &self.document.node(id)?.content {
+        let node = self.document.node(id)?;
+        if self.painting_mask(id) {
+            return node.mask.as_ref().map(|m| &m.pixels);
+        }
+        match &node.content {
             Content::Bitmap { pixels, .. } => Some(pixels),
             _ => None,
         }
@@ -188,13 +197,21 @@ impl Session {
 
     /// From document coordinates into a bitmap's pixels.
     fn to_pixels(&self, id: NodeId) -> Option<Affine> {
-        let to_world = self.document.world_transform(id);
+        let mut to_world = self.document.world_transform(id);
+        if self.painting_mask(id) {
+            to_world *= self.document.node(id)?.mask_placement()?;
+        }
         (to_world.determinant().abs() > 1e-12).then(|| to_world.inverse())
     }
 
     fn set_raster(&mut self, id: NodeId, raster: Raster) {
+        let mask = self.painting_mask(id);
         self.document.update(id, |n| {
-            if let Content::Bitmap { pixels, .. } = &mut n.content {
+            if mask {
+                if let Some(mask) = &mut n.mask {
+                    mask.pixels = raster;
+                }
+            } else if let Content::Bitmap { pixels, .. } = &mut n.content {
                 *pixels = raster;
             }
         });
@@ -241,6 +258,60 @@ impl Session {
         self.document.insert(Some(parent), None, Arc::new(node));
         self.selection = vec![id];
         Some(id)
+    }
+
+    /// Gives the selected object a mask. A pixel selection on it becomes the part that shows.
+    pub(crate) fn add_mask(&mut self) {
+        let [id] = self.selection[..] else {
+            return;
+        };
+        let shown = self.selected_in(id).map(|s| s.mask.clone());
+        self.edit("Add bitmap mask", |s| {
+            let Some(node) = s.document.node(id).filter(|n| n.mask.is_none()) else {
+                return false;
+            };
+            let Some(base) = node.own_box() else {
+                return false;
+            };
+            // Room for the outline, which reaches past the box.
+            let reach = node
+                .style()
+                .and_then(|st| st.stroke.as_ref())
+                .map_or(0.0, |st| st.reach());
+            let margin = if shown.is_some() { 0.0 } else { reach.ceil() };
+            let Some(mut mask) = Mask::new(base, margin) else {
+                return false;
+            };
+            if let Some(shown) = &shown {
+                let (w, h) = (mask.pixels.width(), mask.pixels.height());
+                if (w * h) as usize == shown.len() {
+                    mask.pixels.update(0, 0, w, h, |x, y, p| {
+                        p[3] = 255 - shown[(y * w + x) as usize];
+                    });
+                }
+            }
+            s.document.update(id, |n| n.mask = Some(mask));
+            true
+        });
+        if self.document.node(id).is_some_and(|n| n.mask.is_some()) {
+            self.mask_edit = Some(id);
+            self.pixels = None;
+        }
+    }
+
+    pub(crate) fn remove_mask(&mut self) {
+        self.mask_edit = None;
+        self.pixels = None;
+        self.change_selected("Remove mask", |n| n.mask = None);
+    }
+
+    /// Starts or stops painting on the selected object's mask.
+    pub(crate) fn edit_mask(&mut self, on: bool) {
+        self.pixels = None;
+        self.mask_edit = match self.selection[..] {
+            [id] if on => Some(id),
+            _ => None,
+        };
     }
 
     /// Replaces nodes with one bitmap holding `pixels` at `area`. This flattens them, so it is
@@ -301,6 +372,12 @@ impl Session {
                 stops.first().map_or([0, 0, 0, 255], |s| s.color.0)
             }
             flare_model::Paint::Pattern { .. } => [0, 0, 0, 255],
+        };
+        // On a mask the alpha is what is hidden: the eraser adds to it, the brush takes away.
+        let (erase, color) = if self.painting_mask(id) {
+            (!erase, [0, 0, 0, 255])
+        } else {
+            (erase, color)
         };
         let covered = vec![0; (base.width() * base.height()) as usize];
         let at = to_pixels * p;

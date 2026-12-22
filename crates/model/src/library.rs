@@ -180,6 +180,22 @@ impl Document {
         }
     }
 
+    /// Gives a node's mask its pixels, after loading them from a file.
+    pub fn set_mask(&mut self, id: crate::NodeId, pixels: crate::Raster) {
+        let wanted = |n: &Node| n.id == id;
+        let give = |n: &mut Node| {
+            if let Some(mask) = &mut n.mask
+                && (mask.pixels.width(), mask.pixels.height()) == (pixels.width(), pixels.height())
+            {
+                mask.pixels = pixels.clone();
+            }
+        };
+        each(&mut self.layers, &wanted, &give);
+        for page in &mut self.others {
+            each(&mut page.layers, &wanted, &give);
+        }
+    }
+
     /// Brings every instance up to date with its symbol.
     pub fn relink(&mut self) {
         if self.symbols().is_empty() {
