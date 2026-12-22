@@ -295,6 +295,10 @@ function lineStyle(line: Line, run: Run): Node[] {
       check("Start arrow", line.start_arrow, (startArrow) => set({ startArrow })),
       check("End arrow", line.end_arrow, (endArrow) => set({ endArrow })),
     ),
+    row(
+      select(options(["none", "grain", "chalk", "canvas"]), line.texture?.kind ?? "none", (texture) => set({ texture })),
+      line.texture && number("Grain %", line.texture.amount * 100, (v) => set({ amount: v / 100 })),
+    ),
   ];
 }
 

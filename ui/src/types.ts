@@ -35,6 +35,7 @@ export type Line = {
   start_arrow: boolean;
   end_arrow: boolean;
   width: number;
+  texture: { kind: string; amount: number } | null;
 };
 
 export type Effect =

@@ -436,3 +436,26 @@ fn a_bitmap_mask_hides_what_is_painted_on_it_and_nothing_else() {
     assert_eq!(r.pixel(12.0, 20.0), Some(Color::WHITE));
     assert_eq!(r.pixel(18.0, 20.0), Some(RED));
 }
+
+#[test]
+fn a_textured_line_is_broken_up_and_the_fill_is_not() {
+    let mut d = Document::new(40.0, 40.0);
+    add(&mut d, red_box(30.0, 30.0), 5.0, 5.0);
+    let id = d.layers[0].children()[0].id;
+    d.update(id, |n| {
+        let mut stroke = Stroke::new(Paint::solid(Color::BLACK), 6.0);
+        stroke.texture = Some(flare_model::Texture {
+            kind: flare_model::TextureKind::Grain,
+            amount: 1.0,
+        });
+        n.style_mut().unwrap().stroke = Some(stroke);
+    });
+    let mut r = Renderer::new();
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    let along: Vec<u8> = (8..32)
+        .map(|x| r.pixel(f64::from(x), 3.0).unwrap().0[0])
+        .collect();
+    let (low, high) = (along.iter().min().unwrap(), along.iter().max().unwrap());
+    assert!(*high - *low > 80, "uneven: {along:?}");
+    assert_eq!(r.pixel(20.0, 20.0), Some(RED));
+}

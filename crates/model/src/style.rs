@@ -117,6 +117,78 @@ pub struct Stroke {
     /// An arrowhead where an open path ends.
     #[serde(default)]
     pub end_arrow: bool,
+    /// A grain that eats into the line.
+    #[serde(default)]
+    pub texture: Option<Texture>,
+}
+
+/// The built-in grains.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextureKind {
+    /// Fine specks.
+    #[default]
+    Grain,
+    /// Soft patches with specks.
+    Chalk,
+    /// A woven cloth.
+    Canvas,
+}
+
+/// A grain over a line.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Texture {
+    /// Which one.
+    pub kind: TextureKind,
+    /// From 0 (none) to 1 (as strong as it gets).
+    pub amount: f64,
+}
+
+/// Side of a texture tile in document pixels.
+pub const TEXTURE_SIDE: u32 = 64;
+
+/// A repeatable value from 0 to 1 for a place.
+fn noise(x: u32, y: u32) -> f64 {
+    let mut v = x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77);
+    v ^= v >> 15;
+    v = v.wrapping_mul(0x2c1b_3c6d);
+    v ^= v >> 13;
+    f64::from(v & 0xffff) / 65535.0
+}
+
+impl Texture {
+    /// One tile, row by row: how much of the line each pixel takes away. It repeats without
+    /// seams.
+    pub fn tile(&self) -> Vec<u8> {
+        let amount = self.amount.clamp(0.0, 1.0);
+        let at = |x: u32, y: u32| {
+            let value = match self.kind {
+                TextureKind::Grain => noise(x, y),
+                TextureKind::Chalk => {
+                    // Noise on a coarse grid, blended between its points.
+                    const CELL: u32 = 8;
+                    let cells = TEXTURE_SIDE / CELL;
+                    let (cx, cy) = (x / CELL, y / CELL);
+                    let (fx, fy) = (
+                        f64::from(x % CELL) / f64::from(CELL),
+                        f64::from(y % CELL) / f64::from(CELL),
+                    );
+                    let corner = |dx, dy| noise((cx + dx) % cells + 101, (cy + dy) % cells + 57);
+                    let top = corner(0, 0) * (1.0 - fx) + corner(1, 0) * fx;
+                    let bottom = corner(0, 1) * (1.0 - fx) + corner(1, 1) * fx;
+                    (top * (1.0 - fy) + bottom * fy) * 0.65 + noise(x, y) * 0.35
+                }
+                TextureKind::Canvas => {
+                    let thread = |v: u32| (f64::from(v) * std::f64::consts::TAU / 8.0).sin();
+                    0.5 + thread(x) * thread(y) * 0.4 + (noise(x, y) - 0.5) * 0.2
+                }
+            };
+            (value.clamp(0.0, 1.0) * amount * 255.0).round() as u8
+        };
+        (0..TEXTURE_SIDE)
+            .flat_map(|y| (0..TEXTURE_SIDE).map(move |x| at(x, y)))
+            .collect()
+    }
 }
 
 impl Stroke {
@@ -130,6 +202,7 @@ impl Stroke {
             join: Join::default(),
             start_arrow: false,
             end_arrow: false,
+            texture: None,
         }
     }
 

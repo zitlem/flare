@@ -187,6 +187,43 @@ impl Svg<'_> {
                 let _ = write!(attributes, " stroke-dasharray=\"{} {}\"", n(on), n(off));
             }
         }
+        let mut grained = false;
+        let grain = stroke.and_then(|s| Some((s, s.texture.filter(|t| t.amount > 0.0)?)));
+        // The fill goes first and unmasked when the line has a grain.
+        if let Some((s, texture)) = grain {
+            if let Some(paint) = fill {
+                let paint = self.paint("fill", paint, area);
+                let _ = write!(self.body, "<path d=\"{}\"{paint}/>", path.to_svg());
+                attributes = attributes.replacen(&paint, " fill=\"none\"", 1);
+            }
+            let tile: Vec<u8> = texture
+                .tile()
+                .iter()
+                .flat_map(|&a| [255 - a, 255 - a, 255 - a, 255])
+                .collect();
+            let side = flare_model::TEXTURE_SIDE;
+            if let Ok(png) = crate::png(&Pixels {
+                width: side,
+                height: side,
+                rgba: tile,
+            }) {
+                let data = base64::engine::general_purpose::STANDARD.encode(png);
+                let (pattern, mask) = (self.next(), self.next());
+                let reach = s.reach();
+                let cover = path.bounding_box().inflate(reach, reach);
+                let (x, y) = (n(cover.x0), n(cover.y0));
+                let (w, h) = (n(cover.width()), n(cover.height()));
+                let _ = write!(
+                    self.definitions,
+                    "<pattern id=\"{pattern}\" patternUnits=\"userSpaceOnUse\" width=\"{side}\" height=\"{side}\">\
+                     <image width=\"{side}\" height=\"{side}\" href=\"data:image/png;base64,{data}\"/></pattern>\
+                     <mask id=\"{mask}\" maskUnits=\"userSpaceOnUse\" x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\">\
+                     <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"url(#{pattern})\"/></mask>"
+                );
+                let _ = write!(self.body, "<g mask=\"url(#{mask})\">");
+                grained = true;
+            }
+        }
         let _ = write!(self.body, "<path d=\"{}\"{attributes}/>", path.to_svg());
         if let Some(s) = stroke.filter(|s| s.start_arrow || s.end_arrow) {
             let paint = self.paint("fill", &s.paint, area);
@@ -195,6 +232,9 @@ impl Svg<'_> {
                 "<path d=\"{}\"{paint}/>",
                 arrowheads(path, s).to_svg()
             );
+        }
+        if grained {
+            self.body.push_str("</g>");
         }
     }
 

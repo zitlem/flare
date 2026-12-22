@@ -196,6 +196,10 @@ pub enum Command {
         join: Option<Join>,
         start_arrow: Option<bool>,
         end_arrow: Option<bool>,
+        /// "none", "grain", "chalk" or "canvas".
+        texture: Option<String>,
+        /// How strong the texture is, 0 to 1.
+        amount: Option<f64>,
     },
     SetBlend {
         blend: Blend,
@@ -654,6 +658,8 @@ impl Session {
                 join,
                 start_arrow,
                 end_arrow,
+                texture,
+                amount,
             } => {
                 let change = |s: &mut Stroke| {
                     match pattern.as_deref() {
@@ -670,6 +676,21 @@ impl Session {
                     s.join = join.unwrap_or(s.join);
                     s.start_arrow = start_arrow.unwrap_or(s.start_arrow);
                     s.end_arrow = end_arrow.unwrap_or(s.end_arrow);
+                    let amount = amount.map(|a| sane(a).clamp(0.0, 1.0));
+                    let kind = match texture.as_deref() {
+                        Some("grain") => Some(flare_model::TextureKind::Grain),
+                        Some("chalk") => Some(flare_model::TextureKind::Chalk),
+                        Some("canvas") => Some(flare_model::TextureKind::Canvas),
+                        Some(_) => {
+                            s.texture = None;
+                            None
+                        }
+                        None => s.texture.map(|t| t.kind),
+                    };
+                    if let Some(kind) = kind {
+                        let amount = amount.or(s.texture.map(|t| t.amount)).unwrap_or(0.6);
+                        s.texture = Some(flare_model::Texture { kind, amount });
+                    }
                 };
                 change(&mut self.settings.line);
                 if let Some(s) = &mut self.settings.style.stroke {

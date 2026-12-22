@@ -13,7 +13,7 @@ use flare_model::{
     Blend, Cap, Color, Content, Document, Effect, Join, Node, NodeId, Paint, Stroke, Style,
     TextSpec, arrow_size,
 };
-use flare_model::{bevel_sides, surround};
+use flare_model::{TEXTURE_SIDE, bevel_sides, surround};
 use std::collections::HashMap;
 use std::sync::Arc;
 use vello_cpu::filter_effects::{EdgeMode, Filter, FilterPrimitive};
@@ -321,6 +321,14 @@ fn paint_path(
         context.reset_paint_transform();
     }
     if let Some(stroke) = style.stroke.as_ref().filter(|s| s.width > 0.0) {
+        // A textured line is drawn apart, so that only it loses the grain.
+        let grain = stroke.texture.filter(|t| t.amount > 0.0).and_then(|t| {
+            let black: Vec<u8> = t.tile().iter().flat_map(|&a| [0, 0, 0, a]).collect();
+            pixmap(TEXTURE_SIDE, TEXTURE_SIDE, &black, &[])
+        });
+        if grain.is_some() {
+            context.push_opacity_layer(1.0);
+        }
         set_paint(
             context,
             &adjusted_paint(&stroke.paint, adjust),
@@ -333,6 +341,22 @@ fn paint_path(
             context.fill_path(&arrowheads(path, stroke));
         }
         context.reset_paint_transform();
+        if let Some(grain) = grain {
+            context.push_blend_layer(BlendMode::new(Mix::Normal, Compose::DestOut));
+            context.set_paint(Image {
+                image: ImageSource::Pixmap(grain),
+                sampler: ImageSampler {
+                    x_extend: peniko::Extend::Repeat,
+                    y_extend: peniko::Extend::Repeat,
+                    quality: ImageQuality::Low,
+                    ..Default::default()
+                },
+            });
+            let reach = stroke.reach();
+            context.fill_rect(&path.bounding_box().inflate(reach, reach));
+            context.pop_layer();
+            context.pop_layer();
+        }
     }
 }
 
