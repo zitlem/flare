@@ -1,7 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { Core } from "./core";
-import { ask, popup } from "./dialogs";
+import { ask, choose, popup } from "./dialogs";
 import { button, h } from "./dom";
+import * as Files from "./files";
 import { families, listFonts, loadFont } from "./fonts";
 import { Layers } from "./layers";
 import { properties } from "./properties";
@@ -17,6 +18,13 @@ type Doc = View.Size & {
   name: string;
   view: View.View;
   state: State | null;
+  /** The file it is saved in, if it has been. */
+  path: string | null;
+  /** The revision last saved, and last autosaved. */
+  saved: number;
+  autosaved: number;
+  /** Names this drawing's autosave. */
+  key: string;
   /** Layer rows and history from the last state that had them. */
   layers: State["layers"];
   history: string[];
@@ -83,7 +91,14 @@ function call(method: string, args: unknown[]) {
   return done;
 }
 
-const run = (command: Command) => call("command", [JSON.stringify(command)]);
+async function run(command: Command) {
+  await call("command", [JSON.stringify(command)]);
+  // Let other programs paste what was copied, as a picture.
+  if (command.cmd === "copy" || command.cmd === "cut") {
+    const picture = await core.call<Uint8Array>("copied_picture", []);
+    if (picture.length) await Files.copyPicture(picture).catch(report);
+  }
+}
 
 const layers = new Layers(element("layers"), run, (id) => thumbnails.get(id) ?? null);
 
@@ -94,6 +109,7 @@ function receive(id: number, state: State | null) {
   doc.state = state;
   doc.width = state.width;
   doc.height = state.height;
+  if (committed) queueMicrotask(tabNames);
   if (state.layers) doc.layers = state.layers;
   if (state.history) doc.history = state.history;
   if (doc.id !== tabs.active) return;
@@ -178,15 +194,22 @@ function refreshThumbnails(doc: Doc) {
   }, 250);
 }
 
-function refresh() {
+const dirty = (doc: Doc) => (doc.state?.revision ?? 0) !== doc.saved;
+
+function tabNames() {
   tabBar.replaceChildren(
     ...tabs.items.map((doc) => {
-      const name = button(doc.name, doc.name, () => show({ items: tabs.items, active: doc.id }));
+      const label = dirty(doc) ? `${doc.name} •` : doc.name;
+      const name = button(label, doc.path ?? doc.name, () => show({ items: tabs.items, active: doc.id }));
       const x = button("×", "Close tab (⌘W)", () => closeTab(doc.id));
       x.className = "close";
       return h("div", { className: "tab", role: "tab", "aria-selected": String(doc.id === tabs.active) }, name, x);
     }),
   );
+}
+
+function refresh() {
+  tabNames();
   element("empty").hidden = tabs.items.length > 0;
   updateZoom();
   core.redraw();
@@ -213,18 +236,180 @@ function updateZoom() {
   element("zoom").textContent = doc ? View.percent(doc.view.zoom) : "–";
 }
 
-async function open(name: string, width: number, height: number, sampleObjects: number) {
+function makeDoc(name: string, width: number, height: number): Doc {
   const size = { width, height };
-  const doc: Doc = {
+  return {
     id: nextId++, name, ...size, view: View.fit(size, stageSize()), state: null, layers: [], history: [],
+    path: null, saved: 0, autosaved: 0, key: crypto.randomUUID(),
   };
+}
+
+async function open(name: string, width: number, height: number, sampleObjects: number) {
+  const doc = makeDoc(name, width, height);
   core.call("open", [doc.id, width, height, sampleObjects]).catch(report);
   show(Tabs.add(tabs, doc));
 }
 
-function closeTab(id: number) {
+/** Makes a tab from file contents and returns it with anything worth telling. */
+async function openBytes(bytes: Uint8Array, fileName: string) {
+  const doc = makeDoc(Files.baseName(fileName), 1, 1);
+  const json = await core.call<string>("open_file", [doc.id, bytes, fileName]);
+  const report = JSON.parse(json) as { kind: "flare" | "fireworks" | "picture"; warnings: string[] };
+  const state = JSON.parse(await core.call<string>("state", [doc.id])) as State;
+  Object.assign(doc, { width: state.width, height: state.height });
+  doc.view = View.fit(doc, stageSize());
+  show(Tabs.add(tabs, doc));
+  return { doc, ...report };
+}
+
+/** Opens a file the person chose. */
+async function openPath(file: Files.Chosen) {
+  const already = tabs.items.find((d) => d.path === file.path);
+  if (already) return show({ items: tabs.items, active: already.id });
+  try {
+    const { doc, kind, warnings } = await openBytes(await Files.readFile(file.path), file.name);
+    // Only a Flare document is saved back to where it came from.
+    if (kind === "flare") {
+      doc.path = file.path;
+      tabNames();
+    }
+    if (warnings.length) await choose(file.name, warnings.join("\n\n"), ["OK"]);
+  } catch (error) {
+    await choose("Could not open", `${file.name}\n${String(error)}`, ["OK"]);
+  }
+}
+
+async function openFiles() {
+  for (const file of await Files.pickOpen()) await openPath(file);
+}
+
+async function openRecent() {
+  const files = await Files.recentFiles();
+  if (!files.length) return void choose("Open recent", "There are no recent files yet.", ["OK"]);
+  popup(innerWidth / 2 - 80, 80, files.map((f) => [f.name, () => void openPath(f)] as [string, () => void]));
+}
+
+/** Saves the drawing; false if the person cancelled or it failed. */
+async function save(doc: Doc, as = false): Promise<boolean> {
+  editor?.finish();
+  let path = doc.path;
+  let name = doc.name;
+  if (!path || as) {
+    const chosen = await Files.pickSave(doc.name, "fl.png");
+    if (!chosen) return false;
+    path = chosen.path;
+    name = Files.baseName(chosen.name);
+  }
+  try {
+    await needFonts(doc);
+    const revision = doc.state?.revision ?? 0;
+    const bytes = await core.call<Uint8Array>("save", [doc.id]);
+    await Files.writeFile(path, bytes, true);
+    Object.assign(doc, { path, name, saved: revision });
+    await Files.autosaveRemove(doc.key);
+    tabNames();
+    return true;
+  } catch (error) {
+    await choose("Could not save", String(error), ["OK"]);
+    return false;
+  }
+}
+
+async function exportPicture() {
+  const doc = current();
+  if (!doc) return;
+  editor?.finish();
+  const answer = await ask("Export", [
+    { key: "format", label: "PNG or JPEG", value: "png", type: "text" },
+    { key: "scale", label: "Scale (1, 2, 3)", value: "1" },
+    { key: "quality", label: "JPEG quality", value: "90" },
+  ], "Export…");
+  if (!answer) return;
+  const jpeg = /^\s*jpe?g\s*$/i.test(answer.format);
+  const scale = Math.min(10, Math.max(0.1, Number(answer.scale) || 1));
+  const extension = jpeg ? "jpg" : "png";
+  const chosen = await Files.pickSave(scale === 1 ? doc.name : `${doc.name}@${scale}x`, extension);
+  if (!chosen) return;
+  try {
+    await needFonts(doc);
+    const quality = Math.round(Math.min(100, Math.max(1, Number(answer.quality) || 90)));
+    const bytes = await core.call<Uint8Array>("export", [doc.id, jpeg, scale, quality]);
+    await Files.writeFile(chosen.path, bytes, false);
+    status.textContent = `Exported ${chosen.name}`;
+  } catch (error) {
+    await choose("Could not export", String(error), ["OK"]);
+  }
+}
+
+async function closeTab(id: number) {
+  const doc = tabs.items.find((d) => d.id === id);
+  if (!doc) return;
+  editor?.finish();
+  if (dirty(doc)) {
+    const answer = await choose("Save changes?", `“${doc.name}” has changes that are not saved.`, [
+      "Save", "Don’t save", "Cancel",
+    ]);
+    if (answer === "Cancel" || (answer === "Save" && !(await save(doc)))) return;
+  }
+  Files.autosaveRemove(doc.key).catch(report);
   core.call("close", [id]).catch(report);
   show(Tabs.close(tabs, id));
+}
+
+let quitting = false;
+
+async function quit() {
+  if (quitting) return;
+  quitting = true;
+  try {
+    editor?.finish();
+    const unsaved = tabs.items.filter(dirty);
+    if (unsaved.length) {
+      const answer = await choose("Quit Flare?", `Not saved: ${unsaved.map((d) => d.name).join(", ")}`, [
+        "Save all", "Discard changes", "Cancel",
+      ]);
+      if (answer === "Cancel") return;
+      if (answer === "Save all") for (const doc of unsaved) if (!(await save(doc))) return;
+    }
+    for (const doc of tabs.items) await Files.autosaveRemove(doc.key);
+    await Files.quit();
+  } finally {
+    quitting = false;
+  }
+}
+
+/** Keeps a copy of unsaved work, in case the app or the computer stops. */
+async function autosave() {
+  for (const doc of tabs.items) {
+    const revision = doc.state?.revision ?? 0;
+    if (!dirty(doc) || revision === doc.autosaved) continue;
+    const bytes = await core.call<Uint8Array>("save", [doc.id]);
+    await Files.autosaveWrite(doc.key, doc.name, doc.path, bytes);
+    doc.autosaved = revision;
+  }
+}
+
+async function recover() {
+  const found = await Files.autosaveList();
+  if (!found.length) return false;
+  const answer = await choose(
+    "Recover unsaved drawings?",
+    `Flare stopped with unsaved work: ${found.map((f) => f.name).join(", ")}`,
+    ["Recover", "Discard", "Not now"],
+  );
+  if (answer === "Discard") for (const f of found) await Files.autosaveRemove(f.key);
+  if (answer !== "Recover") return false;
+  for (const f of found) {
+    try {
+      const { doc } = await openBytes(await Files.autosaveRead(f.key), `${f.name}.fl.png`);
+      // Still unsaved until the person saves it.
+      Object.assign(doc, { key: f.key, path: f.path, saved: -1 });
+      tabNames();
+    } catch (error) {
+      await choose("Could not recover", `${f.name}\n${String(error)}`, ["OK"]);
+    }
+  }
+  return true;
 }
 
 /** Changes the front drawing's view. */
@@ -288,6 +473,12 @@ async function placeFiles(files: Iterable<File>) {
   if (tool !== "select") setTool("select");
 }
 
+async function pasteFiles(files: File[]) {
+  for (const file of files) {
+    await call("paste_picture", [new Uint8Array(await file.arrayBuffer())]);
+  }
+}
+
 function chooseImage() {
   const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true });
   input.onchange = () => void placeFiles(input.files ?? []);
@@ -301,6 +492,18 @@ const command = (c: Command) => () => void run(c);
 const commands: Record<string, () => void> = {
   new: () => void newDocument(),
   "open-sample": () => void open(`Sample ${samples++}`, 4000, 3000, 1000),
+  open: () => void openFiles().catch(report),
+  "open-recent": () => void openRecent().catch(report),
+  save: () => {
+    const doc = current();
+    if (doc) void save(doc);
+  },
+  "save-as": () => {
+    const doc = current();
+    if (doc) void save(doc, true);
+  },
+  export: () => void exportPicture().catch(report),
+  quit: () => void quit().catch(report),
   "close-tab": () => tabs.active !== null && closeTab(tabs.active),
   "zoom-in": () => zoomMiddle((z) => View.step(z, 1)),
   "zoom-out": () => zoomMiddle((z) => View.step(z, -1)),
@@ -518,10 +721,12 @@ for (const type of ["copy", "cut", "paste"] as const) {
   document.addEventListener(type, (event) => {
     if (typing()) return;
     event.preventDefault();
-    // A picture copied in another app takes precedence.
-    const files = type === "paste" ? [...(event.clipboardData?.files ?? [])] : [];
-    if (files.length) void placeFiles(files);
-    else run({ cmd: type });
+    if (type !== "paste") return void run({ cmd: type });
+    const files = [...(event.clipboardData?.files ?? [])];
+    const words = event.clipboardData?.getData("text/plain") ?? "";
+    if (files.length) void pasteFiles(files);
+    else if (words.trim()) void call("place_text", [words]);
+    else void run({ cmd: "paste" });
   });
 }
 
@@ -558,7 +763,11 @@ listen<string>("menu", (event) => commands[event.payload]?.()).catch(
   (error) => (status.textContent = `Menus are not connected: ${error}`),
 );
 
-open(`Untitled ${untitled++}`, 1920, 1080, 0);
-listFonts()
-  .then(() => loadFont(core, "Helvetica Neue"))
-  .catch(report);
+setInterval(() => void autosave().catch(report), 15_000);
+
+async function start() {
+  // Fonts first: a recovered drawing needs them to be drawn.
+  await listFonts().then(() => loadFont(core, "Helvetica Neue")).catch(report);
+  if (!(await recover().catch(report))) await open(`Untitled ${untitled++}`, 1920, 1080, 0);
+}
+void start();

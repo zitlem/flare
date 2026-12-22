@@ -1,10 +1,13 @@
 //! What the interface's drawing worker can call. It holds the open documents.
 
-use flare_edit::{Command, Modifiers, Session};
+use flare_edit::{Clipboard, Command, Modifiers, Session};
+use flare_format::{Pixels, decode};
 use flare_model::kurbo::Point;
 use flare_model::kurbo::{Affine, Rect};
-use flare_model::{Color, Content, Document, ImageAsset, ImageSpec, Node, NodeId, sample};
-use flare_render::{MAX_PIXELS, Renderer, Screen, View};
+use flare_model::{
+    Color, Content, Document, ImageSpec, Node, NodeId, Paint, Style, TextAlign, TextSpec, sample,
+};
+use flare_render::{Renderer, Screen, View};
 use flare_text::TextEngine;
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
@@ -19,7 +22,9 @@ pub struct Engine {
     /// The text object being typed, hidden while the interface shows it.
     editing: Option<(u32, NodeId)>,
     /// Shared by all documents.
-    clipboard: Vec<Node>,
+    clipboard: Clipboard,
+    /// How the copied objects look, for the system clipboard.
+    copied: Option<Pixels>,
 }
 
 fn error(e: impl std::fmt::Display) -> JsError {
@@ -91,7 +96,8 @@ impl Engine {
         session.run(command);
         measure(session, &mut self.text);
         if copies {
-            self.clipboard = session.clipboard().to_vec();
+            self.clipboard = session.clipboard().clone();
+            self.copied = picture(&mut self.renderer, &mut self.text, &self.clipboard);
         }
         Ok(())
     }
@@ -175,7 +181,7 @@ impl Engine {
         let Some(session) = self.sessions.get_mut(&id) else {
             return Ok(());
         };
-        let asset = decode(bytes)?;
+        let asset = decode(bytes).map_err(error)?;
         let (w, h) = (f64::from(asset.width), f64::from(asset.height));
         let canvas = session.document().canvas();
         let k = (canvas.width() / w).min(canvas.height() / h).min(1.0);
@@ -195,6 +201,150 @@ impl Engine {
         ));
         session.place("Place picture", vec![node]);
         Ok(())
+    }
+
+    /// Opens a file as a new document. Returns JSON: `kind` and `warnings`.
+    pub fn open_file(&mut self, id: u32, bytes: Vec<u8>, name: &str) -> Result<String, JsError> {
+        let opened = flare_format::open(bytes, name).map_err(error)?;
+        let mut session = Session::new(opened.document);
+        measure(&mut session, &mut self.text);
+        self.sessions.insert(id, session);
+        let report = serde_json::json!({ "kind": opened.kind, "warnings": opened.warnings });
+        Ok(report.to_string())
+    }
+
+    /// The document as a `.fl.png`.
+    pub fn save(&mut self, id: u32) -> Result<Vec<u8>, JsError> {
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let document = session.document();
+        // The preview of a very large canvas is made smaller.
+        let longest = document.width.max(document.height);
+        let scale = (f64::from(flare_format::MAX_SIDE) / longest).min(1.0);
+        let (width, height, rgba) = self
+            .renderer
+            .export(document, &mut self.text, scale, None)
+            .ok_or_else(|| JsError::new("the canvas cannot be drawn"))?;
+        flare_format::save(
+            document,
+            &Pixels {
+                width,
+                height,
+                rgba,
+            },
+        )
+        .map_err(error)
+    }
+
+    /// The drawing as a PNG, or as a JPEG on white.
+    pub fn export(
+        &mut self,
+        id: u32,
+        jpeg: bool,
+        scale: f64,
+        quality: u8,
+    ) -> Result<Vec<u8>, JsError> {
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let matte = jpeg.then_some(Color::WHITE);
+        let (width, height, rgba) = self
+            .renderer
+            .export(session.document(), &mut self.text, scale, matte)
+            .ok_or_else(|| JsError::new("that size is too large to export"))?;
+        let pixels = Pixels {
+            width,
+            height,
+            rgba,
+        };
+        if jpeg {
+            flare_format::jpeg(&pixels, quality).map_err(error)
+        } else {
+            flare_format::png(&pixels).map_err(error)
+        }
+    }
+
+    /// The last copied objects as a picture: width and height as four little-endian bytes each,
+    /// then RGBA. Empty if nothing new was copied.
+    pub fn copied_picture(&self) -> Vec<u8> {
+        self.copied.as_ref().map_or_else(Vec::new, |p| {
+            let mut out = Vec::with_capacity(p.rgba.len() + 8);
+            out.extend(p.width.to_le_bytes());
+            out.extend(p.height.to_le_bytes());
+            out.extend(&p.rgba);
+            out
+        })
+    }
+
+    /// Pastes a picture from the system clipboard. If it is the one Flare put there, the copied
+    /// objects are pasted instead, still editable.
+    pub fn paste_picture(&mut self, id: u32, bytes: Vec<u8>) -> Result<(), JsError> {
+        let ours = self.copied.as_ref().is_some_and(|copied| {
+            decode(bytes.clone()).is_ok_and(|a| {
+                let difference: u64 = a
+                    .rgba
+                    .iter()
+                    .zip(&copied.rgba)
+                    .map(|(&x, &y)| u64::from(x.abs_diff(y)))
+                    .sum();
+                // The system may round colors slightly on the way.
+                (a.width, a.height) == (copied.width, copied.height)
+                    && difference <= 4 * copied.rgba.len() as u64
+            })
+        });
+        if ours {
+            self.command(id, r#"{"cmd":"paste"}"#)
+        } else {
+            self.place_image(id, bytes, "Pasted picture")
+        }
+    }
+
+    /// Puts text copied from another program in the middle of the canvas.
+    pub fn place_text(&mut self, id: u32, words: &str) {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        let middle = session.middle();
+        let settings = session.settings();
+        let spec = TextSpec {
+            text: words.chars().take(100_000).collect(),
+            font: settings.font.clone(),
+            weight: 400,
+            italic: false,
+            size: settings.text_size,
+            line_height: 1.2,
+            spacing: 0.0,
+            align: TextAlign::Left,
+            width: None,
+            measured: (0.0, 0.0),
+        };
+        let fill = settings
+            .style
+            .fill
+            .clone()
+            .or_else(|| Some(Paint::solid(Color::BLACK)));
+        let size = self.text.layout(&spec).size;
+        let name: String = words
+            .lines()
+            .next()
+            .unwrap_or("Text")
+            .chars()
+            .take(30)
+            .collect();
+        let content = Content::Text {
+            text: spec,
+            style: Style { fill, stroke: None },
+        };
+        let mut node = session.document_mut().new_node(&name, content);
+        node.transform = Affine::translate((
+            (middle.x - size.0 / 2.0).round(),
+            (middle.y - size.1 / 2.0).round(),
+        ));
+        session.place("Paste text", vec![node]);
+        measure(session, &mut self.text);
     }
 
     /// Start of the last frame in the module's memory.
@@ -260,21 +410,33 @@ fn measure(session: &mut Session, text: &mut TextEngine) {
     }
 }
 
-/// Reads a PNG, JPEG, GIF or WebP file, keeping the original bytes.
-fn decode(bytes: Vec<u8>) -> Result<ImageAsset, JsError> {
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
-        .with_guessed_format()
-        .map_err(error)?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_PIXELS);
-    limits.max_image_height = Some(MAX_PIXELS);
-    reader.limits(limits);
-    let rgba = reader.decode().map_err(error)?.into_rgba8();
-    let (width, height) = rgba.dimensions();
-    Ok(ImageAsset {
-        bytes,
+/// Draws copied objects on a clear background, just large enough to hold them.
+fn picture(
+    renderer: &mut Renderer,
+    text: &mut TextEngine,
+    clipboard: &Clipboard,
+) -> Option<Pixels> {
+    let area = clipboard
+        .nodes
+        .iter()
+        .filter_map(|n| n.bounds(Affine::IDENTITY))
+        .reduce(|a, b| a.union(b))?
+        // Room for outlines.
+        .inflate(8.0, 8.0)
+        .expand();
+    let mut document = Document::new(area.width(), area.height());
+    document.background = Color::CLEAR;
+    document.images = clipboard.images.clone();
+    let layer = document.layers[0].id;
+    for node in &clipboard.nodes {
+        let mut node = node.clone();
+        node.transform = Affine::translate(-area.origin().to_vec2()) * node.transform;
+        document.insert(Some(layer), None, std::sync::Arc::new(node));
+    }
+    let (width, height, rgba) = renderer.export(&document, text, 1.0, None)?;
+    Some(Pixels {
         width,
         height,
-        rgba: rgba.into_raw(),
+        rgba,
     })
 }

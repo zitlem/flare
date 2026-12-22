@@ -299,6 +299,9 @@ impl Document {
         self.next_id = self.next_id.max(highest(&self.layers) + 1);
         self.width = usable_size(self.width);
         self.height = usable_size(self.height);
+        // Only groups can be layers.
+        self.layers
+            .retain(|l| matches!(l.content, Content::Group { .. }));
         if self.layers.is_empty() {
             let layer = self.new_node("Layer 1", Content::layer(Vec::new()));
             self.layers.push(Arc::new(layer));

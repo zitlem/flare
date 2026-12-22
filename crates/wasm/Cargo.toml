@@ -9,10 +9,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 flare-edit.workspace = true
+flare-format.workspace = true
 flare-model.workspace = true
 flare-render.workspace = true
 flare-text.workspace = true
-image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 serde_json.workspace = true
 wasm-bindgen = "=0.2.130"
 

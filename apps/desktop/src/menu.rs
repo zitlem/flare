@@ -39,7 +39,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &PredefinedMenuItem::hide_others(app, None)?,
         &PredefinedMenuItem::show_all(app, None)?,
         &PredefinedMenuItem::separator(app)?,
-        &PredefinedMenuItem::quit(app, None)?,
+        &MenuItem::with_id(app, "quit", "Quit Flare", true, Some("CmdOrCtrl+Q"))?,
     ];
     let flare = Submenu::with_items(app, "Flare", true, &predefined)?;
     let file = submenu(
@@ -48,6 +48,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         &[
             Some(("new", "New…", "CmdOrCtrl+N")),
             Some(("open-sample", "New Sample Drawing", "CmdOrCtrl+Shift+N")),
+            Some(("open", "Open…", "CmdOrCtrl+O")),
+            Some(("open-recent", "Open Recent…", "CmdOrCtrl+Shift+O")),
+            None,
+            Some(("save", "Save", "CmdOrCtrl+S")),
+            Some(("save-as", "Save As…", "CmdOrCtrl+Shift+S")),
+            Some(("export", "Export…", "CmdOrCtrl+Shift+R")),
             None,
             Some(("place-image", "Place Picture…", "CmdOrCtrl+R")),
             None,

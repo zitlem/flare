@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 flare-edit = { path = "crates/edit" }
+flare-format = { path = "crates/format" }
 flare-model = { path = "crates/model" }
 flare-render = { path = "crates/render" }
 flare-text = { path = "crates/text" }

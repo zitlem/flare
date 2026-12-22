@@ -1,21 +1,46 @@
-//! The Flare window and menu bar. Documents and drawing live in the interface's worker.
+//! The Flare window, menu bar and file access. Documents and drawing live in the interface's
+//! worker.
 
+mod files;
 mod fonts;
 mod menu;
 
-use tauri::Emitter as _;
+use tauri::{Emitter as _, WindowEvent};
+
+fn send<R: tauri::Runtime>(app: &impl tauri::Manager<R>, id: &str) {
+    if let Err(e) = app.app_handle().emit("menu", id) {
+        eprintln!("menu event not delivered: {e}");
+    }
+}
 
 fn main() {
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .menu(menu::build)
         .manage(fonts::Fonts::default())
+        .manage(files::Allowed::default())
         .invoke_handler(tauri::generate_handler![
             fonts::font_families,
-            fonts::font_data
+            fonts::font_data,
+            files::pick_open,
+            files::pick_save,
+            files::read_file,
+            files::write_file,
+            files::recent_files,
+            files::autosave_write,
+            files::autosave_remove,
+            files::autosave_list,
+            files::autosave_read,
+            files::copy_picture,
+            files::quit,
         ])
-        .on_menu_event(|app, event| {
-            if let Err(e) = app.emit("menu", event.id().as_ref()) {
-                eprintln!("menu event not delivered: {e}");
+        .on_menu_event(|app, event| send(app, event.id().as_ref()))
+        .on_window_event(|window, event| {
+            // The interface asks about unsaved drawings before quitting.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                send(window, "quit");
             }
         })
         .run(tauri::generate_context!());

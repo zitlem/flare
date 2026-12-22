@@ -1,0 +1,113 @@
+use super::*;
+use flare_model::{Color, sample};
+
+fn preview() -> Pixels {
+    Pixels {
+        width: 2,
+        height: 1,
+        rgba: vec![255, 0, 0, 255, 0, 0, 255, 128],
+    }
+}
+
+fn drawing() -> Document {
+    let mut d = sample::scene(200.0, 100.0, 6);
+    let bytes = png(&preview()).unwrap();
+    let image = d.add_image(decode(bytes).unwrap());
+    let spec = ImageSpec {
+        image,
+        width: 2.0,
+        height: 1.0,
+        crop: Rect::new(0.0, 0.0, 2.0, 1.0),
+    };
+    let node = d.new_node("photo", Content::Image { image: spec });
+    let layer = d.layers[0].id;
+    d.insert(Some(layer), None, Arc::new(node));
+    d
+}
+
+fn json(d: &Document) -> String {
+    serde_json::to_string(d).unwrap()
+}
+
+#[test]
+fn saves_and_opens_the_same_document_and_pictures() {
+    let d = drawing();
+    let file = save(&d, &preview()).unwrap();
+    let opened = open(file.clone(), "a.fl.png").unwrap();
+    assert_eq!((opened.kind, opened.warnings.len()), (Kind::Flare, 0));
+    assert_eq!(json(&opened.document), json(&d));
+    assert_eq!(opened.document.images[&1].bytes, d.images[&1].bytes);
+    // Any viewer sees the preview.
+    assert_eq!(decode(file).unwrap().rgba, preview().rgba);
+}
+
+#[test]
+fn notices_a_changed_picture_and_a_stripped_document() {
+    let file = save(&drawing(), &preview()).unwrap();
+    let data = chunks(&file).find(|c| c.0 == CHUNK).unwrap().1.to_vec();
+    let other = Pixels {
+        rgba: vec![0; 8],
+        ..preview()
+    };
+    let changed = png_with(&other, Some(&data)).unwrap();
+    let opened = open(changed, "a.fl.png").unwrap();
+    assert_eq!((opened.kind, opened.warnings.len()), (Kind::Flare, 1));
+    let stripped = png(&preview()).unwrap();
+    let opened = open(stripped, "a.fl.png").unwrap();
+    assert_eq!((opened.kind, opened.warnings.len()), (Kind::Picture, 1));
+}
+
+#[test]
+fn opens_fireworks_files_flat() {
+    let mut file = png(&preview()).unwrap();
+    // A stand-in Fireworks chunk before the end chunk.
+    let end = file.split_off(file.len() - 12);
+    let body = *b"mkBTdata";
+    file.extend(4u32.to_be_bytes());
+    file.extend(body);
+    file.extend(crc32fast::hash(&body).to_be_bytes());
+    file.extend(end);
+    let opened = open(file, "button.png").unwrap();
+    assert_eq!(opened.kind, Kind::Fireworks);
+    assert_eq!(opened.document.canvas(), Rect::new(0.0, 0.0, 2.0, 1.0));
+    assert_eq!(opened.document.background, Color::CLEAR);
+}
+
+#[test]
+fn jpeg_keeps_the_size() {
+    let out = jpeg(&preview(), 90).unwrap();
+    let back = decode(out).unwrap();
+    assert_eq!((back.width, back.height), (2, 1));
+}
+
+/// Damaged files must produce an error or a flat picture, never a crash.
+#[test]
+fn damaged_files_do_not_panic() {
+    let file = save(&drawing(), &preview()).unwrap();
+    let mut state = 0x1234_5678_u64;
+    let mut next = |limit: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % limit as u64) as usize
+    };
+    let data = chunks(&file).find(|c| c.0 == CHUNK).unwrap().1.to_vec();
+    for round in 0..400 {
+        // Damage the whole file, or the document inside a file that is otherwise sound.
+        let inner = round % 2 == 0;
+        let mut bytes = if inner { data.clone() } else { file.clone() };
+        for _ in 0..1 + next(4) {
+            let at = next(bytes.len());
+            bytes[at] ^= 1 << next(8);
+        }
+        if round % 5 == 0 {
+            bytes.truncate(next(bytes.len()));
+        }
+        let bytes = if inner {
+            png_with(&preview(), Some(&bytes)).unwrap()
+        } else {
+            bytes
+        };
+        let _ = open(bytes, "x.fl.png");
+    }
+}

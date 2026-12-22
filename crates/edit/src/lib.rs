@@ -21,6 +21,18 @@ pub use tools::{Modifiers, Tool};
 use flare_model::kurbo::{Point, Rect};
 use flare_model::{Color, Document, NodeId, Paint, Stroke, Style};
 
+/// Copied objects, placed in document coordinates, with the pictures they show.
+#[derive(Debug, Clone, Default)]
+pub struct Clipboard {
+    /// The objects, back to front.
+    pub nodes: Vec<flare_model::Node>,
+    /// Pictures by the number the objects use.
+    pub images: std::collections::BTreeMap<u32, std::sync::Arc<flare_model::ImageAsset>>,
+}
+
+/// Most levels of groups and sublayers. Saved files are read with a nesting limit.
+pub const MAX_DEPTH: usize = 24;
+
 /// Settings used for new objects and for snapping.
 #[derive(Debug, Clone)]
 pub struct Settings {
@@ -100,8 +112,8 @@ pub struct Session {
     pub(crate) revision: u64,
     /// A text object the interface should start editing.
     pub(crate) edit_text: Option<NodeId>,
-    /// Copied nodes, placed in the document's own coordinates.
-    pub(crate) clipboard: Vec<flare_model::Node>,
+    /// What was last copied.
+    pub(crate) clipboard: Clipboard,
 }
 
 impl Session {
@@ -122,7 +134,7 @@ impl Session {
             snapped: Vec::new(),
             revision: 0,
             edit_text: None,
-            clipboard: Vec::new(),
+            clipboard: Clipboard::default(),
         }
     }
 

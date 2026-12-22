@@ -67,3 +67,30 @@ export function popup(x: number, y: number, items: ([string, () => void] | null)
   };
   addEventListener("pointerdown", close, true);
 }
+
+/** A question with a few answers. Resolves to the chosen one; Escape gives the last. */
+export function choose(title: string, message: string, answers: string[]): Promise<string> {
+  const dialog = h(
+    "dialog",
+    {},
+    h(
+      "form",
+      { method: "dialog" },
+      h("h3", {}, title),
+      h("p", { className: "message" }, message),
+      h(
+        "div",
+        { className: "row end" },
+        ...[...answers].reverse().map((a) => h("button", { value: a, className: a === answers[0] ? "primary" : "" }, a)),
+      ),
+    ),
+  );
+  document.body.append(dialog);
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(dialog.returnValue || answers[answers.length - 1]);
+    });
+  });
+}

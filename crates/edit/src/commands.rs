@@ -1,7 +1,7 @@
 //! Everything the menus and panels can ask for. Changes to the document are recorded for undo.
 
 use crate::transform::{apply_world, lift, translate};
-use crate::{Session, Tool};
+use crate::{Clipboard, MAX_DEPTH, Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect, Vec2};
 use flare_model::{
     Color, Content, Document, Geometry, Guide, Node, NodeId, Paint, Stroke, TextAlign, usable_size,
@@ -183,6 +183,29 @@ pub enum Command {
     },
 }
 
+fn renumber(node: &mut Node, numbers: &std::collections::BTreeMap<u32, u32>) {
+    if let Content::Image { image } = &mut node.content {
+        image.image = numbers.get(&image.image).copied().unwrap_or(image.image);
+    }
+    for child in node.children_mut().into_iter().flatten() {
+        renumber(Arc::make_mut(child), numbers);
+    }
+}
+
+/// Levels of nodes from this one down.
+fn depth(node: &Node) -> usize {
+    1 + node.children().iter().map(|c| depth(c)).max().unwrap_or(0)
+}
+
+/// Keeps a typed-in number within what drawing and saving can handle.
+fn sane(value: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(-1e7, 1e7)
+    } else {
+        0.0
+    }
+}
+
 /// Every node in `ids` and below them.
 fn with_descendants(document: &Document, ids: &[NodeId]) -> Vec<NodeId> {
     fn walk(node: &Node, out: &mut Vec<NodeId>) {
@@ -245,7 +268,11 @@ impl Session {
             }),
             Command::Rotate { degrees } => self.edit("Rotate", |s| s.rotate(degrees)),
             Command::Nudge { dx, dy } => self.edit("Move", |s| {
-                translate(&mut s.document, &s.selection.clone(), Vec2::new(dx, dy));
+                translate(
+                    &mut s.document,
+                    &s.selection.clone(),
+                    Vec2::new(sane(dx), sane(dy)),
+                );
                 !s.selection.is_empty()
             }),
             Command::Escape => {
@@ -262,10 +289,18 @@ impl Session {
             Command::Enter => {
                 self.finish_pen();
             }
-            Command::SetX { value } => self.edit("Position", |s| s.move_to(Some(value), None)),
-            Command::SetY { value } => self.edit("Position", |s| s.move_to(None, Some(value))),
-            Command::SetWidth { value } => self.edit("Size", |s| s.set_size(Some(value), None)),
-            Command::SetHeight { value } => self.edit("Size", |s| s.set_size(None, Some(value))),
+            Command::SetX { value } => {
+                self.edit("Position", |s| s.move_to(Some(sane(value)), None))
+            }
+            Command::SetY { value } => {
+                self.edit("Position", |s| s.move_to(None, Some(sane(value))))
+            }
+            Command::SetWidth { value } => {
+                self.edit("Size", |s| s.set_size(Some(sane(value)), None))
+            }
+            Command::SetHeight { value } => {
+                self.edit("Size", |s| s.set_size(None, Some(sane(value))))
+            }
             Command::SetAngle { value } => self.edit("Rotate", |s| {
                 let [id] = s.selection[..] else {
                     return false;
@@ -434,6 +469,12 @@ impl Session {
             }),
             Command::AddSublayer => self.edit("Add sublayer", |s| {
                 let parent = s.target();
+                if s.document
+                    .path_to(parent)
+                    .is_none_or(|p| p.len() >= MAX_DEPTH)
+                {
+                    return false;
+                }
                 let name = format!("Sublayer {}", s.document.children(Some(parent)).len() + 1);
                 let node = s.document.new_node(&name, Content::layer(Vec::new()));
                 s.layer = node.id;
@@ -731,22 +772,44 @@ impl Session {
             })
             .collect();
         if !nodes.is_empty() {
-            self.clipboard = nodes;
+            self.clipboard = Clipboard {
+                nodes,
+                images: self.document.images.clone(),
+            };
         }
     }
 
-    /// Copied nodes, for pasting into another document.
-    pub fn clipboard(&self) -> &[Node] {
+    /// What was copied, for pasting into another document.
+    pub fn clipboard(&self) -> &Clipboard {
         &self.clipboard
     }
 
-    /// Replaces the copied nodes.
-    pub fn set_clipboard(&mut self, nodes: Vec<Node>) {
-        self.clipboard = nodes;
+    /// Replaces what was copied.
+    pub fn set_clipboard(&mut self, clipboard: Clipboard) {
+        self.clipboard = clipboard;
     }
 
     fn paste(&mut self) {
-        let nodes = self.clipboard.clone();
+        let Clipboard { mut nodes, images } = self.clipboard.clone();
+        // Pictures get numbers of their own in this document.
+        let mut numbers = std::collections::BTreeMap::new();
+        for (old, asset) in images {
+            let found = self
+                .document
+                .images
+                .iter()
+                .find(|(_, a)| Arc::ptr_eq(a, &asset));
+            let new = match found {
+                Some((&id, _)) => id,
+                None => {
+                    let id = self.document.images.keys().next_back().map_or(1, |k| k + 1);
+                    self.document.images.insert(id, asset);
+                    id
+                }
+            };
+            numbers.insert(old, new);
+        }
+        nodes.iter_mut().for_each(|n| renumber(n, &numbers));
         self.place("Paste", nodes);
     }
 
@@ -802,7 +865,12 @@ impl Session {
                 return false;
             };
             let parent = s.document.parent_of(front);
-            if parent.is_none() {
+            let deepest = ids
+                .iter()
+                .filter_map(|&id| Some(depth(s.document.node(id)?)))
+                .max();
+            let above = s.document.path_to(front).map_or(0, |p| p.len());
+            if parent.is_none() || above + deepest.unwrap_or(0) > MAX_DEPTH {
                 return false;
             }
             let to_parent = s.document.parent_transform(front);
@@ -1004,6 +1072,10 @@ impl Session {
         let Some(node) = self.document.node(id) else {
             return false;
         };
+        let above = parent.map_or(0, |p| self.document.path_to(p).map_or(0, |t| t.len()));
+        if above + depth(node) > MAX_DEPTH {
+            return false;
+        }
         let is_layer = matches!(node.content, Content::Group { layer: true, .. });
         if parent.is_none() && !is_layer {
             return false;
