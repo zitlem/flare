@@ -347,3 +347,34 @@ fn a_pattern_repeats_the_picture_across_the_fill() {
     let red_at = |x: f64| r.pixel(x, 10.0).unwrap().0[0] > 200;
     assert!(red_at(2.0) && !red_at(6.0) && red_at(10.0) && !red_at(14.0));
 }
+
+#[test]
+fn nine_slice_pieces_leave_no_seams_at_odd_zooms() {
+    let mut d = Document::new(100.0, 100.0);
+    let image = d.add_image(ImageAsset {
+        bytes: Vec::new(),
+        width: 3,
+        height: 3,
+        rgba: RED.0.repeat(9),
+    });
+    let spec = ImageSpec {
+        image,
+        width: 80.0,
+        height: 60.0,
+        crop: Rect::new(0.0, 0.0, 3.0, 3.0),
+        nine: Some([1.0; 4]),
+    };
+    add(&mut d, Content::Image { image: spec }, 10.3, 10.7);
+    let mut r = Renderer::new();
+    let view = View {
+        scale: 0.567,
+        tx: 0.21,
+        ty: 0.43,
+    };
+    r.render(Some(&d), &mut NoText, view, 60, 60, &Screen::default());
+    for y in 8..39 {
+        for x in 8..50 {
+            assert_eq!(r.pixel(f64::from(x), f64::from(y)), Some(RED), "{x} {y}");
+        }
+    }
+}

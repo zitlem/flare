@@ -553,6 +553,10 @@ impl Walk<'_> {
             }
             Content::Image { image } => {
                 if let Some(pixmap) = self.picture(image.image) {
+                    // Nine pieces meet edge to edge; soft edges would show as seams.
+                    if image.nine.is_some() {
+                        self.context.set_aliasing_threshold(Some(128));
+                    }
                     for (from, into) in image.parts() {
                         let kx = into.width() / from.width().max(1e-9);
                         let ky = into.height() / from.height().max(1e-9);
@@ -570,6 +574,7 @@ impl Walk<'_> {
                         });
                         self.context.fill_rect(&from);
                     }
+                    self.context.set_aliasing_threshold(None);
                 }
             }
             Content::Bitmap {
