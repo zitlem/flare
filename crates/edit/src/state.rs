@@ -117,6 +117,9 @@ pub struct State {
     pub hardness: f64,
     pub tolerance: u8,
     pub reshape_size: f64,
+    pub retouch: crate::Retouch,
+    pub strength: f64,
+    pub heal: bool,
     pub pixel_selection: bool,
     /// Name, width and height of each slice.
     pub slices: Vec<(String, f64, f64)>,
@@ -356,6 +359,9 @@ impl Session {
             hardness: set.hardness,
             tolerance: set.tolerance,
             reshape_size: set.reshape_size,
+            retouch: set.retouch,
+            strength: set.strength,
+            heal: set.heal,
             pixel_selection: self.pixels.is_some(),
             slices: self
                 .document

@@ -110,7 +110,7 @@ export function properties(
   const out: Node[] = [];
   const s = state.selection;
   if (state.tool === "slice" || state.slices.length) out.push(sliceList(state, run));
-  if (["paint", "eraser", "bucket", "marquee", "lasso", "wand"].includes(state.tool)) out.push(paintOptions(state, run));
+  if (["paint", "eraser", "clone", "retouch", "bucket", "marquee", "lasso", "wand"].includes(state.tool)) out.push(paintOptions(state, run));
   if (state.tool === "reshape") out.push(reshapeOptions(state, run));
   if (!s) {
     out.push(
@@ -397,6 +397,17 @@ function paintOptions(state: State, run: Run): HTMLElement {
       number("Size", state.brushSize, (size) => set({ size }), { min: "1" }),
       number("Hard %", state.hardness * 100, (v) => set({ hardness: v / 100 })),
     ),
+    state.tool === "clone" && row(check("Heal: keep the colors around", state.heal, (heal) => set({ heal }))),
+    state.tool === "clone" && h("p", { className: "hint" }, "Option-click picks where to copy from."),
+    state.tool === "retouch" &&
+      row(
+        select(
+          [["dodge", "Dodge (lighten)"], ["burn", "Burn (darken)"], ["sharpen", "Sharpen"], ["blur", "Blur"]],
+          state.retouch,
+          (retouch) => set({ retouch }),
+        ),
+        number("Strength %", state.strength * 100, (v) => set({ strength: v / 100 })),
+      ),
     row(number("Tolerance", state.tolerance, (v) => set({ tolerance: Math.round(Math.min(255, Math.max(0, v))) }))),
     state.pixelSelection &&
       row(

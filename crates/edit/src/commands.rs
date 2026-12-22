@@ -83,6 +83,9 @@ pub enum Command {
         hardness: Option<f64>,
         tolerance: Option<u8>,
         reshape: Option<f64>,
+        retouch: Option<crate::Retouch>,
+        strength: Option<f64>,
+        heal: Option<bool>,
     },
     /// Softens the edge of the pixel selection.
     Feather {
@@ -482,11 +485,17 @@ impl Session {
                 hardness,
                 tolerance,
                 reshape,
+                retouch,
+                strength,
+                heal,
             } => {
                 let set = &mut self.settings;
                 set.brush_size = sane(size.unwrap_or(set.brush_size)).clamp(1.0, 1000.0);
                 set.hardness = sane(hardness.unwrap_or(set.hardness)).clamp(0.0, 1.0);
                 set.tolerance = tolerance.unwrap_or(set.tolerance);
+                set.retouch = retouch.unwrap_or(set.retouch);
+                set.strength = sane(strength.unwrap_or(set.strength)).clamp(0.0, 1.0);
+                set.heal = heal.unwrap_or(set.heal);
                 set.reshape_size = sane(reshape.unwrap_or(set.reshape_size)).clamp(4.0, 2000.0);
             }
             Command::Feather { radius } => self.feather(sane(radius)),

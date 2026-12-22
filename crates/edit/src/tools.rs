@@ -49,6 +49,10 @@ pub enum Tool {
     Reshape,
     /// Drag the corners of a box independently.
     Distort,
+    /// Copy one part of a bitmap over another, or heal with it.
+    Clone,
+    /// Lighten, darken, sharpen or soften parts of a bitmap.
+    Retouch,
     /// Paint on a bitmap.
     Paint,
     /// Erase from a bitmap.
@@ -341,7 +345,14 @@ impl Session {
             Tool::Distort => self.press_distort(p, zoom),
             Tool::Reshape => self.press_reshape(p, zoom),
             Tool::Slice => Some(Kind::Slice),
-            Tool::Paint | Tool::Eraser => self.press_paint(p),
+            Tool::Paint | Tool::Eraser | Tool::Retouch => self.press_paint(p),
+            // Option picks where to copy from.
+            Tool::Clone if mods.alt => {
+                self.clone_from = Some((p, None));
+                None
+            }
+            Tool::Clone if self.clone_from.is_some() => self.press_paint(p),
+            Tool::Clone => None,
             Tool::Bucket => {
                 if let Some(id) = self.paint_target(p, false) {
                     self.edit("Fill", |s| {
@@ -495,7 +506,7 @@ impl Session {
     fn press_paint(&mut self, p: Point) -> Option<Kind> {
         self.keep_before();
         let erase = self.tool == Tool::Eraser;
-        let Some(id) = self.paint_target(p, !erase) else {
+        let Some(id) = self.paint_target(p, self.tool == Tool::Paint) else {
             self.drag = None;
             return None;
         };
@@ -1294,10 +1305,12 @@ impl Session {
         };
         if self.document.layers != drag.before.layers || self.document.guides != drag.before.guides
         {
-            let label = if self.tool == Tool::Eraser {
-                "Erase"
-            } else {
-                label
+            let label = match self.tool {
+                Tool::Eraser => "Erase",
+                Tool::Clone if self.settings.heal => "Heal",
+                Tool::Clone => "Clone",
+                Tool::Retouch => "Retouch",
+                _ => label,
             };
             self.commit(label, drag.before, drag.selection);
             self.keep_distortion();
@@ -1418,6 +1431,19 @@ impl Session {
             }) = &self.drag
             {
                 marks.push(Mark::Marquee(Rect::from_points(*start, *now)));
+            }
+        }
+        // A cross where cloning copies from.
+        if self.tool == Tool::Clone
+            && let Some((source, by)) = self.clone_from
+        {
+            let at = match (&self.drag, by) {
+                (Some(drag), Some(by)) => drag.now + by,
+                _ => source,
+            };
+            let arm = 7.0 / zoom;
+            for way in [Vec2::new(arm, 0.0), Vec2::new(0.0, arm)] {
+                marks.push(Mark::Line(at - way, at + way));
             }
         }
         if let (Tool::Reshape, Some(drag)) = (self.tool, &self.drag) {

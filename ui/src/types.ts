@@ -118,6 +118,9 @@ export type State = {
   hardness: number;
   tolerance: number;
   reshapeSize: number;
+  retouch: string;
+  strength: number;
+  heal: boolean;
   pixelSelection: boolean;
   slices: [string, number, number][];
   measures: { from: [number, number]; to: [number, number]; value: number }[];

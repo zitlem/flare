@@ -1,6 +1,7 @@
 //! Painting on bitmap objects, and selecting areas of them.
 
-use crate::Session;
+use crate::retouch::{self, Retouch};
+use crate::{Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect};
 use flare_model::{Content, Mask, Node, NodeId, Raster};
 use std::sync::Arc;
@@ -75,11 +76,22 @@ impl PixelSelection {
     }
 }
 
+/// What a stroke does to the pixels it covers.
+pub(crate) enum Ink {
+    Color([u8; 4]),
+    Erase,
+    Tone(Retouch, f64),
+    /// Copies from `offset` pixels away; with a radius, heals.
+    Copy {
+        offset: (i64, i64),
+        heal: Option<i64>,
+    },
+}
+
 /// What a brush stroke has covered so far.
 pub(crate) struct Stroke {
     node: NodeId,
-    erase: bool,
-    color: [u8; 4],
+    ink: Ink,
     /// The pixels before the stroke.
     base: Raster,
     covered: Vec<u8>,
@@ -373,18 +385,36 @@ impl Session {
             }
             flare_model::Paint::Pattern { .. } => [0, 0, 0, 255],
         };
-        // On a mask the alpha is what is hidden: the eraser adds to it, the brush takes away.
-        let (erase, color) = if self.painting_mask(id) {
-            (!erase, [0, 0, 0, 255])
-        } else {
-            (erase, color)
+        let ink = match self.tool {
+            Tool::Retouch => Ink::Tone(self.settings.retouch, self.settings.strength),
+            Tool::Clone => {
+                let Some((source, fixed)) = self.clone_from else {
+                    return;
+                };
+                // The first stroke after picking a source sets how far away it stays.
+                let by = fixed.unwrap_or(source - p);
+                self.clone_from = Some((source, Some(by)));
+                let there = to_pixels * (p + by) - to_pixels * p;
+                let radius = self.settings.brush_size / 2.0;
+                Ink::Copy {
+                    offset: (there.x.round() as i64, there.y.round() as i64),
+                    heal: self
+                        .settings
+                        .heal
+                        .then(|| (radius / 2.0).clamp(3.0, 12.0) as i64),
+                }
+            }
+            // On a mask the alpha is what is hidden: the eraser adds to it, the brush takes
+            // away.
+            _ if erase != self.painting_mask(id) => Ink::Erase,
+            _ if self.painting_mask(id) => Ink::Color([0, 0, 0, 255]),
+            _ => Ink::Color(color),
         };
         let covered = vec![0; (base.width() * base.height()) as usize];
         let at = to_pixels * p;
         self.stroke = Some(Stroke {
             node: id,
-            erase,
-            color,
+            ink,
             base,
             covered,
             last: at,
@@ -442,11 +472,18 @@ impl Session {
                 let allowed = selection.map_or(255, |s| s.at(x, y));
                 let strength = f64::from(stroke.covered[at]) / 255.0 * f64::from(allowed) / 255.0;
                 let under = stroke.base.get(x, y);
-                let out = if stroke.erase {
-                    let alpha = (f64::from(under[3]) * (1.0 - strength)).round() as u8;
-                    [under[0], under[1], under[2], alpha]
-                } else {
-                    over(under, stroke.color, strength)
+                let out = match stroke.ink {
+                    Ink::Color(color) => over(under, color, strength),
+                    Ink::Erase => {
+                        let alpha = (f64::from(under[3]) * (1.0 - strength)).round() as u8;
+                        [under[0], under[1], under[2], alpha]
+                    }
+                    Ink::Tone(mode, amount) => {
+                        retouch::tone(&stroke.base, x, y, mode, strength * amount)
+                    }
+                    Ink::Copy { offset, heal } => {
+                        retouch::copy(&stroke.base, x, y, offset, heal, strength)
+                    }
                 };
                 pixel.copy_from_slice(&out);
             });

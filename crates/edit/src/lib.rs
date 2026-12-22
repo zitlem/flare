@@ -9,6 +9,7 @@ mod distort;
 mod history;
 mod paths;
 mod pixels;
+mod retouch;
 mod snap;
 mod state;
 #[cfg(test)]
@@ -19,6 +20,7 @@ mod transform;
 pub use commands::{Align, Arrange, Command};
 pub use history::History;
 pub use pixels::{MAX_PAINT, PixelSelection};
+pub use retouch::Retouch;
 pub use state::{EditText, LayerRow, Measure, SelectionInfo, State};
 pub use tools::{Modifiers, Tool};
 
@@ -62,6 +64,12 @@ pub struct Settings {
     pub brush_size: f64,
     /// Across the area the reshape tool moves, in document units.
     pub reshape_size: f64,
+    /// What the retouch brush does.
+    pub retouch: Retouch,
+    /// How strongly it does it, 0 to 1.
+    pub strength: f64,
+    /// Whether cloning takes only detail, keeping the colors around the destination.
+    pub heal: bool,
     /// Sharpness of the brush edge, 0 to 1.
     pub hardness: f64,
     /// How different a color the fill and magic wand accept, 0 to 255.
@@ -94,6 +102,9 @@ impl Default for Settings {
             text_size: 32.0,
             brush_size: 20.0,
             reshape_size: 80.0,
+            retouch: Retouch::default(),
+            strength: 0.5,
+            heal: false,
             hardness: 0.8,
             tolerance: 32,
             grid: 10.0,
@@ -123,6 +134,9 @@ pub struct Session {
     pub(crate) snapped: Vec<(bool, f64)>,
     /// The node whose mask the paint tools work on.
     pub(crate) mask_edit: Option<NodeId>,
+    /// Where cloning copies from: the point picked, and the distance to it once painting has
+    /// started, both in document units.
+    pub(crate) clone_from: Option<(flare_model::kurbo::Point, Option<flare_model::kurbo::Vec2>)>,
     pub(crate) distorting: Option<distort::Distortion>,
     /// Counts committed changes, to tell when there is something new to save.
     pub(crate) revision: u64,
@@ -153,6 +167,7 @@ impl Session {
             anchor: None,
             snapped: Vec::new(),
             mask_edit: None,
+            clone_from: None,
             distorting: None,
             revision: 0,
             edit_text: None,

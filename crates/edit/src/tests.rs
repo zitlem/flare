@@ -631,3 +631,36 @@ fn distort_moves_one_corner_at_a_time() {
     s.run(Command::Undo);
     assert_eq!(bounds(&s, id).y0, 100.0);
 }
+
+#[test]
+fn clone_copies_from_the_picked_point_and_tone_brushes_change_brightness() {
+    let mut s = session();
+    s.set_tool(Tool::Paint);
+    s.run(Command::SetPaint {
+        size: Some(20.0),
+        hardness: Some(1.0),
+        tolerance: None,
+        reshape: None,
+        retouch: None,
+        strength: Some(1.0),
+        heal: None,
+    });
+    drag(&mut s, (50.0, 50.0), (51.0, 50.0));
+    let id = s.state().selection.map(|_| s.selection[0]).unwrap();
+    let at = |s: &Session, x, y| s.raster(id).unwrap().get(x, y);
+    let painted = at(&s, 50, 50);
+    assert!(painted[3] == 255 && at(&s, 150, 50)[3] == 0);
+    // Option-click the source, then paint 100 to the right of it.
+    s.set_tool(Tool::Clone);
+    let alt = Modifiers { alt: true, ..NONE };
+    s.pointer_down((50.0, 50.0).into(), alt, 1.0);
+    s.pointer_up((50.0, 50.0).into(), alt, 1.0);
+    drag(&mut s, (150.0, 50.0), (151.0, 50.0));
+    assert_eq!(at(&s, 150, 50), painted);
+    s.set_tool(Tool::Retouch);
+    drag(&mut s, (150.0, 50.0), (151.0, 50.0));
+    let lighter = at(&s, 150, 50);
+    assert!(lighter[0] > painted[0] && lighter[3] == 255, "{lighter:?}");
+    s.run(Command::Undo);
+    assert_eq!(at(&s, 150, 50), painted);
+}

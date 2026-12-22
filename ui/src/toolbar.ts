@@ -19,6 +19,8 @@ export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[]
   { id: "distort", name: "Distort", keys: ["'"], icon: "M5 4 L17 3 L14 17 L3 14 Z M3 3 h3 v3 h-3 Z" },
   { id: "paint", name: "Paint on bitmap", keys: ["j"], icon: "M12 3 L17 8 L9 16 H4 V11 Z M9 6 L14 11" },
   { id: "eraser", name: "Eraser", keys: ["d"], icon: "M3 13 L11 4 L17 10 L11 16 H6 Z M7 9 L13 14" },
+  { id: "clone", name: "Clone and heal (Option: pick source)", keys: ["-"], icon: "M7 3 H13 L12 9 H16 V13 H4 V9 H8 Z M4 16 H16" },
+  { id: "retouch", name: "Dodge, burn, sharpen, blur", keys: ["="], icon: "M10 3 C13 7 15 10 15 12.5 C15 19 5 19 5 12.5 C5 10 7 7 10 3 Z M10 9 V16" },
   { id: "bucket", name: "Fill", keys: ["f"], icon: "M4 9 L10 3 L16 9 L10 15 Z M17 12 C19 15 19 17 17 17 C15 17 15 15 17 12 Z" },
   { id: "marquee", name: "Select pixels: rectangle", keys: ["m"], icon: "M3 3 H6 M8 3 H12 M14 3 H17 V6 M17 8 V12 M17 14 V17 H14 M12 17 H8 M6 17 H3 V14 M3 12 V8 M3 6 V3" },
   { id: "lasso", name: "Select pixels: lasso", keys: ["l"], icon: "M10 3 C19 3 19 13 10 13 C1 13 1 3 10 3 Z M7 13 C5 15 8 17 5 18" },
