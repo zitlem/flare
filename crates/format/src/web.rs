@@ -6,6 +6,7 @@ use flare_model::kurbo::{Affine, BezPath, Point, Rect, Shape as _};
 use flare_model::{
     Blend, Cap, Color, Content, Document, Effect, Geometry, Join, Node, Paint, Stroke, TextAlign,
 };
+use flare_model::{bevel_sides, surround};
 use flare_render::{Outlines, adjusted, arrowheads};
 use std::fmt::Write as _;
 
@@ -219,7 +220,7 @@ impl Svg<'_> {
             Effect::Blur { radius } => {
                 format!("<feGaussianBlur stdDeviation=\"{}\"/>", n(radius.abs()))
             }
-            Effect::Adjust { .. } => return None,
+            Effect::Adjust { .. } | Effect::Bevel { .. } => return None,
         };
         let id = self.next();
         let _ = write!(
@@ -228,6 +229,56 @@ impl Svg<'_> {
              color-interpolation-filters=\"sRGB\">{primitive}</filter>"
         );
         Some(id)
+    }
+
+    /// Lit and shaded inner edges, drawn as the renderer draws them.
+    fn bevels(&mut self, node: &Node) {
+        for effect in &node.effects {
+            let Effect::Bevel {
+                width,
+                strength,
+                angle,
+            } = *effect
+            else {
+                continue;
+            };
+            let shape = match &node.content {
+                Content::Shape { style, .. } | Content::Boolean { style, .. } => {
+                    match node.outline() {
+                        Some(outline) if style.fill.is_some() => outline,
+                        _ => continue,
+                    }
+                }
+                Content::Text { text, .. } => self.text.outline(text).clone(),
+                Content::Image { .. } | Content::Bitmap { .. } => {
+                    node.local_box().unwrap_or_default().to_path(0.1)
+                }
+                Content::Group { .. } | Content::Instance { .. } => continue,
+            };
+            let (clip, blur) = (self.next(), self.next());
+            let _ = write!(
+                self.definitions,
+                "<clipPath id=\"{clip}\"><path d=\"{}\"/></clipPath>\
+                 <filter id=\"{blur}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\
+                 <feGaussianBlur stdDeviation=\"{}\"/></filter>",
+                shape.to_svg(),
+                n(width.abs() / 2.0),
+            );
+            let frame = surround(&shape, width).to_svg();
+            let _ = write!(self.body, "<g clip-path=\"url(#{clip})\">");
+            for (shift, color) in bevel_sides(width, strength, angle) {
+                let _ = write!(
+                    self.body,
+                    "<g filter=\"url(#{blur})\"><path d=\"{frame}\" transform=\"translate({} {})\" \
+                     fill-rule=\"evenodd\" fill=\"{}\" fill-opacity=\"{}\"/></g>",
+                    n(shift.x),
+                    n(shift.y),
+                    hex(color),
+                    n(alpha(color)),
+                );
+            }
+            self.body.push_str("</g>");
+        }
     }
 
     fn picture(&mut self, image: &flare_model::ImageSpec) -> Result<(), Error> {
@@ -376,6 +427,7 @@ impl Svg<'_> {
                 }
             }
         }
+        self.bevels(node);
         for _ in 0..open {
             self.body.push_str("</g>");
         }
@@ -559,6 +611,23 @@ pub fn css(node: &Node) -> String {
                 n(blur.abs() * 2.0),
                 css_color(color)
             )),
+            Effect::Bevel {
+                width,
+                strength,
+                angle,
+            } => Some(
+                bevel_sides(width, strength, angle)
+                    .map(|(shift, color)| {
+                        format!(
+                            "inset {}px {}px {}px {}",
+                            n(shift.x),
+                            n(shift.y),
+                            n(width.abs()),
+                            css_color(color)
+                        )
+                    })
+                    .join(", "),
+            ),
             _ => None,
         })
         .collect();

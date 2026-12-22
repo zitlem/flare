@@ -1,6 +1,6 @@
 //! How objects are painted.
 
-use kurbo::Point;
+use kurbo::{BezPath, Point, Shape as _, Vec2};
 use serde::{Deserialize, Serialize};
 
 /// Straight (not premultiplied) RGBA.
@@ -201,6 +201,15 @@ pub enum Effect {
         /// Amount.
         radius: f64,
     },
+    /// A raised edge: light along one side of the inside and shade along the other.
+    Bevel {
+        /// How far in from the edge it reaches.
+        width: f64,
+        /// From 0 (none) to 1 (pure white and black).
+        strength: f64,
+        /// Where the light comes from, in degrees anticlockwise from the right.
+        angle: f64,
+    },
     /// Changes to the object's colors, each from -1 to 1 with 0 leaving them alone.
     Adjust {
         /// Darker or lighter.
@@ -219,9 +228,29 @@ impl Effect {
             Effect::Shadow { dx, dy, blur, .. } => dx.abs().max(dy.abs()) + blur.abs() * 3.0,
             Effect::Glow { blur, .. } => blur.abs() * 3.0,
             Effect::Blur { radius } => radius.abs() * 3.0,
-            Effect::Adjust { .. } => 0.0,
+            Effect::Adjust { .. } | Effect::Bevel { .. } => 0.0,
         }
     }
+}
+
+/// One side of a bevel: what to shift the object's surround by, and its color. Painted with
+/// [`surround`], blurred and clipped to the object, the surround shows as a soft inner edge.
+pub fn bevel_sides(width: f64, strength: f64, angle: f64) -> [(Vec2, Color); 2] {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let toward_light = Vec2::new(cos, -sin) * width.abs();
+    let a = (strength.clamp(0.0, 1.0) * 255.0).round() as u8;
+    [
+        (-toward_light, Color([255, 255, 255, a])),
+        (toward_light, Color([0, 0, 0, a])),
+    ]
+}
+
+/// A large box with the outline cut out of it (fill with the even-odd rule).
+pub fn surround(outline: &BezPath, width: f64) -> BezPath {
+    let margin = width.abs() * 4.0 + 8.0;
+    let mut path = outline.bounding_box().inflate(margin, margin).to_path(0.1);
+    path.extend(outline.iter());
+    path
 }
 
 /// Fill and outline.

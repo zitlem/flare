@@ -13,10 +13,13 @@ use flare_model::{
     Blend, Cap, Color, Content, Document, Effect, Join, Node, NodeId, Paint, Stroke, Style,
     TextSpec, arrow_size,
 };
+use flare_model::{bevel_sides, surround};
 use std::collections::HashMap;
 use std::sync::Arc;
 use vello_cpu::filter_effects::{EdgeMode, Filter, FilterPrimitive};
-use vello_cpu::peniko::{self, BlendMode, Compose, Gradient, ImageQuality, ImageSampler, Mix};
+use vello_cpu::peniko::{
+    self, BlendMode, Compose, Fill, Gradient, ImageQuality, ImageSampler, Mix,
+};
 use vello_cpu::{Image, ImageSource, Pixmap, RenderContext, Resources};
 
 /// The area around the canvas, in the dark theme.
@@ -379,7 +382,7 @@ fn filter(effect: &Effect, scale: f64) -> Option<Filter> {
             std_deviation_y: soft(radius),
             edge_mode: EdgeMode::None,
         },
-        Effect::Adjust { .. } => return None,
+        Effect::Adjust { .. } | Effect::Bevel { .. } => return None,
     };
     Some(Filter::from_primitive(primitive))
 }
@@ -608,8 +611,54 @@ impl Walk<'_> {
             }
             Content::Group { .. } | Content::Instance { .. } => {}
         }
+        self.bevels(node, &outline, area, to, scale);
         self.pop(layers);
         self.drawn += 1;
+    }
+
+    /// Lit and shaded inner edges, over what was just drawn.
+    fn bevels(&mut self, node: &Node, outline: &BezPath, area: Rect, to: Affine, scale: f64) {
+        let bevels = node.effects.iter().filter_map(|e| match *e {
+            Effect::Bevel {
+                width,
+                strength,
+                angle,
+            } if width != 0.0 => Some((width, strength, angle)),
+            _ => None,
+        });
+        for (width, strength, angle) in bevels {
+            let shape = match &node.content {
+                Content::Shape { style, .. } | Content::Boolean { style, .. } => {
+                    if style.fill.is_none() {
+                        continue;
+                    }
+                    outline.clone()
+                }
+                Content::Text { text, .. } => self.text.outline(text).clone(),
+                _ => area.to_path(0.1),
+            };
+            let frame = surround(&shape, width);
+            let soft = ((width.abs() * scale / 2.0) as f32).min(500.0);
+            self.context.set_transform(to);
+            self.context.push_clip_path(&shape);
+            for (shift, c) in bevel_sides(width, strength, angle) {
+                self.context.set_transform(Affine::IDENTITY);
+                self.context.push_filter_layer(Filter::from_primitive(
+                    FilterPrimitive::GaussianBlur {
+                        std_deviation_x: soft,
+                        std_deviation_y: soft,
+                        edge_mode: EdgeMode::None,
+                    },
+                ));
+                self.context.set_transform(to * Affine::translate(shift));
+                self.context.set_fill_rule(Fill::EvenOdd);
+                self.context.set_paint(color(c));
+                self.context.fill_path(&frame);
+                self.context.set_fill_rule(Fill::NonZero);
+                self.context.pop_layer();
+            }
+            self.context.pop_clip();
+        }
     }
 
     /// The canvas color and every layer, clipped to the canvas.

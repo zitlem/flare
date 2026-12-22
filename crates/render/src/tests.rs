@@ -378,3 +378,28 @@ fn nine_slice_pieces_leave_no_seams_at_odd_zooms() {
         }
     }
 }
+
+#[test]
+fn a_bevel_lights_one_side_and_shades_the_other() {
+    let mut d = Document::new(40.0, 40.0);
+    add(&mut d, red_box(30.0, 30.0), 5.0, 5.0);
+    let id = d.layers[0].children()[0].id;
+    d.update(id, |n| {
+        n.effects = vec![Effect::Bevel {
+            width: 5.0,
+            strength: 0.8,
+            angle: 135.0,
+        }];
+    });
+    let mut r = Renderer::new();
+    draw(&mut r, Some(&d), ONE, &Screen::default());
+    let at = |x: f64, y: f64| r.pixel(x, y).unwrap().0;
+    assert!(at(20.0, 6.0)[1] > 60, "lit at the top: {:?}", at(20.0, 6.0));
+    assert!(
+        at(20.0, 33.0)[0] < 200,
+        "shaded at the bottom: {:?}",
+        at(20.0, 33.0)
+    );
+    assert_eq!(at(20.0, 20.0), RED.0, "flat in the middle");
+    assert_eq!(at(2.0, 2.0), Color::WHITE.0, "nothing outside");
+}

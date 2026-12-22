@@ -259,6 +259,7 @@ const NEW_EFFECTS: Record<string, Effect> = {
   shadow: { type: "shadow", dx: 6, dy: 6, blur: 4, color: [0, 0, 0, 128] },
   glow: { type: "glow", blur: 8, color: [255, 200, 40, 255] },
   blur: { type: "blur", radius: 4 },
+  bevel: { type: "bevel", width: 6, strength: 0.6, angle: 135 },
   adjust: { type: "adjust", brightness: 0, contrast: 0, saturation: 0 },
 };
 
@@ -286,6 +287,11 @@ function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
       box.append(row(field("Blur", effect.blur, "blur")));
     } else if (effect.type === "blur") {
       box.append(row(field("Radius", effect.radius, "radius")));
+    } else if (effect.type === "bevel") {
+      box.append(
+        row(field("Width", effect.width, "width"), field("Strength %", effect.strength, "strength", 100)),
+        row(field("Light angle", effect.angle, "angle")),
+      );
     } else {
       box.append(
         row(field("Bright %", effect.brightness, "brightness", 100), field("Contrast %", effect.contrast, "contrast", 100)),

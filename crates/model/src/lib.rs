@@ -21,7 +21,8 @@ pub use library::{SavedStyle, Shown};
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
 pub use pages::Page;
 pub use raster::{Raster, TILE};
-pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, Style, arrow_size};
+pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, Style};
+pub use style::{arrow_size, bevel_sides, surround};
 
 use kurbo::{Affine, Point, Rect};
 use serde::{Deserialize, Serialize};

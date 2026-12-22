@@ -41,6 +41,7 @@ export type Effect =
   | { type: "shadow"; dx: number; dy: number; blur: number; color: Color }
   | { type: "glow"; blur: number; color: Color }
   | { type: "blur"; radius: number }
+  | { type: "bevel"; width: number; strength: number; angle: number }
   | { type: "adjust"; brightness: number; contrast: number; saturation: number };
 
 export type Selection = {
