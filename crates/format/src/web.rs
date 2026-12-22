@@ -297,9 +297,26 @@ impl Svg<'_> {
                 self.path(&glyphs, style.fill.as_ref(), style.stroke.as_ref(), area);
             }
             Content::Image { image } => self.picture(image)?,
-            Content::Group { children, .. } => {
-                for child in children {
+            Content::Group { .. } => {
+                let clip = node.clip_path().map(|path| {
+                    let id = self.next();
+                    let d = path.to_svg();
+                    let _ = write!(
+                        self.definitions,
+                        "<clipPath id=\"{id}\"><path d=\"{d}\"/></clipPath>"
+                    );
+                    let _ = write!(self.body, "<g clip-path=\"url(#{id})\">");
+                });
+                for child in node.painted_children() {
                     self.node(child)?;
+                }
+                if clip.is_some() {
+                    self.body.push_str("</g>");
+                }
+            }
+            Content::Instance { shown, .. } => {
+                for layer in shown.0.iter() {
+                    self.node(layer)?;
                 }
             }
         }

@@ -357,3 +357,51 @@ fn each_page_keeps_its_own_objects() {
     assert_eq!(s.document().page_count(), 1);
     assert!(s.document().node(a).is_some());
 }
+
+#[test]
+fn symbols_are_made_placed_edited_and_broken_apart() {
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (20.0, 30.0), (40.0, 50.0));
+    s.set_tool(Tool::Select);
+    s.run(Command::MakeSymbol { name: "Box".into() });
+    let first = s.selection()[0];
+    assert_eq!(bounds(&s, first), Rect::new(20.0, 30.0, 40.0, 50.0));
+    let symbol = s.document().symbols()[0].0;
+    s.run(Command::PlaceSymbol { symbol });
+    let second = s.selection()[0];
+    // Double click opens the symbol; changing it changes both instances.
+    s.double_click(s.document().world_bounds(first).unwrap().center(), 1.0);
+    assert_eq!(s.document().symbol, Some(symbol));
+    s.run(Command::Select { id: a, add: false });
+    s.run(Command::SetWidth { value: 100.0 });
+    s.run(Command::GoToPage { index: 0 });
+    assert_eq!(bounds(&s, first).width(), 100.0);
+    assert_eq!(bounds(&s, second).width(), 100.0);
+    s.run(Command::Select {
+        id: second,
+        add: false,
+    });
+    s.run(Command::Ungroup);
+    assert!(matches!(
+        s.document().node(s.selection()[0]).unwrap().content,
+        Content::Group { .. }
+    ));
+    assert_eq!(bounds(&s, s.selection()[0]).width(), 100.0);
+}
+
+#[test]
+fn a_mask_hides_what_is_outside_it_in_one_step() {
+    let mut s = session();
+    draw(&mut s, Tool::Rect, (0.0, 0.0), (100.0, 100.0));
+    draw(&mut s, Tool::Ellipse, (0.0, 0.0), (50.0, 50.0));
+    s.set_tool(Tool::Select);
+    s.run(Command::SelectAll);
+    let steps = s.history.labels().1;
+    s.run(Command::MakeMask);
+    assert_eq!(s.history.labels().1, steps + 1);
+    let group = s.selection()[0];
+    assert_eq!(bounds(&s, group), Rect::new(0.0, 0.0, 50.0, 50.0));
+    assert_eq!(s.document().hit(Point::new(75.0, 75.0), 1.0, None), None);
+    s.run(Command::Ungroup);
+    assert_eq!(s.selection().len(), 2);
+}

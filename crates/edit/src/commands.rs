@@ -172,6 +172,27 @@ pub enum Command {
     SetMaster {
         value: bool,
     },
+    /// Groups the selection with the front object cutting out the rest.
+    MakeMask,
+    /// Turns the selection into a symbol and leaves an instance in its place.
+    MakeSymbol {
+        name: String,
+    },
+    PlaceSymbol {
+        symbol: u32,
+    },
+    SaveStyle {
+        name: String,
+    },
+    ApplyStyle {
+        id: u32,
+    },
+    RedefineStyle {
+        id: u32,
+    },
+    DeleteStyle {
+        id: u32,
+    },
     Select {
         id: NodeId,
         add: bool,
@@ -292,6 +313,39 @@ impl Session {
             }
             Command::Paste => self.paste(),
             Command::Group => self.group(None),
+            Command::MakeMask => self.make_mask(),
+            Command::MakeSymbol { name } => self.make_symbol(&name),
+            Command::PlaceSymbol { symbol } => self.place_symbol(symbol),
+            Command::SaveStyle { name } => self.edit("Save style", |s| {
+                let Some(node) = s
+                    .selection
+                    .first()
+                    .and_then(|&id| s.document.node(id))
+                    .cloned()
+                else {
+                    return false;
+                };
+                let style = s.document.save_style(&name, &node);
+                s.document.apply_style(style, node.id)
+            }),
+            Command::ApplyStyle { id } => self.edit("Apply style", |s| {
+                let mut changed = false;
+                for node in s.selection.clone() {
+                    changed |= s.document.apply_style(id, node);
+                }
+                changed
+            }),
+            Command::RedefineStyle { id } => self.edit("Redefine style", |s| {
+                let node = s
+                    .selection
+                    .first()
+                    .and_then(|&n| s.document.node(n))
+                    .cloned();
+                node.is_some_and(|node| s.document.redefine_style(id, &node))
+            }),
+            Command::DeleteStyle { id } => {
+                self.edit("Delete style", |s| s.document.delete_style(id))
+            }
             Command::Combine { op } => self.group(Some(op)),
             Command::OutlineStroke => self.outline_stroke(),
             Command::ConvertToPath => {}
@@ -563,6 +617,7 @@ impl Session {
                 self.cancel();
                 self.finish_pen();
                 if self.document.go_to_page(index) {
+                    self.document.relink();
                     self.leave_page();
                 }
             }
@@ -662,7 +717,7 @@ impl Session {
     }
 
     /// Forgets what referred to the page that was left.
-    fn leave_page(&mut self) {
+    pub(crate) fn leave_page(&mut self) {
         self.selection.clear();
         self.scope = None;
         self.anchor = None;
@@ -951,6 +1006,16 @@ impl Session {
             numbers.insert(old, new);
         }
         nodes.iter_mut().for_each(|n| renumber(n, &numbers));
+        // Instances of symbols this document does not have come across as groups.
+        let known: Vec<u32> = self.document.symbols().iter().map(|s| s.0).collect();
+        for node in &mut nodes {
+            if let Content::Instance { symbol, shown } = &node.content
+                && (!known.contains(symbol) || self.document.would_loop(*symbol))
+            {
+                let (layers, transform) = (shown.0.clone(), node.transform);
+                *node = self.document.break_apart(&layers, transform);
+            }
+        }
         self.place("Paste", nodes);
     }
 
@@ -1104,6 +1169,20 @@ impl Session {
                         }
                         changed = true;
                     }
+                    Some(Node {
+                        content: Content::Instance { ref shown, .. },
+                        transform,
+                        ..
+                    }) => {
+                        // An instance becomes an ordinary group of its own.
+                        let parent = s.document.parent_of(id);
+                        let index = s.document.children(parent).iter().position(|n| n.id == id);
+                        let copy = s.document.break_apart(&shown.0, transform);
+                        released.push(copy.id);
+                        s.document.remove(id);
+                        s.document.insert(parent, index, Arc::new(copy));
+                        changed = true;
+                    }
                     _ => released.push(id),
                 }
             }
@@ -1111,6 +1190,84 @@ impl Session {
             s.prune();
             changed
         });
+    }
+
+    fn make_mask(&mut self) {
+        let front = self.ordered().last().copied();
+        if self.selection.len() < 2 || !front.is_some_and(|id| self.has_area(id)) {
+            return;
+        }
+        let before = self.document.clone();
+        let selection = self.selection.clone();
+        let depth = self.history.labels().1;
+        self.group(None);
+        if self.history.labels().1 == depth {
+            return;
+        }
+        // Record the grouping and the clipping as one step.
+        self.history.pop();
+        if let [group] = self.selection[..] {
+            self.document.update(group, |n| {
+                n.clip = true;
+                n.name = "Masked group".into();
+            });
+        }
+        self.commit("Mask", before, selection);
+    }
+
+    fn make_symbol(&mut self, name: &str) {
+        self.edit("Make symbol", |s| {
+            let ids = s.ordered();
+            let Some(area) = s.selection_bounds() else {
+                return false;
+            };
+            let Some(&front) = ids.last() else {
+                return false;
+            };
+            let parent = s.document.parent_of(front);
+            let to_parent = s.document.parent_transform(front);
+            if parent.is_none() || to_parent.determinant().abs() < 1e-12 {
+                return false;
+            }
+            // The symbol's contents start at its own top left.
+            let mut nodes = Vec::new();
+            for &id in &ids {
+                let world = s.document.world_transform(id);
+                if let Some(node) = s.document.remove(id) {
+                    let mut node = node.as_ref().clone();
+                    node.transform = Affine::translate(-area.origin().to_vec2()) * world;
+                    nodes.push(Arc::new(node));
+                }
+            }
+            let name = if name.trim().is_empty() {
+                "Symbol"
+            } else {
+                name.trim()
+            };
+            let symbol = s
+                .document
+                .add_symbol(name, area.width(), area.height(), nodes);
+            let Some(mut instance) = s.document.instance(symbol) else {
+                return false;
+            };
+            instance.transform = to_parent.inverse() * Affine::translate(area.origin().to_vec2());
+            s.selection = vec![instance.id];
+            s.document.insert(parent, None, Arc::new(instance))
+        });
+    }
+
+    fn place_symbol(&mut self, symbol: u32) {
+        if self.document.would_loop(symbol) {
+            return;
+        }
+        let middle = self.middle();
+        let Some(mut instance) = self.document.instance(symbol) else {
+            return;
+        };
+        if let Some(b) = instance.local_box() {
+            instance.transform = Affine::translate((middle - b.center()).round());
+        }
+        self.place("Place symbol", vec![instance]);
     }
 
     fn has_area(&self, id: NodeId) -> bool {

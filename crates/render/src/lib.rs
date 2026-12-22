@@ -434,9 +434,22 @@ impl Walk<'_> {
                 } => Some([brightness, contrast, saturation]),
                 _ => None,
             }));
-        if let Content::Group { children, .. } = &node.content {
+        let inner = match &node.content {
+            Content::Group { .. } => Some(node.painted_children()),
+            Content::Instance { shown, .. } => Some(shown.0.as_slice()),
+            _ => None,
+        };
+        if let Some(children) = inner {
             let layers = self.push(node, scale);
+            let clip = node.clip_path();
+            if let Some(path) = &clip {
+                self.context.set_transform(to);
+                self.context.push_clip_path(path);
+            }
             children.iter().for_each(|c| self.node(c, to));
+            if clip.is_some() {
+                self.context.pop_clip();
+            }
             self.pop(layers);
         } else {
             self.leaf(node, to, scale);
@@ -499,7 +512,7 @@ impl Walk<'_> {
                     self.context.fill_rect(&crop);
                 }
             }
-            Content::Group { .. } => {}
+            Content::Group { .. } | Content::Instance { .. } => {}
         }
         self.pop(layers);
         self.drawn += 1;

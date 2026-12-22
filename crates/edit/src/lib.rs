@@ -191,6 +191,7 @@ impl Session {
 
     /// Records the document as it was before a change.
     pub(crate) fn commit(&mut self, label: &str, before: Document, selection: Vec<NodeId>) {
+        self.document.relink();
         self.history.push(label, before, selection);
         self.revision += 1;
     }

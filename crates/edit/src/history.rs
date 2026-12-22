@@ -27,6 +27,11 @@ impl History {
         self.undone.clear();
     }
 
+    /// Forgets the last step, for a change made of two.
+    pub(crate) fn pop(&mut self) {
+        self.done.pop();
+    }
+
     /// Names of the changes, oldest first, and how many of them are applied.
     pub fn labels(&self) -> (Vec<String>, usize) {
         let names = self

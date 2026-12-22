@@ -1131,6 +1131,11 @@ impl Session {
                     return;
                 };
                 match self.document.node(id).map(|n| &n.content) {
+                    Some(Content::Instance { symbol, .. }) => {
+                        // Open the symbol's page to edit every instance at once.
+                        let symbol = *symbol;
+                        self.open_symbol(symbol);
+                    }
                     Some(Content::Group { .. } | Content::Boolean { .. }) => {
                         self.scope = Some(id);
                         self.selection = self.hit(p, GRAB / zoom / 2.0).into_iter().collect();
@@ -1145,6 +1150,20 @@ impl Session {
                     }
                     _ => {}
                 }
+            }
+        }
+    }
+
+    fn open_symbol(&mut self, symbol: u32) {
+        let pages = self.document.page_count();
+        let now = self.document.page_index();
+        for index in (0..pages).filter(|&i| i != now) {
+            if self.document.go_to_page(index) {
+                if self.document.symbol == Some(symbol) {
+                    self.leave_page();
+                    return;
+                }
+                self.document.go_to_page(now);
             }
         }
     }

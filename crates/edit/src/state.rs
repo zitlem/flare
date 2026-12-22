@@ -31,6 +31,7 @@ pub struct SelectionInfo {
     pub blend: Blend,
     pub effects: Vec<Effect>,
     pub text: Option<TextSpec>,
+    pub style_id: Option<u32>,
 }
 
 /// A line of the layer list.
@@ -85,6 +86,8 @@ pub struct State {
     pub pages: Vec<String>,
     pub page: usize,
     pub master: bool,
+    pub symbols: Vec<(u32, String)>,
+    pub styles: Vec<(u32, String)>,
     /// Front first. Left out while dragging, when it cannot change.
     pub layers: Option<Vec<LayerRow>>,
     pub history: Option<Vec<String>>,
@@ -111,6 +114,7 @@ fn kind(node: &Node) -> &'static str {
         },
         Content::Text { .. } => "text",
         Content::Boolean { .. } => "combined",
+        Content::Instance { .. } => "symbol",
         Content::Image { .. } => "image",
         Content::Group { layer: true, .. } => "layer",
         Content::Group { .. } => "group",
@@ -118,6 +122,19 @@ fn kind(node: &Node) -> &'static str {
 }
 
 impl Session {
+    /// Page names, with the master and symbol pages marked.
+    fn page_names(&self) -> Vec<String> {
+        self.document
+            .page_list()
+            .into_iter()
+            .map(|(name, master, symbol)| match (master, symbol) {
+                (true, _) => format!("{name} ★"),
+                (_, true) => format!("◇ {name}"),
+                _ => name,
+            })
+            .collect()
+    }
+
     fn info(&self) -> Option<SelectionInfo> {
         let first = *self.selection.first()?;
         let node = self.document.node(first)?;
@@ -178,6 +195,7 @@ impl Session {
             line: stroke.cloned(),
             blend: node.blend,
             effects: node.effects.clone(),
+            style_id: node.style_id,
             text: match &node.content {
                 Content::Text { text, .. } => Some(text.clone()),
                 _ => None,
@@ -280,18 +298,16 @@ impl Session {
             width: self.document.width,
             height: self.document.height,
             background: self.document.background,
-            pages: self
-                .document
-                .page_list()
-                .into_iter()
-                .map(
-                    |(name, master)| {
-                        if master { format!("{name} ★") } else { name }
-                    },
-                )
-                .collect(),
+            pages: self.page_names(),
             page: self.document.page_index(),
             master: self.document.master,
+            symbols: self.document.symbols(),
+            styles: self
+                .document
+                .styles
+                .iter()
+                .map(|s| (s.id, s.name.clone()))
+                .collect(),
             selection: self.info(),
             fill,
             stroke: stroke_paint,

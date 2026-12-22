@@ -22,6 +22,9 @@ pub struct Page {
     pub guides: Vec<Guide>,
     /// Shown beneath every other page.
     pub master: bool,
+    /// The number of the symbol this page is the inside of.
+    #[serde(default)]
+    pub symbol: Option<u32>,
 }
 
 impl Document {
@@ -35,14 +38,17 @@ impl Document {
         self.page.min(self.others.len())
     }
 
-    /// Name and master flag of every page, in order.
-    pub fn page_list(&self) -> Vec<(String, bool)> {
+    /// Name, master flag and symbol flag of every page, in order.
+    pub fn page_list(&self) -> Vec<(String, bool, bool)> {
         let mut list: Vec<_> = self
             .others
             .iter()
-            .map(|p| (p.name.clone(), p.master))
+            .map(|p| (p.name.clone(), p.master, p.symbol.is_some()))
             .collect();
-        list.insert(self.page_index(), (self.page_name.clone(), self.master));
+        list.insert(
+            self.page_index(),
+            (self.page_name.clone(), self.master, self.symbol.is_some()),
+        );
         list
     }
 
@@ -56,6 +62,7 @@ impl Document {
             layers: self.layers.clone(),
             guides: self.guides.clone(),
             master: self.master,
+            symbol: self.symbol,
         }
     }
 
@@ -67,6 +74,7 @@ impl Document {
         self.layers = page.layers;
         self.guides = page.guides;
         self.master = page.master;
+        self.symbol = page.symbol;
     }
 
     /// Makes another page the current one. Returns false if nothing changes.
@@ -95,6 +103,7 @@ impl Document {
         self.layers = vec![Arc::new(layer)];
         self.guides.clear();
         self.master = false;
+        self.symbol = None;
     }
 
     /// Copies the current page, with new numbers for its objects.
@@ -111,6 +120,7 @@ impl Document {
         self.page_name = format!("{} copy", self.page_name);
         self.layers = layers;
         self.master = false;
+        self.symbol = None;
     }
 
     /// Removes the current page, unless it is the only one.
@@ -136,8 +146,11 @@ impl Document {
         self.master = master;
     }
 
-    /// Layers of the master page, when it is not the current one.
+    /// Layers of the master page, when it is not the current one. Symbols stand alone.
     pub fn master_layers(&self) -> &[Arc<Node>] {
+        if self.symbol.is_some() {
+            return &[];
+        }
         self.others
             .iter()
             .find(|p| p.master)

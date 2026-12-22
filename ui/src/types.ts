@@ -64,6 +64,7 @@ export type Selection = {
   blend: string;
   effects: Effect[];
   text: TextSpec | null;
+  styleId: number | null;
 };
 
 export type LayerRow = {
@@ -91,6 +92,8 @@ export type State = {
   pages: string[];
   page: number;
   master: boolean;
+  symbols: [number, string][];
+  styles: [number, string][];
   selection: Selection | null;
   fill: Paint | null;
   stroke: Paint | null;

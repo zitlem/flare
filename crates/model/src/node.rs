@@ -1,6 +1,6 @@
 //! One thing in the document.
 
-use crate::{Blend, BoolOp, Cache, Effect, Geometry, NodeId, Style};
+use crate::{Blend, BoolOp, Cache, Effect, Geometry, NodeId, Shown, Style};
 use kurbo::{Affine, BezPath, ParamCurveNearest as _, Point, Rect, Shape as _};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -92,6 +92,14 @@ pub enum Content {
         #[serde(skip)]
         cache: Cache,
     },
+    /// A symbol shown here.
+    Instance {
+        /// Which symbol.
+        symbol: u32,
+        /// The symbol's layers.
+        #[serde(skip)]
+        shown: Shown,
+    },
     /// Several nodes handled as one. A layer is a group at the top.
     Group {
         /// Back to front.
@@ -137,6 +145,12 @@ pub struct Node {
     /// Live effects, applied in order.
     #[serde(default)]
     pub effects: Vec<Effect>,
+    /// For a group: the front child cuts out the others instead of being painted.
+    #[serde(default)]
+    pub clip: bool,
+    /// The saved style this look came from.
+    #[serde(default)]
+    pub style_id: Option<u32>,
     /// What it is.
     pub content: Content,
 }
@@ -153,6 +167,8 @@ impl Node {
             transform: Affine::IDENTITY,
             blend: Blend::default(),
             effects: Vec::new(),
+            clip: false,
+            style_id: None,
             content,
         }
     }
@@ -207,6 +223,22 @@ impl Node {
         }
     }
 
+    /// The outline that cuts out a clipping group, in the group's own coordinates.
+    pub fn clip_path(&self) -> Option<BezPath> {
+        let mask = self.children().last().filter(|_| self.clip)?;
+        mask.outline().map(|o| mask.transform * o)
+    }
+
+    /// The children that are painted: all but the mask of a clipping group.
+    pub fn painted_children(&self) -> &[Arc<Node>] {
+        let all = self.children();
+        if self.clip_path().is_some() {
+            &all[..all.len() - 1]
+        } else {
+            all
+        }
+    }
+
     /// Forgets a computed outline, after something inside has changed.
     pub(crate) fn invalidate(&mut self) {
         if let Content::Boolean { cache, .. } = &mut self.content {
@@ -225,6 +257,14 @@ impl Node {
             }
             Content::Image { image } => Some(Rect::new(0.0, 0.0, image.width, image.height)),
             Content::Boolean { .. } => self.outline().map(|o| o.bounding_box()),
+            Content::Instance { shown, .. } => shown
+                .0
+                .iter()
+                .filter_map(|c| c.bounds(Affine::IDENTITY))
+                .reduce(|a, b| a.union(b)),
+            Content::Group { .. } if self.clip_path().is_some() => {
+                self.clip_path().map(|p| p.bounding_box())
+            }
             Content::Group { children, .. } => children
                 .iter()
                 .filter_map(|c| c.bounds(Affine::IDENTITY))
@@ -240,6 +280,14 @@ impl Node {
             Content::Shape { .. } | Content::Boolean { .. } => {
                 self.outline().map(|o| (to_world * o).bounding_box())
             }
+            Content::Group { .. } if self.clip_path().is_some() => {
+                self.clip_path().map(|p| (to_world * p).bounding_box())
+            }
+            Content::Instance { shown, .. } => shown
+                .0
+                .iter()
+                .filter_map(|c| c.bounds(to_world))
+                .reduce(|a, b| a.union(b)),
             Content::Group { children, .. } => children
                 .iter()
                 .filter_map(|c| c.bounds(to_world))
@@ -268,7 +316,20 @@ impl Node {
                         .segments()
                         .any(|s| s.nearest(point, 0.1).distance_sq <= reach * reach)
             }
-            Content::Group { children, .. } => children
+            Content::Group { .. } => {
+                // Nothing outside the mask can be touched.
+                if self
+                    .clip_path()
+                    .is_some_and(|p| (to_world * p).winding(point) == 0)
+                {
+                    return false;
+                }
+                self.painted_children()
+                    .iter()
+                    .any(|c| c.visible && c.hit(point, tolerance, to_world))
+            }
+            Content::Instance { shown, .. } => shown
+                .0
                 .iter()
                 .any(|c| c.visible && c.hit(point, tolerance, to_world)),
             _ => {

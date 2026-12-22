@@ -7,6 +7,7 @@
 
 mod boolean;
 mod geometry;
+mod library;
 mod node;
 mod pages;
 pub mod sample;
@@ -15,6 +16,7 @@ mod style;
 pub use boolean::{BoolOp, Cache};
 pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use kurbo;
+pub use library::{SavedStyle, Shown};
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
 pub use pages::Page;
 pub use style::{Blend, Cap, Color, Effect, GradientStop, Join, Paint, Stroke, Style, arrow_size};
@@ -79,6 +81,12 @@ pub struct Document {
     /// Where the current page belongs among them.
     #[serde(default)]
     page: usize,
+    /// Set when the current page is the inside of a symbol.
+    #[serde(default)]
+    pub symbol: Option<u32>,
+    /// Looks saved under names.
+    #[serde(default)]
+    pub styles: Vec<SavedStyle>,
     /// Placed pictures by number. Saved beside the description, not inside it.
     #[serde(skip)]
     pub images: BTreeMap<u32, Arc<ImageAsset>>,
@@ -111,6 +119,8 @@ impl Document {
             master: false,
             others: Vec::new(),
             page: 0,
+            symbol: None,
+            styles: Vec::new(),
             images: BTreeMap::new(),
         };
         let layer = document.new_node("Layer 1", Content::layer(Vec::new()));
@@ -338,6 +348,7 @@ impl Document {
                 .retain(|l| matches!(l.content, Content::Group { .. }));
         }
         self.page = self.page.min(self.others.len());
+        self.relink();
         self.width = usable_size(self.width);
         self.height = usable_size(self.height);
         // Only groups can be layers.

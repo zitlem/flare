@@ -172,7 +172,7 @@ export function properties(state: State, run: Run, fonts: string[]): Node[] {
     if (stroke && s?.line) editor.append(...lineStyle(s.line, run));
     out.push(editor);
   }
-  if (s) out.push(appearance(s.blend, s.effects, run));
+  if (s) out.push(appearance(s.blend, s.effects, run), savedStyles(state, s.styleId, run));
   return out;
 }
 
@@ -272,4 +272,28 @@ function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
   });
   box.append(row(select(BLENDS.map((b) => [b, `Blend: ${label(b)}`]), blend, (b) => run({ cmd: "setBlend", blend: b }))));
   return box;
+}
+
+/** Looks saved under names: choose one to apply, or save and redefine from the selection. */
+function savedStyles(state: State, linked: number | null, run: Run): HTMLElement {
+  const name = h("input", { type: "text", placeholder: "New style name" });
+  const save = () => name.value.trim() && run({ cmd: "saveStyle", name: name.value.trim() });
+  name.addEventListener("keydown", (e) => e.key === "Enter" && save());
+  return h(
+    "section",
+    {},
+    h("h3", {}, "Saved style"),
+    state.styles.length > 0 &&
+      select(
+        [["", "None"], ...state.styles.map(([id, label]) => [String(id), label] as [string, string])],
+        String(linked ?? ""),
+        (id) => id && run({ cmd: "applyStyle", id: Number(id) }),
+      ),
+    linked !== null &&
+      row(
+        button("Update style", "Give every object using it this look", () => run({ cmd: "redefineStyle", id: linked })),
+        button("Delete style", "Objects keep their look", () => run({ cmd: "deleteStyle", id: linked })),
+      ),
+    row(name, button("Save", "Save this look as a style", save)),
+  );
 }

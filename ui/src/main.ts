@@ -183,10 +183,16 @@ function showPages(state: State) {
   );
 }
 
+async function makeSymbol() {
+  if (!current()?.state?.selection) return void (status.textContent = "Select something first.");
+  const answer = await ask("Make symbol", [{ key: "name", label: "Name", value: "Symbol", type: "text" }]);
+  if (answer) run({ cmd: "makeSymbol", name: answer.name });
+}
+
 async function renamePage() {
   const state = current()?.state;
   if (!state) return;
-  const name = state.pages[state.page].replace(/ ★$/, "");
+  const name = state.pages[state.page].replace(/^◇ | ★$/g, "");
   const answer = await ask("Rename page", [{ key: "name", label: "Name", value: name, type: "text" }]);
   if (answer) run({ cmd: "renamePage", name: answer.name.trim() });
 }
@@ -605,6 +611,13 @@ const commands: Record<string, () => void> = {
   "trim-canvas": command({ cmd: "trimCanvas" }),
   "add-layer": command({ cmd: "addLayer" }),
   "add-page": command({ cmd: "addPage" }),
+  "make-mask": command({ cmd: "makeMask" }),
+  "make-symbol": () => void makeSymbol().catch(report),
+  "place-symbol": () => {
+    const symbols = current()?.state?.symbols ?? [];
+    if (!symbols.length) return void (status.textContent = "There are no symbols yet.");
+    popup(innerWidth / 2 - 80, 80, symbols.map(([symbol, name]) => [name, () => void run({ cmd: "placeSymbol", symbol })]));
+  },
   "add-sublayer": command({ cmd: "addSublayer" }),
   "delete-row": () => {
     const active = current()?.layers?.find((r) => r.active);
