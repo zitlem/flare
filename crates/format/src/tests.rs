@@ -111,3 +111,47 @@ fn damaged_files_do_not_panic() {
         let _ = open(bytes, "x.fl.png");
     }
 }
+
+#[test]
+fn webp_and_gif_keep_the_size() {
+    for out in [webp(&preview()).unwrap(), gif(&preview()).unwrap()] {
+        let back = decode(out).unwrap();
+        assert_eq!((back.width, back.height), (2, 1));
+    }
+}
+
+#[test]
+fn svg_holds_shapes_gradients_effects_and_pictures() {
+    use flare_model::Effect;
+    let mut d = drawing();
+    let id = d.layers[0].children()[0].id;
+    d.update(id, |n| {
+        n.effects = vec![Effect::Blur { radius: 2.0 }];
+        n.opacity = 0.5;
+    });
+    let out = svg(&d, &mut flare_render::NoText).unwrap();
+    assert!(out.starts_with("<svg xmlns"));
+    for part in [
+        "linearGradient",
+        "feGaussianBlur",
+        "data:image/png;base64,",
+        "opacity=\"0.5\"",
+    ] {
+        assert!(out.contains(part), "{part}");
+    }
+    assert_eq!(out.matches("<g").count(), out.matches("</g>").count());
+}
+
+#[test]
+fn css_describes_a_box() {
+    let d = sample::scene(200.0, 100.0, 1);
+    let out = css(&d.layers[0].children()[0]);
+    for part in [
+        "width: ",
+        "border-radius: ",
+        "background: linear-gradient(90deg, ",
+        "border: 3px solid ",
+    ] {
+        assert!(out.contains(part), "{part} in {out}");
+    }
+}

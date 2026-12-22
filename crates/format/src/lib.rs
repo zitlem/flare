@@ -9,6 +9,9 @@
 
 #[cfg(test)]
 mod tests;
+mod web;
+
+pub use web::{css, svg};
 
 use flare_model::{Content, Document, ImageAsset, ImageSpec, Node, kurbo::Rect};
 use serde::{Deserialize, Serialize};
@@ -117,6 +120,34 @@ pub fn jpeg(pixels: &Pixels, quality: u8) -> Result<Vec<u8>, Error> {
             pixels.width,
             pixels.height,
             image::ExtendedColorType::Rgb8,
+        )
+        .map_err(error)?;
+    Ok(out)
+}
+
+/// Writes pixels as a lossless WebP.
+pub fn webp(pixels: &Pixels) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut out)
+        .encode(
+            &pixels.rgba,
+            pixels.width,
+            pixels.height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(error)?;
+    Ok(out)
+}
+
+/// Writes pixels as a GIF, which holds at most 256 colors.
+pub fn gif(pixels: &Pixels) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    image::codecs::gif::GifEncoder::new(&mut out)
+        .encode(
+            &pixels.rgba,
+            pixels.width,
+            pixels.height,
+            image::ExtendedColorType::Rgba8,
         )
         .map_err(error)?;
     Ok(out)

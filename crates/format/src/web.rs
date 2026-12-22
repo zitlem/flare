@@ -1,0 +1,509 @@
+//! SVG and CSS, for using a drawing on the web.
+
+use crate::{Error, Pixels};
+use base64::Engine as _;
+use flare_model::kurbo::{Affine, BezPath, Point, Rect, Shape as _};
+use flare_model::{
+    Blend, Cap, Color, Content, Document, Effect, Geometry, Join, Node, Paint, Stroke, TextAlign,
+};
+use flare_render::{Outlines, adjusted, arrowheads};
+use std::fmt::Write as _;
+
+/// A number without needless digits.
+fn n(v: f64) -> String {
+    let v = (v * 1000.0).round() / 1000.0;
+    if v == 0.0 { "0".into() } else { format!("{v}") }
+}
+
+fn hex(Color([r, g, b, _]): Color) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+fn alpha(c: Color) -> f64 {
+    f64::from(c.0[3]) / 255.0
+}
+
+/// A CSS color.
+fn css_color(c: Color) -> String {
+    match c.0 {
+        [_, _, _, 255] => hex(c),
+        [r, g, b, _] => format!("rgba({r}, {g}, {b}, {})", n(alpha(c))),
+    }
+}
+
+fn blend_name(blend: Blend) -> Option<&'static str> {
+    Some(match blend {
+        Blend::Normal => return None,
+        Blend::Multiply => "multiply",
+        Blend::Screen => "screen",
+        Blend::Overlay => "overlay",
+        Blend::Darken => "darken",
+        Blend::Lighten => "lighten",
+        Blend::ColorDodge => "color-dodge",
+        Blend::ColorBurn => "color-burn",
+        Blend::HardLight => "hard-light",
+        Blend::SoftLight => "soft-light",
+        Blend::Difference => "difference",
+        Blend::Exclusion => "exclusion",
+        Blend::Hue => "hue",
+        Blend::Saturation => "saturation",
+        Blend::Color => "color",
+        Blend::Luminosity => "luminosity",
+    })
+}
+
+struct Svg<'a> {
+    document: &'a Document,
+    text: &'a mut dyn Outlines,
+    definitions: String,
+    body: String,
+    count: u32,
+    adjust: Vec<[f64; 3]>,
+}
+
+impl Svg<'_> {
+    fn next(&mut self) -> String {
+        self.count += 1;
+        format!("f{}", self.count)
+    }
+
+    fn color(&self, c: Color) -> Color {
+        adjusted(c, &self.adjust)
+    }
+
+    /// The `fill` or `stroke` attributes for a paint; gradient points are fractions of `area`.
+    fn paint(&mut self, attribute: &str, paint: &Paint, area: Rect) -> String {
+        match paint {
+            Paint::Solid { color } => {
+                let color = self.color(*color);
+                let mut out = format!(" {attribute}=\"{}\"", hex(color));
+                if color.0[3] < 255 {
+                    let _ = write!(out, " {attribute}-opacity=\"{}\"", n(alpha(color)));
+                }
+                out
+            }
+            Paint::Linear { from, to, stops } | Paint::Radial { from, to, stops } => {
+                let id = self.next();
+                let at = |f: Point| {
+                    Point::new(area.x0 + f.x * area.width(), area.y0 + f.y * area.height())
+                };
+                let (a, b) = (at(*from), at(*to));
+                let (tag, geometry) = if matches!(paint, Paint::Linear { .. }) {
+                    let line = format!(
+                        "x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\"",
+                        n(a.x),
+                        n(a.y),
+                        n(b.x),
+                        n(b.y)
+                    );
+                    ("linearGradient", line)
+                } else {
+                    let circle = format!(
+                        "cx=\"{}\" cy=\"{}\" r=\"{}\"",
+                        n(a.x),
+                        n(a.y),
+                        n(a.distance(b))
+                    );
+                    ("radialGradient", circle)
+                };
+                let mut sorted = stops.clone();
+                sorted.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+                let mut list = String::new();
+                for stop in sorted {
+                    let color = self.color(stop.color);
+                    let _ = write!(
+                        list,
+                        "<stop offset=\"{}\" stop-color=\"{}\" stop-opacity=\"{}\"/>",
+                        n(stop.offset),
+                        hex(color),
+                        n(alpha(color)),
+                    );
+                }
+                let _ = write!(
+                    self.definitions,
+                    "<{tag} id=\"{id}\" gradientUnits=\"userSpaceOnUse\" {geometry}>{list}</{tag}>"
+                );
+                format!(" {attribute}=\"url(#{id})\"")
+            }
+        }
+    }
+
+    fn path(&mut self, path: &BezPath, fill: Option<&Paint>, stroke: Option<&Stroke>, area: Rect) {
+        let mut attributes = match fill {
+            Some(paint) => self.paint("fill", paint, area),
+            None => " fill=\"none\"".into(),
+        };
+        let stroke = stroke.filter(|s| s.width > 0.0);
+        if let Some(s) = stroke {
+            attributes += &self.paint("stroke", &s.paint, area);
+            let cap = match s.cap {
+                Cap::Butt => "butt",
+                Cap::Round => "round",
+                Cap::Square => "square",
+            };
+            let join = match s.join {
+                Join::Miter => "miter",
+                Join::Round => "round",
+                Join::Bevel => "bevel",
+            };
+            let _ = write!(
+                attributes,
+                " stroke-width=\"{}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\"",
+                n(s.width),
+            );
+            if let Some([on, off]) = s.dash {
+                let _ = write!(attributes, " stroke-dasharray=\"{} {}\"", n(on), n(off));
+            }
+        }
+        let _ = write!(self.body, "<path d=\"{}\"{attributes}/>", path.to_svg());
+        if let Some(s) = stroke.filter(|s| s.start_arrow || s.end_arrow) {
+            let paint = self.paint("fill", &s.paint, area);
+            let _ = write!(
+                self.body,
+                "<path d=\"{}\"{paint}/>",
+                arrowheads(path, s).to_svg()
+            );
+        }
+    }
+
+    fn filter(&mut self, effect: &Effect) -> Option<String> {
+        let drop = |dx: f64, dy: f64, blur: f64, c: Color| {
+            format!(
+                "<feDropShadow dx=\"{}\" dy=\"{}\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\"/>",
+                n(dx),
+                n(dy),
+                n(blur.abs()),
+                hex(c),
+                n(alpha(c)),
+            )
+        };
+        let primitive = match *effect {
+            Effect::Shadow {
+                dx,
+                dy,
+                blur,
+                color,
+            } => drop(dx, dy, blur, color),
+            Effect::Glow { blur, color } => drop(0.0, 0.0, blur, color),
+            Effect::Blur { radius } => {
+                format!("<feGaussianBlur stdDeviation=\"{}\"/>", n(radius.abs()))
+            }
+            Effect::Adjust { .. } => return None,
+        };
+        let id = self.next();
+        let _ = write!(
+            self.definitions,
+            "<filter id=\"{id}\" x=\"-100%\" y=\"-100%\" width=\"300%\" height=\"300%\" \
+             color-interpolation-filters=\"sRGB\">{primitive}</filter>"
+        );
+        Some(id)
+    }
+
+    fn picture(&mut self, image: &flare_model::ImageSpec) -> Result<(), Error> {
+        let Some(asset) = self.document.images.get(&image.image) else {
+            return Ok(());
+        };
+        let (mime, bytes) = if self.adjust.is_empty() {
+            let mime = match image::guess_format(&asset.bytes) {
+                Ok(image::ImageFormat::Jpeg) => "image/jpeg",
+                Ok(image::ImageFormat::Gif) => "image/gif",
+                Ok(image::ImageFormat::WebP) => "image/webp",
+                _ => "image/png",
+            };
+            (mime, asset.bytes.clone())
+        } else {
+            let rgba = asset
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|p| self.color(Color(*p)).0)
+                .collect();
+            let pixels = Pixels {
+                width: asset.width,
+                height: asset.height,
+                rgba,
+            };
+            ("image/png", crate::png(&pixels)?)
+        };
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        let crop = image.crop;
+        // A nested viewport shows just the cropped part.
+        let _ = write!(
+            self.body,
+            "<svg width=\"{}\" height=\"{}\" viewBox=\"{} {} {} {}\" preserveAspectRatio=\"none\">\
+             <image width=\"{}\" height=\"{}\" href=\"data:{mime};base64,{data}\"/></svg>",
+            n(image.width),
+            n(image.height),
+            n(crop.x0),
+            n(crop.y0),
+            n(crop.width()),
+            n(crop.height()),
+            asset.width,
+            asset.height,
+        );
+        Ok(())
+    }
+
+    fn node(&mut self, node: &Node) -> Result<(), Error> {
+        if !node.visible || node.opacity <= 0.0 {
+            return Ok(());
+        }
+        let adjustments = self.adjust.len();
+        self.adjust
+            .extend(node.effects.iter().filter_map(|e| match *e {
+                Effect::Adjust {
+                    brightness,
+                    contrast,
+                    saturation,
+                } => Some([brightness, contrast, saturation]),
+                _ => None,
+            }));
+        // Blending, opacity and filters wrap the placed object, so their sizes are unscaled.
+        let mut open = 0;
+        let mut wrap = String::new();
+        if let Some(mode) = blend_name(node.blend) {
+            let _ = write!(wrap, " style=\"mix-blend-mode:{mode}\"");
+        }
+        if node.opacity < 1.0 {
+            let _ = write!(wrap, " opacity=\"{}\"", n(node.opacity));
+        }
+        if !wrap.is_empty() {
+            let _ = write!(self.body, "<g{wrap}>");
+            open += 1;
+        }
+        for effect in node.effects.iter().rev() {
+            if let Some(id) = self.filter(effect) {
+                let _ = write!(self.body, "<g filter=\"url(#{id})\">");
+                open += 1;
+            }
+        }
+        if node.transform != Affine::IDENTITY {
+            let m = node.transform.as_coeffs().map(n).join(" ");
+            let _ = write!(self.body, "<g transform=\"matrix({m})\">");
+            open += 1;
+        }
+        match &node.content {
+            Content::Shape { style, .. } | Content::Boolean { style, .. } => {
+                if let Some(outline) = node.outline() {
+                    let area = outline.bounding_box();
+                    self.path(&outline, style.fill.as_ref(), style.stroke.as_ref(), area);
+                }
+            }
+            // Letters become outlines, so they look the same without the font.
+            Content::Text { text, style } => {
+                let glyphs = self.text.outline(text);
+                let area = node.local_box().unwrap_or_default();
+                self.path(&glyphs, style.fill.as_ref(), style.stroke.as_ref(), area);
+            }
+            Content::Image { image } => self.picture(image)?,
+            Content::Group { children, .. } => {
+                for child in children {
+                    self.node(child)?;
+                }
+            }
+        }
+        for _ in 0..open {
+            self.body.push_str("</g>");
+        }
+        self.adjust.truncate(adjustments);
+        Ok(())
+    }
+}
+
+/// The drawing as SVG.
+pub fn svg(document: &Document, text: &mut dyn Outlines) -> Result<String, Error> {
+    let mut svg = Svg {
+        document,
+        text,
+        definitions: String::new(),
+        body: String::new(),
+        count: 0,
+        adjust: Vec::new(),
+    };
+    let (w, h) = (n(document.width), n(document.height));
+    if document.background.0[3] > 0 {
+        let paint = svg.paint(
+            "fill",
+            &Paint::solid(document.background),
+            document.canvas(),
+        );
+        let _ = write!(svg.body, "<rect width=\"{w}\" height=\"{h}\"{paint}/>");
+    }
+    for layer in &document.layers {
+        svg.node(layer)?;
+    }
+    let definitions = if svg.definitions.is_empty() {
+        String::new()
+    } else {
+        format!("<defs>{}</defs>", svg.definitions)
+    };
+    Ok(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">{definitions}{}</svg>",
+        svg.body
+    ))
+}
+
+fn css_paint(paint: &Paint, width: f64, height: f64) -> String {
+    let stops = |stops: &[flare_model::GradientStop]| {
+        let mut sorted = stops.to_vec();
+        sorted.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+        sorted
+            .iter()
+            .map(|s| format!("{} {}%", css_color(s.color), n(s.offset * 100.0)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match paint {
+        Paint::Solid { color } => css_color(*color),
+        Paint::Linear {
+            from,
+            to,
+            stops: list,
+        } => {
+            // CSS measures the angle clockwise from "to top".
+            let angle = ((to.x - from.x) * width)
+                .atan2(-(to.y - from.y) * height)
+                .to_degrees();
+            format!("linear-gradient({}deg, {})", n(angle), stops(list))
+        }
+        Paint::Radial {
+            from,
+            to,
+            stops: list,
+        } => {
+            let radius = ((to.x - from.x) * width).hypot((to.y - from.y) * height);
+            format!(
+                "radial-gradient(circle {}px at {}% {}%, {})",
+                n(radius),
+                n(from.x * 100.0),
+                n(from.y * 100.0),
+                stops(list),
+            )
+        }
+    }
+}
+
+/// CSS that looks like an object, as far as CSS can.
+pub fn css(node: &Node) -> String {
+    let Some(area) = node.local_box() else {
+        return String::new();
+    };
+    let [a, b, c, d, ..] = node.transform.as_coeffs();
+    let (w, h) = (area.width() * a.hypot(b), area.height() * c.hypot(d));
+    let mut out = format!("width: {}px;\nheight: {}px;\n", n(w), n(h));
+    let angle = b.atan2(a).to_degrees();
+    if angle.abs() > 0.001 {
+        let _ = writeln!(out, "transform: rotate({}deg);", n(angle));
+    }
+    match &node.content {
+        Content::Text { text, style } => {
+            let _ = writeln!(
+                out,
+                "font-family: \"{}\";",
+                text.font.replace(['"', '\\'], "")
+            );
+            let _ = writeln!(out, "font-size: {}px;", n(text.size));
+            let _ = writeln!(out, "font-weight: {};", text.weight);
+            if text.italic {
+                out.push_str("font-style: italic;\n");
+            }
+            let _ = writeln!(out, "line-height: {};", n(text.line_height));
+            if text.spacing != 0.0 {
+                let _ = writeln!(out, "letter-spacing: {}px;", n(text.spacing));
+            }
+            if text.align != TextAlign::Left {
+                let align = if text.align == TextAlign::Center {
+                    "center"
+                } else {
+                    "right"
+                };
+                let _ = writeln!(out, "text-align: {align};");
+            }
+            if let Some(Paint::Solid { color }) = &style.fill {
+                let _ = writeln!(out, "color: {};", css_color(*color));
+            }
+        }
+        _ => {
+            if let Some(style) = node.style() {
+                if let Some(fill) = &style.fill {
+                    let _ = writeln!(out, "background: {};", css_paint(fill, w, h));
+                }
+                if let Some(s) = style.stroke.as_ref().filter(|s| s.width > 0.0) {
+                    let line = if s.dash.is_some() { "dashed" } else { "solid" };
+                    let color = match &s.paint {
+                        Paint::Solid { color } => *color,
+                        Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => {
+                            stops.first().map_or(Color::BLACK, |s| s.color)
+                        }
+                    };
+                    let _ = writeln!(out, "border: {}px {line} {};", n(s.width), css_color(color));
+                }
+            }
+            match &node.content {
+                Content::Shape {
+                    geometry: Geometry::Rect { radius, .. },
+                    ..
+                } if *radius > 0.0 => {
+                    let _ = writeln!(out, "border-radius: {}px;", n(*radius));
+                }
+                Content::Shape {
+                    geometry: Geometry::Ellipse { .. },
+                    ..
+                } => {
+                    out.push_str("border-radius: 50%;\n");
+                }
+                Content::Shape {
+                    geometry: Geometry::Rect { .. },
+                    ..
+                }
+                | Content::Image { .. } => {}
+                _ => out.push_str("/* This outline is not a box: copy it as SVG instead. */\n"),
+            }
+        }
+    }
+    let shadows: Vec<String> = node
+        .effects
+        .iter()
+        .filter_map(|e| match *e {
+            Effect::Shadow {
+                dx,
+                dy,
+                blur,
+                color,
+            } => Some(format!(
+                "{}px {}px {}px {}",
+                n(dx),
+                n(dy),
+                n(blur.abs() * 2.0),
+                css_color(color)
+            )),
+            Effect::Glow { blur, color } => Some(format!(
+                "0 0 {}px {}",
+                n(blur.abs() * 2.0),
+                css_color(color)
+            )),
+            _ => None,
+        })
+        .collect();
+    if !shadows.is_empty() {
+        let property = if matches!(node.content, Content::Text { .. }) {
+            "text-shadow"
+        } else {
+            "box-shadow"
+        };
+        let _ = writeln!(out, "{property}: {};", shadows.join(", "));
+    }
+    for effect in &node.effects {
+        if let Effect::Blur { radius } = effect {
+            let _ = writeln!(out, "filter: blur({}px);", n(radius.abs()));
+        }
+    }
+    if node.opacity < 1.0 {
+        let _ = writeln!(out, "opacity: {};", n(node.opacity));
+    }
+    if let Some(mode) = blend_name(node.blend) {
+        let _ = writeln!(out, "mix-blend-mode: {mode};");
+    }
+    out
+}

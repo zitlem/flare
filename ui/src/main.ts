@@ -320,25 +320,38 @@ async function exportPicture() {
   if (!doc) return;
   editor?.finish();
   const answer = await ask("Export", [
-    { key: "format", label: "PNG or JPEG", value: "png", type: "text" },
+    {
+      key: "format", label: "Format", value: "png",
+      options: [["png", "PNG"], ["jpg", "JPEG"], ["webp", "WebP (lossless)"], ["gif", "GIF"], ["svg", "SVG"]],
+    },
     { key: "scale", label: "Scale (1, 2, 3)", value: "1" },
     { key: "quality", label: "JPEG quality", value: "90" },
   ], "Export…");
   if (!answer) return;
-  const jpeg = /^\s*jpe?g\s*$/i.test(answer.format);
-  const scale = Math.min(10, Math.max(0.1, Number(answer.scale) || 1));
-  const extension = jpeg ? "jpg" : "png";
+  const extension = answer.format;
+  // SVG has no pixels to multiply.
+  const scale = extension === "svg" ? 1 : Math.min(10, Math.max(0.1, Number(answer.scale) || 1));
   const chosen = await Files.pickSave(scale === 1 ? doc.name : `${doc.name}@${scale}x`, extension);
   if (!chosen) return;
   try {
     await needFonts(doc);
     const quality = Math.round(Math.min(100, Math.max(1, Number(answer.quality) || 90)));
-    const bytes = await core.call<Uint8Array>("export", [doc.id, jpeg, scale, quality]);
+    const bytes = await core.call<Uint8Array>("export", [doc.id, extension, scale, quality]);
     await Files.writeFile(chosen.path, bytes, false);
     status.textContent = `Exported ${chosen.name}`;
   } catch (error) {
     await choose("Could not export", String(error), ["OK"]);
   }
+}
+
+async function copyAs(method: "selection_svg" | "selection_css", what: string) {
+  const doc = current();
+  if (!doc) return;
+  await needFonts(doc);
+  const text = await core.call<string>(method, [doc.id]);
+  if (!text) return void (status.textContent = "Select something to copy first.");
+  await Files.copyText(text);
+  status.textContent = `Copied ${what}`;
 }
 
 async function closeTab(id: number) {
@@ -504,6 +517,8 @@ const commands: Record<string, () => void> = {
     if (doc) void save(doc, true);
   },
   export: () => void exportPicture().catch(report),
+  "copy-svg": () => void copyAs("selection_svg", "SVG").catch(report),
+  "copy-css": () => void copyAs("selection_css", "CSS").catch(report),
   quit: () => void quit().catch(report),
   "close-tab": () => tabs.active !== null && closeTab(tabs.active),
   "zoom-in": () => zoomMiddle((z) => View.step(z, 1)),

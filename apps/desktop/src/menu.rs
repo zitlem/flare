@@ -77,6 +77,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         app,
         &edit,
         &[
+            Some(("copy-svg", "Copy as SVG", "")),
+            Some(("copy-css", "Copy CSS", "")),
             Some(("duplicate", "Duplicate", "CmdOrCtrl+D")),
             Some(("delete", "Delete", "")),
             None,

@@ -1,10 +1,15 @@
-import { h } from "./dom";
+import { h, select } from "./dom";
 
-export type Field = { key: string; label: string; value: string; type?: string };
+export type Field = { key: string; label: string; value: string; type?: string; options?: [string, string][] };
 
 /** Asks for a few values. Resolves to null when cancelled. */
 export function ask(title: string, fields: Field[], confirm = "OK"): Promise<Record<string, string> | null> {
-  const inputs = fields.map((f) => [f, h("input", { type: f.type ?? "number", value: f.value })] as const);
+  const inputs = fields.map((f) => {
+    const input = f.options
+      ? select(f.options, f.value, () => {})
+      : h("input", { type: f.type ?? "number", value: f.value });
+    return [f, input] as const;
+  });
   const dialog = h(
     "dialog",
     {},

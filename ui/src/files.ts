@@ -31,6 +31,7 @@ export const autosaveRead = async (key: string) =>
   new Uint8Array(await invoke<ArrayBuffer>("autosave_read", { key }));
 
 export const copyPicture = (data: Uint8Array) => invoke("copy_picture", data);
+export const copyText = (text: string) => invoke("copy_text", { text });
 export const quit = () => invoke("quit");
 
 /** A file name without the endings Flare and Fireworks use. */

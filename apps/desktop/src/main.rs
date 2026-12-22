@@ -33,6 +33,7 @@ fn main() {
             files::autosave_list,
             files::autosave_read,
             files::copy_picture,
+            files::copy_text,
             files::quit,
         ])
         .on_menu_event(|app, event| send(app, event.id().as_ref()))

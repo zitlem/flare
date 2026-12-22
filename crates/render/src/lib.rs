@@ -134,7 +134,7 @@ fn set_paint(context: &mut RenderContext, paint: &Paint, area: Rect) {
 }
 
 /// A color after the adjustments of the objects it is inside.
-fn adjusted(color: Color, adjust: &[[f64; 3]]) -> Color {
+pub fn adjusted(color: Color, adjust: &[[f64; 3]]) -> Color {
     let mut rgb = [color.0[0], color.0[1], color.0[2]].map(f64::from);
     for &[brightness, contrast, saturation] in adjust {
         let gray = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];

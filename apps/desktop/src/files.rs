@@ -132,10 +132,12 @@ pub async fn pick_save(
     name: String,
     extension: String,
 ) -> Result<Option<Chosen>, String> {
-    let kind = if extension == "jpg" {
-        "JPEG picture"
-    } else {
-        "PNG picture"
+    let kind = match extension.as_str() {
+        "jpg" => "JPEG picture",
+        "webp" => "WebP picture",
+        "gif" => "GIF picture",
+        "svg" => "SVG drawing",
+        _ => "PNG picture",
     };
     let last = extension.rsplit('.').next().unwrap_or("png");
     let Some(file) = app
@@ -312,6 +314,12 @@ pub async fn copy_picture(app: AppHandle, request: Request<'_>) -> Result<(), St
     }
     let image = tauri::image::Image::new(rgba, width, height);
     app.clipboard().write_image(&image).map_err(text)
+}
+
+/// Puts text, such as SVG or CSS, on the system clipboard.
+#[tauri::command]
+pub async fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    app.clipboard().write_text(text).map_err(self::text)
 }
 
 #[tauri::command]

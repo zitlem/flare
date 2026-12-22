@@ -245,11 +245,11 @@ impl Engine {
         .map_err(error)
     }
 
-    /// The drawing as a PNG, or as a JPEG on white.
+    /// The drawing in a format: "png", "jpg" (on white), "webp", "gif" or "svg".
     pub fn export(
         &mut self,
         id: u32,
-        jpeg: bool,
+        format: &str,
         scale: f64,
         quality: u8,
     ) -> Result<Vec<u8>, JsError> {
@@ -257,7 +257,11 @@ impl Engine {
             .sessions
             .get(&id)
             .ok_or_else(|| JsError::new("no such drawing"))?;
-        let matte = jpeg.then_some(Color::WHITE);
+        if format == "svg" {
+            let out = flare_format::svg(session.document(), &mut self.text).map_err(error)?;
+            return Ok(out.into_bytes());
+        }
+        let matte = (format == "jpg").then_some(Color::WHITE);
         let (width, height, rgba) = self
             .renderer
             .export(session.document(), &mut self.text, scale, matte)
@@ -267,11 +271,45 @@ impl Engine {
             height,
             rgba,
         };
-        if jpeg {
-            flare_format::jpeg(&pixels, quality).map_err(error)
-        } else {
-            flare_format::png(&pixels).map_err(error)
+        match format {
+            "jpg" => flare_format::jpeg(&pixels, quality),
+            "webp" => flare_format::webp(&pixels),
+            "gif" => flare_format::gif(&pixels),
+            _ => flare_format::png(&pixels),
         }
+        .map_err(error)
+    }
+
+    /// The selected objects as SVG, cut to their size. Empty with nothing selected.
+    pub fn selection_svg(&mut self, id: u32) -> Result<String, JsError> {
+        let Some(session) = self.sessions.get(&id) else {
+            return Ok(String::new());
+        };
+        let nodes: Vec<Node> = session
+            .selection()
+            .iter()
+            .filter_map(|&n| {
+                let mut node = session.document().node(n)?.clone();
+                node.transform = session.document().world_transform(n);
+                Some(node)
+            })
+            .collect();
+        let clipboard = Clipboard {
+            nodes,
+            images: session.document().images.clone(),
+        };
+        match cut_out(&clipboard, 0.0) {
+            Some(document) => flare_format::svg(&document, &mut self.text).map_err(error),
+            None => Ok(String::new()),
+        }
+    }
+
+    /// CSS for the first selected object.
+    pub fn selection_css(&self, id: u32) -> String {
+        self.sessions
+            .get(&id)
+            .and_then(|s| s.document().node(*s.selection().first()?))
+            .map_or_else(String::new, flare_format::css)
     }
 
     /// The last copied objects as a picture: width and height as four little-endian bytes each,
@@ -417,19 +455,14 @@ fn measure(session: &mut Session, text: &mut TextEngine) {
     }
 }
 
-/// Draws copied objects on a clear background, just large enough to hold them.
-fn picture(
-    renderer: &mut Renderer,
-    text: &mut TextEngine,
-    clipboard: &Clipboard,
-) -> Option<Pixels> {
+/// A document of just the copied objects, clear around them and `margin` larger than they are.
+fn cut_out(clipboard: &Clipboard, margin: f64) -> Option<Document> {
     let area = clipboard
         .nodes
         .iter()
         .filter_map(|n| n.bounds(Affine::IDENTITY))
         .reduce(|a, b| a.union(b))?
-        // Room for outlines.
-        .inflate(8.0, 8.0)
+        .inflate(margin, margin)
         .expand();
     let mut document = Document::new(area.width(), area.height());
     document.background = Color::CLEAR;
@@ -440,6 +473,16 @@ fn picture(
         node.transform = Affine::translate(-area.origin().to_vec2()) * node.transform;
         document.insert(Some(layer), None, std::sync::Arc::new(node));
     }
+    Some(document)
+}
+
+/// The copied objects as pixels, with room for outlines.
+fn picture(
+    renderer: &mut Renderer,
+    text: &mut TextEngine,
+    clipboard: &Clipboard,
+) -> Option<Pixels> {
+    let document = cut_out(clipboard, 8.0)?;
     let (width, height, rgba) = renderer.export(&document, text, 1.0, None)?;
     Some(Pixels {
         width,
