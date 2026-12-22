@@ -83,7 +83,7 @@ canvas.thumb { object-fit: contain; background: white; border-radius: 2px; }
 footer { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 8px; flex: none; border-top: 1px solid var(--line); }
 .spacer { flex: 1; }
 #zoom { min-width: 60px; }
-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 260px; }
+dialog { max-height: 86vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 260px; }
 dialog form { display: flex; flex-direction: column; gap: 6px; }
 dialog .field span { min-width: 80px; }
 .popup { position: fixed; z-index: 10; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px; display: flex; flex-direction: column; min-width: 160px; box-shadow: 0 4px 16px rgb(0 0 0 / 40%); }

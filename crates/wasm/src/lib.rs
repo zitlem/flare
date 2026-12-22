@@ -431,6 +431,7 @@ impl Engine {
             spacing: 0.0,
             align: TextAlign::Left,
             width: None,
+            along: None,
             measured: (0.0, 0.0),
         };
         let fill = settings

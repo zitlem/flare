@@ -1,6 +1,6 @@
 //! One thing in the document.
 
-use crate::{Blend, BoolOp, Cache, Effect, Geometry, NodeId, Raster, Shown, Style};
+use crate::{Blend, BoolOp, Cache, Effect, Geometry, NodeId, Path, Raster, Shown, Style};
 use kurbo::{Affine, BezPath, ParamCurveNearest as _, Point, Rect, Shape as _};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -39,6 +39,9 @@ pub struct TextSpec {
     pub align: TextAlign,
     /// Wrap width for box text; `None` for point text.
     pub width: Option<f64>,
+    /// A path the first line follows, in the text's own coordinates.
+    #[serde(default)]
+    pub along: Option<Path>,
     /// Size of the laid out text, filled in by whoever lays it out.
     #[serde(default)]
     pub measured: (f64, f64),
@@ -264,6 +267,12 @@ impl Node {
     pub fn local_box(&self) -> Option<Rect> {
         match &self.content {
             Content::Shape { geometry, .. } => Some(geometry.local_box()),
+            Content::Text { text, .. } if text.along.is_some() => {
+                // Letters stand on either side of the path.
+                text.along
+                    .as_ref()
+                    .map(|p| p.to_bez().bounding_box().inflate(text.size, text.size))
+            }
             Content::Text { text, .. } => {
                 let width = text.width.unwrap_or(text.measured.0).max(1.0);
                 let height = text.measured.1.max(text.size * text.line_height);

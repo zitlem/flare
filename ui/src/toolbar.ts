@@ -30,13 +30,39 @@ export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[]
 /** Tools the interface handles by itself. */
 export const LOCAL = new Set(["eyedropper", "hand", "zoom"]);
 
+const STORE = "flare.toolKeys";
+const DEFAULTS = new Map(TOOLS.map((t) => [t.id, t.keys]));
+
+/** Gives tools the keys a person chose; an empty value restores the usual ones. */
+export function setKeys(chosen: Record<string, string>) {
+  for (const tool of TOOLS) {
+    const key = (chosen[tool.id] ?? "").trim().toLowerCase().slice(0, 1);
+    tool.keys = key ? [key] : DEFAULTS.get(tool.id)!;
+  }
+  // A key given to one tool is taken from the others.
+  for (const tool of TOOLS) {
+    const taken = chosen[tool.id]?.trim().toLowerCase().slice(0, 1);
+    if (!taken) continue;
+    for (const other of TOOLS) if (other !== tool) other.keys = other.keys.filter((k) => k !== taken);
+  }
+  localStorage.setItem(STORE, JSON.stringify(chosen));
+}
+
+export function savedKeys(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(STORE) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 export function toolbar(element: HTMLElement, choose: (id: string) => void) {
   const SVG = "http://www.w3.org/2000/svg";
   element.replaceChildren(
     ...TOOLS.map((tool) => {
       const button = document.createElement("button");
       button.dataset.tool = tool.id;
-      button.title = `${tool.name} (${tool.keys[0].toUpperCase()})`;
+      button.title = tool.keys.length ? `${tool.name} (${tool.keys[0].toUpperCase()})` : tool.name;
       button.onclick = () => choose(tool.id);
       const svg = document.createElementNS(SVG, "svg");
       svg.setAttribute("viewBox", "0 0 20 20");

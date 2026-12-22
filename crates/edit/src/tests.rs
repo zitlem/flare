@@ -517,3 +517,36 @@ fn pixel_selections_limit_painting_filling_and_clearing() {
     let edge = alpha(&s, id, 100, 150);
     assert!(edge > 60 && edge < 200, "soft edge: {edge}");
 }
+
+#[test]
+fn text_goes_onto_a_path_and_comes_off_again() {
+    let mut s = session();
+    s.set_tool(Tool::Text);
+    drag(&mut s, (20.0, 20.0), (20.0, 20.0));
+    let text = s.state().edit_text.unwrap().id;
+    s.run(Command::SetText {
+        id: Some(text),
+        text: Some("Round".into()),
+        font: None,
+        weight: None,
+        italic: None,
+        size: None,
+        line_height: None,
+        spacing: None,
+        align: None,
+    });
+    let circle = draw(&mut s, Tool::Ellipse, (100.0, 100.0), (200.0, 200.0));
+    s.set_tool(Tool::Select);
+    s.run(Command::SelectAll);
+    s.run(Command::AttachText);
+    assert_eq!(s.selection(), [text]);
+    assert!(s.document().node(circle).is_none());
+    // The box now surrounds the path.
+    assert!(bounds(&s, text).contains(Point::new(150.0, 150.0)));
+    s.run(Command::DetachText);
+    let back = bounds(&s, s.selection()[1]);
+    assert!(
+        (back.x0 - 100.0).abs() < 0.1 && (back.width() - 100.0).abs() < 0.1,
+        "{back:?}"
+    );
+}

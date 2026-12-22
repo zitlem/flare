@@ -10,7 +10,7 @@ import { properties } from "./properties";
 import { drawRuler, RULER } from "./rulers";
 import * as Tabs from "./tabs";
 import { editText, type Editor } from "./text-editor";
-import { LOCAL, showTool, toolbar, TOOLS } from "./toolbar";
+import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
 import type { Command, State } from "./types";
 import * as View from "./view";
 
@@ -201,6 +201,19 @@ async function makeSymbol() {
   if (!current()?.state?.selection) return void (status.textContent = "Select something first.");
   const answer = await ask("Make symbol", [{ key: "name", label: "Name", value: "Symbol", type: "text" }]);
   if (answer) run({ cmd: "makeSymbol", name: answer.name });
+}
+
+async function toolKeys() {
+  const chosen = savedKeys();
+  const answer = await ask(
+    "Tool keys (empty means the usual key)",
+    TOOLS.map((t) => ({ key: t.id, label: t.name, value: chosen[t.id] ?? "", type: "text" })),
+    "Save",
+  );
+  if (!answer) return;
+  setKeys(answer);
+  toolbar(tools, setTool);
+  showTool(tools, tool);
 }
 
 async function renamePage() {
@@ -633,6 +646,9 @@ const commands: Record<string, () => void> = {
   exclude: command({ cmd: "combine", op: "exclude" }),
   "outline-stroke": command({ cmd: "outlineStroke" }),
   join: command({ cmd: "join" }),
+  "attach-text": command({ cmd: "attachText" }),
+  "detach-text": command({ cmd: "detachText" }),
+  "tool-keys": () => void toolKeys().catch(report),
   "new-bitmap": command({ cmd: "newBitmap" }),
   "flatten-bitmap": command({ cmd: "flattenToBitmap" }),
   "convert-to-path": command({ cmd: "convertToPath" }),
@@ -672,6 +688,7 @@ const commands: Record<string, () => void> = {
   },
 };
 
+setKeys(savedKeys());
 toolbar(tools, setTool);
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-command]")) {
   b.onclick = () => commands[b.dataset.command!]();

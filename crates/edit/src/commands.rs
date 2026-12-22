@@ -103,6 +103,10 @@ pub enum Command {
         right: f64,
         bottom: f64,
     },
+    /// Makes the selected text follow the selected path, which becomes part of it.
+    AttachText,
+    /// Takes text off its path and gives the path back.
+    DetachText,
     /// Joins open paths, or closes a single one.
     Join,
     /// Slants the selection by angles in degrees.
@@ -406,6 +410,8 @@ impl Session {
             Command::Combine { op } => self.group(Some(op)),
             Command::OutlineStroke => self.outline_stroke(),
             Command::Join => self.join(),
+            Command::AttachText => self.attach_text(),
+            Command::DetachText => self.detach_text(),
             Command::AddSlice { x0, y0, x1, y1 } => self.edit("Add slice", |s| {
                 let area = Rect::from_points((sane(x0), sane(y0)), (sane(x1), sane(y1)))
                     .intersect(s.document.canvas())
@@ -1383,6 +1389,75 @@ impl Session {
             instance.transform = Affine::translate((middle - b.center()).round());
         }
         self.place("Place symbol", vec![instance]);
+    }
+
+    fn attach_text(&mut self) {
+        self.edit("Text on path", |s| {
+            let is_text = |id: &NodeId| {
+                matches!(
+                    s.document.node(*id).map(|n| &n.content),
+                    Some(Content::Text { .. })
+                )
+            };
+            let (texts, others): (Vec<NodeId>, Vec<NodeId>) =
+                s.selection.iter().partition(|id| is_text(id));
+            let ([text], [shape]) = (&texts[..], &others[..]) else {
+                return false;
+            };
+            let (text, shape) = (*text, *shape);
+            let to_text = s.document.world_transform(text);
+            if to_text.determinant().abs() < 1e-12 {
+                return false;
+            }
+            let Some(outline) = s.document.node(shape).and_then(Node::outline) else {
+                return false;
+            };
+            let mut path = flare_model::Path::from_bez(&outline);
+            let into = to_text.inverse() * s.document.world_transform(shape);
+            path.map(|p| into * p);
+            s.document.remove(shape);
+            s.selection = vec![text];
+            s.document.update(text, |n| {
+                if let Content::Text { text, .. } = &mut n.content {
+                    text.along = Some(path);
+                }
+            })
+        });
+    }
+
+    fn detach_text(&mut self) {
+        self.edit("Detach from path", |s| {
+            let [id] = s.selection[..] else {
+                return false;
+            };
+            let Some(node) = s.document.node(id) else {
+                return false;
+            };
+            let Content::Text { text, .. } = &node.content else {
+                return false;
+            };
+            let Some(path) = text.along.clone() else {
+                return false;
+            };
+            let (transform, stroke) = (node.transform, s.settings.line.clone());
+            let content = Content::shape(
+                Geometry::Path { path },
+                Style {
+                    fill: None,
+                    stroke: Some(stroke),
+                },
+            );
+            let mut shape = s.document.new_node("Path", content);
+            shape.transform = transform;
+            let parent = s.document.parent_of(id);
+            s.document.update(id, |n| {
+                if let Content::Text { text, .. } = &mut n.content {
+                    text.along = None;
+                }
+            });
+            s.selection = vec![id, shape.id];
+            s.document.insert(parent, None, Arc::new(shape))
+        });
     }
 
     fn has_area(&self, id: NodeId) -> bool {
