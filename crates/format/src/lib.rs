@@ -8,6 +8,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 #[cfg(test)]
+mod stress;
+#[cfg(test)]
 mod tests;
 mod web;
 

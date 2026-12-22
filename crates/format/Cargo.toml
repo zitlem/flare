@@ -16,5 +16,9 @@ serde.workspace = true
 serde_json.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
+[dev-dependencies]
+flare-edit = { path = "../edit" }
+flare-text = { path = "../text" }
+
 [lints]
 workspace = true
