@@ -138,6 +138,10 @@ fn exports_at_scale_with_transparency_or_a_matte() {
     let (.., pixels) = r.export(&d, &mut NoText, 2.0, Some(Color::WHITE)).unwrap();
     assert_eq!(at(&pixels, 2, 2), [255, 255, 255, 255]);
     assert!(r.export(&d, &mut NoText, 10_000.0, None).is_none());
+    assert!(
+        r.export(&Document::new(10_000.0, 10_000.0), &mut NoText, 1.0, None)
+            .is_none()
+    );
 }
 
 #[test]

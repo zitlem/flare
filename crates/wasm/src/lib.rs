@@ -7,7 +7,7 @@ use flare_model::kurbo::{Affine, Rect};
 use flare_model::{
     Color, Content, Document, ImageSpec, Node, NodeId, Paint, Style, TextAlign, TextSpec, sample,
 };
-use flare_render::{Renderer, Screen, View};
+use flare_render::{MAX_AREA, Renderer, Screen, View};
 use flare_text::TextEngine;
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
@@ -222,7 +222,10 @@ impl Engine {
         let document = session.document();
         // The preview of a very large canvas is made smaller.
         let longest = document.width.max(document.height);
-        let scale = (f64::from(flare_format::MAX_SIDE) / longest).min(1.0);
+        let by_side = f64::from(flare_format::MAX_SIDE) / longest;
+        let by_area = (MAX_AREA as f64 / (document.width * document.height)).sqrt();
+        // A little under the limit, so that rounding cannot pass it.
+        let scale = (by_side.min(by_area) * 0.999).min(1.0);
         let (width, height, rgba) = self
             .renderer
             .export(document, &mut self.text, scale, None)

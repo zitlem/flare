@@ -930,7 +930,7 @@ checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
 
 [[package]]
 name = "flare"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "fontdb",
  "serde",
@@ -943,7 +943,7 @@ dependencies = [
 
 [[package]]
 name = "flare-edit"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "flare-model",
  "flare-render",
@@ -953,7 +953,7 @@ dependencies = [
 
 [[package]]
 name = "flare-format"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "crc32fast",
  "flare-model",
@@ -966,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "flare-model"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "kurbo",
  "serde",
@@ -975,7 +975,7 @@ dependencies = [
 
 [[package]]
 name = "flare-render"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "flare-model",
  "vello_cpu",
@@ -983,7 +983,7 @@ dependencies = [
 
 [[package]]
 name = "flare-text"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "cosmic-text",
  "flare-model",
@@ -992,7 +992,7 @@ dependencies = [
 
 [[package]]
 name = "flare-wasm"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "flare-edit",
  "flare-format",

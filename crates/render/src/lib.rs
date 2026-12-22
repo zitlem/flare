@@ -23,6 +23,8 @@ const GRID: Color = Color([0x80, 0x80, 0x80, 0x50]);
 const CHECK: Color = Color([0xcc, 0xcc, 0xcc, 0xff]);
 /// Largest side of an exported picture or of a placed one.
 pub const MAX_PIXELS: u32 = 16_384;
+/// Most pixels in an exported picture: the engine's memory holds about this many safely.
+pub const MAX_AREA: u64 = 1 << 26;
 
 /// Maps document to buffer pixels: `pixel = document * scale + (tx, ty)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -430,6 +432,9 @@ impl Renderer {
             (pixels >= 1.0 && pixels <= f64::from(MAX_PIXELS)).then_some(pixels as u16)
         };
         let (width, height) = (side(document.width)?, side(document.height)?);
+        if u64::from(width) * u64::from(height) > MAX_AREA {
+            return None;
+        }
         let pixmap = self.draw_plain(document, text, Affine::scale(scale), width, height);
         let mut out = Vec::with_capacity(usize::from(width) * usize::from(height) * 4);
         for p in pixmap.data() {

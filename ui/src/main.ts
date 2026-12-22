@@ -382,7 +382,8 @@ async function quit() {
 async function autosave() {
   for (const doc of tabs.items) {
     const revision = doc.state?.revision ?? 0;
-    if (!dirty(doc) || revision === doc.autosaved) continue;
+    // Not in the middle of a drag: what is half done is not worth keeping.
+    if (!dirty(doc) || revision === doc.autosaved || dragging) continue;
     const bytes = await core.call<Uint8Array>("save", [doc.id]);
     await Files.autosaveWrite(doc.key, doc.name, doc.path, bytes);
     doc.autosaved = revision;
