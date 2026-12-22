@@ -993,6 +993,7 @@ name = "flare-render"
 version = "0.1.0"
 dependencies = [
  "flare-model",
+ "png",
  "vello_cpu",
 ]
 

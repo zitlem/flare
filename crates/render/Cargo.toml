@@ -9,5 +9,9 @@ publish.workspace = true
 flare-model.workspace = true
 vello_cpu.workspace = true
 
+[dev-dependencies]
+# For the reference pictures.
+png = "0.18"
+
 [lints]
 workspace = true
