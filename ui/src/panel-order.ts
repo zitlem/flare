@@ -1,0 +1,31 @@
+// Which panels there are and the order they are in. No page is needed, so tests can run it.
+
+export const PANELS: [id: string, name: string][] = [
+  ["pages", "Pages"],
+  ["properties", "Properties"],
+  ["layers-box", "Layers"],
+  ["history-box", "History"],
+];
+
+export type Arrangement = { side: "left" | "right"; width: number; order: string[]; hidden: string[] };
+
+const [NARROW, WIDE] = [220, 560];
+
+/** A usable arrangement from whatever was saved: every panel once, a sensible width. */
+export function tidy(saved: Partial<Arrangement>): Arrangement {
+  const known = PANELS.map(([id]) => id);
+  const order = [...new Set((saved.order ?? []).filter((id) => known.includes(id)))];
+  return {
+    side: saved.side === "left" ? "left" : "right",
+    width: Math.round(Math.min(WIDE, Math.max(NARROW, Number(saved.width) || 262))),
+    order: [...order, ...known.filter((id) => !order.includes(id))],
+    hidden: (saved.hidden ?? []).filter((id) => known.includes(id)),
+  };
+}
+
+/** Moves a panel to a position, counted from 0, shifting the others along. */
+export function move(order: string[], id: string, to: number): string[] {
+  const rest = order.filter((other) => other !== id);
+  rest.splice(to, 0, id);
+  return rest;
+}

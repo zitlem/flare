@@ -53,7 +53,14 @@ h3 { font-size: 11px; font-weight: 600; margin: 0; flex: 1; text-transform: capi
   outline: none; resize: none; overflow: hidden; white-space: pre; transform-origin: 0 0;
   user-select: text; -webkit-user-select: text;
 }
-#panel { width: 262px; flex: none; overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }
+#panel { width: 262px; flex: none; display: flex; flex-direction: column; overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }
+#panel > * { flex: none; }
+#panel > .hidden-panel { display: none; }
+#panel-grip { flex: none; width: 5px; margin: 0 -2px; z-index: 1; cursor: col-resize; touch-action: none; }
+#panel-grip:hover { background: var(--accent); }
+.panel-left #panel { order: -2; border-left: 0; border-right: 1px solid var(--line); }
+.panel-left #panel-grip { order: -1; }
+.panel-left #toolbar { order: -3; }
 #panel section, #panel details { border-bottom: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 5px; }
 #panel details { display: block; }
 summary { font-size: 11px; font-weight: 600; }

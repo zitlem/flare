@@ -101,6 +101,7 @@ const VIEW: &[Line] = &[
     Some(("clear-guides", "Clear Guides", "")),
     None,
     Some(("theme", "Switch Light or Dark", "")),
+    Some(("panels", "Panels…", "")),
     Some(("tool-keys", "Tool Keys…", "")),
     Some(("menu-keys", "Menu Shortcuts…", "")),
     None,
