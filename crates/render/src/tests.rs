@@ -630,3 +630,60 @@ fn a_pixel_effect_changes_only_its_object() {
     assert_eq!(at(20, 20), [255, 0, 0]);
     assert_eq!(at(13, 5), [255, 255, 255]);
 }
+
+#[test]
+fn shaped_gradients_follow_their_shape() {
+    use flare_model::{GradientShape, GradientStop};
+    let shade = |shape: GradientShape, x: usize, y: usize| {
+        let mut d = Document::new(41.0, 41.0);
+        let stops = vec![
+            GradientStop {
+                offset: 0.0,
+                color: Color([0, 0, 0, 255]),
+            },
+            GradientStop {
+                offset: 1.0,
+                color: Color([255, 255, 255, 255]),
+            },
+        ];
+        let paint = Paint::Shaped {
+            shape,
+            from: Point::new(0.5, 0.5),
+            to: Point::new(1.0, 0.5),
+            cross: 1.0,
+            stops,
+        };
+        let geometry = Geometry::Rect {
+            width: 41.0,
+            height: 41.0,
+            radius: 0.0,
+        };
+        let style = Style {
+            fill: Some(paint),
+            stroke: None,
+        };
+        add(&mut d, Content::shape(geometry, style), 0.0, 0.0);
+        let (w, _, rgba) = Renderer::new().export(&d, &mut NoText, 1.0, None).unwrap();
+        rgba[(y * w as usize + x) * 4]
+    };
+    // Near a corner the square shape is not yet at its end, where the round one is.
+    assert!(shade(GradientShape::Ellipse, 36, 36) > 250);
+    assert!(shade(GradientShape::Rectangle, 36, 36) < 220);
+    // A cone is dark along its handle and light behind it.
+    assert!(shade(GradientShape::Cone, 35, 20) < 20);
+    assert!(shade(GradientShape::Cone, 5, 20) > 235);
+    // A contour runs from the middle to the edge.
+    assert!(shade(GradientShape::Contour, 20, 20) < 20);
+    assert!(shade(GradientShape::Contour, 0, 20) > 225);
+    for shape in [
+        GradientShape::Satin,
+        GradientShape::Starburst,
+        GradientShape::Bars,
+        GradientShape::Folds,
+        GradientShape::Ripples,
+        GradientShape::Waves,
+        GradientShape::Pinch,
+    ] {
+        shade(shape, 10, 30);
+    }
+}

@@ -22,7 +22,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Edit:** select, move, resize, rotate, flip, exact numbers, edit points, group, align,
   distribute, order, layers and sublayers, unlimited undo with a history list and undo and redo
   buttons.
-- **Paint:** solid, linear and radial fills and strokes, opacity, eyedropper, swatches, dashes,
+- **Paint:** solid fills and strokes; linear, radial, ellipse, rectangle, cone, contour, satin,
+  starburst, bars, folds, ripples, waves and pinch gradients, with handles on the canvas; opacity, eyedropper, swatches, dashes,
   caps, joins, arrowheads, blend modes, live shadow, glow, blur, color adjust, bevels, emboss, solid shadow, levels, curves,
   hue and saturation, color fill, sharpen, noise and motion, radial and zoom blur, saved styles.
 - **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages

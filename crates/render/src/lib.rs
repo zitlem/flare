@@ -3,10 +3,12 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod filters;
+mod gradient;
 mod marks;
 #[cfg(test)]
 mod tests;
 
+pub use gradient::{Filled, gradient_image};
 pub use marks::Mark;
 
 use flare_model::kurbo::{self, Affine, BezPath, Circle, Point, Rect, Shape as _};
@@ -152,6 +154,8 @@ fn set_paint(
                 },
             });
         }
+        // Painted by `set_shaped`, which has the outline.
+        Paint::Shaped { .. } => context.set_paint(peniko::Color::TRANSPARENT),
         Paint::Linear { from, to, stops: s } | Paint::Radial { from, to, stops: s } => {
             let list = stops(s);
             if list.len() < 2 {
@@ -189,17 +193,68 @@ pub fn adjusted(color: Color, adjust: &[[f64; 3]]) -> Color {
 fn adjusted_paint(paint: &Paint, adjust: &[[f64; 3]]) -> Paint {
     let mut paint = paint.clone();
     if !adjust.is_empty() {
-        match &mut paint {
-            Paint::Solid { color } => *color = adjusted(*color, adjust),
-            Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => {
-                stops
-                    .iter_mut()
-                    .for_each(|s| s.color = adjusted(s.color, adjust));
-            }
-            Paint::Pattern { .. } => {}
+        if let Paint::Solid { color } = &mut paint {
+            *color = adjusted(*color, adjust);
+        }
+        for s in paint.stops_mut().into_iter().flatten() {
+            s.color = adjusted(s.color, adjust);
         }
     }
     paint
+}
+
+/// Like `set_paint`, for a paint that may need the outline it fills.
+#[allow(clippy::too_many_arguments)]
+fn set_paint_for(
+    context: &mut RenderContext,
+    paint: &Paint,
+    area: Rect,
+    pattern: Option<&Arc<Pixmap>>,
+    path: &BezPath,
+    reach: f64,
+    scale: f64,
+) {
+    let Paint::Shaped {
+        shape,
+        from,
+        to,
+        cross,
+        stops,
+    } = paint
+    else {
+        set_paint(context, paint, area, pattern);
+        return;
+    };
+    let place = |f: &Point| Point::new(area.x0 + f.x * area.width(), area.y0 + f.y * area.height());
+    let filled = gradient_image(
+        *shape,
+        place(from),
+        place(to),
+        *cross,
+        stops,
+        path,
+        gradient::cover(path, reach),
+        scale,
+    );
+    let ready = filled.and_then(|f| {
+        let pixels = pixmap(f.width.into(), f.height.into(), &f.rgba, &[])?;
+        Some((f.area, f.width, pixels))
+    });
+    let Some((covered, width, pixels)) = ready else {
+        context.set_paint(peniko::Color::TRANSPARENT);
+        return;
+    };
+    context.set_paint_transform(
+        Affine::translate(covered.origin().to_vec2())
+            * Affine::scale(covered.width() / f64::from(width)),
+    );
+    context.set_paint(Image {
+        image: ImageSource::Pixmap(pixels),
+        sampler: ImageSampler {
+            quality: ImageQuality::Medium,
+            ..Default::default()
+        },
+    });
 }
 
 fn line_style(stroke: &Stroke) -> kurbo::Stroke {
@@ -322,8 +377,17 @@ fn paint_path(
         Paint::Pattern { image, .. } => patterns.get(image),
         _ => None,
     };
+    let resolution = to.determinant().abs().sqrt();
     if let Some(fill) = &style.fill {
-        set_paint(context, &adjusted_paint(fill, adjust), area, found(fill));
+        set_paint_for(
+            context,
+            &adjusted_paint(fill, adjust),
+            area,
+            found(fill),
+            path,
+            1.0,
+            resolution,
+        );
         context.fill_path(path);
         context.reset_paint_transform();
     }
@@ -348,11 +412,14 @@ fn paint_path(
             }));
             context.set_transform(to);
         }
-        set_paint(
+        set_paint_for(
             context,
             &adjusted_paint(&stroke.paint, adjust),
             area,
             found(&stroke.paint),
+            path,
+            stroke.reach() + 1.0,
+            resolution,
         );
         let align = stroke.align_on(path);
         let mut line = stroke.drawn(align);

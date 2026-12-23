@@ -6,7 +6,8 @@ export type Stop = { offset: number; color: Color };
 export type Paint =
   | { type: "solid"; color: Color }
   | { type: "pattern"; image: number; scale: number }
-  | { type: "linear" | "radial"; from: Point; to: Point; stops: Stop[] };
+  | { type: "linear" | "radial"; from: Point; to: Point; stops: Stop[] }
+  | { type: "shaped"; shape: string; from: Point; to: Point; cross: number; stops: Stop[] };
 
 export type TextSpec = {
   text: string;

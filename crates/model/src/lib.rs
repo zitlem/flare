@@ -7,6 +7,7 @@
 
 mod boolean;
 mod geometry;
+mod gradient;
 mod library;
 mod mask;
 mod node;
@@ -21,6 +22,7 @@ mod style;
 
 pub use boolean::{BoolOp, Cache, combine_paths};
 pub use geometry::{Anchor, Geometry, Path, SubPath};
+pub use gradient::GradientShape;
 pub use kurbo;
 pub use library::{SavedStyle, Shown};
 pub use mask::Mask;

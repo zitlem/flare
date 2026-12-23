@@ -1,6 +1,6 @@
 // The panel that follows the selection.
 
-import { convert, css, hex, parse, SWATCHES } from "./color";
+import { convert, css, hex, parse, SHAPES, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
 import { EFFECTS, parsePoints, pointsText } from "./effects";
 import { inUnit, pixelsPer, type Unit } from "./units";
@@ -27,8 +27,6 @@ function colorField(color: Color, apply: (color: Color) => void): HTMLElement {
   return h("div", { className: "color" }, picker, text, alpha, "%");
 }
 
-type Kind = "none" | "solid" | "linear" | "radial";
-
 function paintEditor(
   title: string,
   paint: Paint | null,
@@ -36,7 +34,7 @@ function paintEditor(
   pattern?: () => void,
 ): HTMLElement {
   const kinds: [string, string][] = [
-    ["none", "None"], ["solid", "Solid"], ["linear", "Linear"], ["radial", "Radial"],
+    ["none", "None"], ["solid", "Solid"], ["linear", "Linear"], ["radial", "Radial"], ...SHAPES,
   ];
   const box = h(
     "section",
@@ -47,8 +45,8 @@ function paintEditor(
       h("h3", {}, title),
       select(
         pattern ? [...kinds, ["pattern", "Pattern…"]] : kinds,
-        paint?.type ?? "none",
-        (kind) => (kind === "pattern" ? pattern!() : apply(convert(paint, kind as Kind))),
+        paint?.type === "shaped" ? paint.shape : (paint?.type ?? "none"),
+        (kind) => (kind === "pattern" ? pattern!() : apply(convert(paint, kind))),
       ),
     ),
   );

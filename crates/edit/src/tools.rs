@@ -6,7 +6,8 @@ use crate::transform::{apply_world, resize_local, translate};
 use crate::{Session, paths};
 use flare_model::kurbo::{Affine, BezPath, Circle, Point, Rect, Shape as _, Vec2};
 use flare_model::{
-    Anchor, Content, Document, Geometry, Node, NodeId, Paint, Path, Style, TextAlign, TextSpec,
+    Anchor, Content, Document, Geometry, GradientShape, Node, NodeId, Paint, Path, Style,
+    TextAlign, TextSpec,
 };
 use flare_render::Mark;
 use serde::{Deserialize, Serialize};
@@ -161,7 +162,8 @@ enum Kind {
     GradientEnd {
         id: NodeId,
         stroke: bool,
-        end: bool,
+        /// 0 the start, 1 the end, 2 the second handle.
+        end: u8,
     },
     Radius {
         id: NodeId,
@@ -285,7 +287,9 @@ impl Session {
         let node = self.document.node(id)?;
         let style = node.style()?;
         let ends = |p: &Paint| match p {
-            Paint::Linear { from, to, .. } | Paint::Radial { from, to, .. } => Some((*from, *to)),
+            Paint::Linear { from, to, .. }
+            | Paint::Radial { from, to, .. }
+            | Paint::Shaped { from, to, .. } => Some((*from, *to)),
             Paint::Solid { .. } | Paint::Pattern { .. } => None,
         };
         let (stroke, (from, to)) = style
@@ -308,6 +312,36 @@ impl Session {
         Some((id, stroke, place(from), place(to)))
     }
 
+    /// Where the second handle of a shaped gradient ends, square to the first.
+    fn gradient_cross(&self) -> Option<Point> {
+        let (id, stroke, _, _) = self.gradient_ends()?;
+        let node = self.document.node(id)?;
+        let style = node.style()?;
+        let paint = if stroke {
+            style.stroke.as_ref().map(|s| &s.paint)
+        } else {
+            style.fill.as_ref()
+        };
+        let Some(Paint::Shaped {
+            shape,
+            from,
+            to,
+            cross,
+            ..
+        }) = paint
+        else {
+            return None;
+        };
+        if *shape == GradientShape::Contour {
+            return None;
+        }
+        let b = node.local_box()?;
+        let place = |f: &Point| Point::new(b.x0 + f.x * b.width(), b.y0 + f.y * b.height());
+        let axis = place(to) - place(from);
+        let end = place(from) + Vec2::new(-axis.y, axis.x) * *cross;
+        Some(self.document.world_transform(id) * end)
+    }
+
     /// The pointer was pressed at document point `p`. `zoom` is screen pixels per document pixel.
     pub fn pointer_down(&mut self, p: Point, mods: Modifiers, zoom: f64) {
         self.cancel();
@@ -316,11 +350,21 @@ impl Session {
             Tool::Select => self.press_select(p, mods, zoom),
             Tool::Points => self.press_points(p, zoom),
             Tool::Gradient => match self.gradient_ends() {
-                Some((id, stroke, from, to)) if near(to) || near(from) => Some(Kind::GradientEnd {
-                    id,
-                    stroke,
-                    end: near(to),
-                }),
+                Some((id, stroke, from, to))
+                    if near(to) || near(from) || self.gradient_cross().is_some_and(near) =>
+                {
+                    Some(Kind::GradientEnd {
+                        id,
+                        stroke,
+                        end: if near(to) {
+                            1
+                        } else if near(from) {
+                            0
+                        } else {
+                            2
+                        },
+                    })
+                }
                 _ => {
                     self.selection = self.hit(p, GRAB / zoom / 2.0).into_iter().collect();
                     None
@@ -954,10 +998,24 @@ impl Session {
                     } else {
                         style.fill.as_mut()
                     };
-                    if let Some(Paint::Linear { from, to, .. } | Paint::Radial { from, to, .. }) =
-                        paint
-                    {
-                        *(if end { to } else { from }) = f;
+                    match paint {
+                        Some(
+                            Paint::Linear { from, to, .. }
+                            | Paint::Radial { from, to, .. }
+                            | Paint::Shaped { from, to, .. },
+                        ) if end < 2 => *(if end == 1 { to } else { from }) = f,
+                        Some(Paint::Shaped {
+                            from, to, cross, ..
+                        }) => {
+                            let place = |f: &Point| {
+                                Point::new(b.x0 + f.x * b.width(), b.y0 + f.y * b.height())
+                            };
+                            let axis = place(to) - place(from);
+                            let square = Vec2::new(-axis.y, axis.x);
+                            let out = (local - place(from)).dot(square);
+                            *cross = (out.abs() / axis.hypot2().max(1e-9)).clamp(0.05, 20.0);
+                        }
+                        _ => {}
                     }
                 });
             }
@@ -1537,6 +1595,10 @@ impl Session {
                     marks.push(Mark::Line(from, to));
                     marks.push(Mark::Knob { at: from });
                     marks.push(Mark::Knob { at: to });
+                    if let Some(side) = self.gradient_cross() {
+                        marks.push(Mark::Line(from, side));
+                        marks.push(Mark::Knob { at: side });
+                    }
                 }
             }
             Tool::Distort => {

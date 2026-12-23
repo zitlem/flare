@@ -51,6 +51,19 @@ pub enum Paint {
         /// Size of one tile as a multiple of the picture.
         scale: f64,
     },
+    /// Colors in one of the other gradient shapes.
+    Shaped {
+        /// Which shape.
+        shape: crate::GradientShape,
+        /// The center.
+        from: Point,
+        /// The end of the main handle.
+        to: Point,
+        /// The other handle's length as a multiple of the main one's.
+        cross: f64,
+        /// The colors.
+        stops: Vec<GradientStop>,
+    },
     /// Colors spreading from a center.
     Radial {
         /// Where offset 0 is.

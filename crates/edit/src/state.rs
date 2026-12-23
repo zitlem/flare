@@ -278,13 +278,7 @@ impl Session {
                         .fill
                         .as_ref()
                         .or(style.stroke.as_ref().map(|s| &s.paint))?;
-                    Some(match paint {
-                        Paint::Solid { color } => *color,
-                        Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => {
-                            stops.first()?.color
-                        }
-                        Paint::Pattern { .. } => Color([128, 128, 128, 255]),
-                    })
+                    Some(paint.first_color().unwrap_or(Color([128, 128, 128, 255])))
                 });
                 let view_box = shape.as_ref().map(|(o, _)| {
                     let b = o.bounding_box();

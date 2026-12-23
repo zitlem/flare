@@ -492,13 +492,12 @@ impl Session {
         let (Some(base), Some(to_pixels)) = (self.raster(id).cloned(), self.to_pixels(id)) else {
             return;
         };
-        let color = match &self.settings.line.paint {
-            flare_model::Paint::Solid { color } => color.0,
-            flare_model::Paint::Linear { stops, .. } | flare_model::Paint::Radial { stops, .. } => {
-                stops.first().map_or([0, 0, 0, 255], |s| s.color.0)
-            }
-            flare_model::Paint::Pattern { .. } => [0, 0, 0, 255],
-        };
+        let color = self
+            .settings
+            .line
+            .paint
+            .first_color()
+            .map_or([0, 0, 0, 255], |c| c.0);
         let ink = match self.tool {
             Tool::Retouch => Ink::Tone(self.settings.retouch, self.settings.strength),
             Tool::Clone => {

@@ -19,21 +19,31 @@ export const firstColor = (paint: Paint): Color =>
   : paint.type === "pattern" ? [74, 144, 226, 255]
   : (paint.stops[0]?.color ?? [0, 0, 0, 255]);
 
+export const SHAPES: [string, string][] = [
+  ["ellipse", "Ellipse"], ["rectangle", "Rectangle"], ["cone", "Cone"], ["contour", "Contour"], ["satin", "Satin"],
+  ["starburst", "Starburst"], ["bars", "Bars"], ["folds", "Folds"], ["ripples", "Ripples"], ["waves", "Waves"],
+  ["pinch", "Pinch"],
+];
+
 /** The same colors as another kind of paint. */
-export function convert(paint: Paint | null, type: "none" | "solid" | "linear" | "radial"): Paint | null {
+export function convert(paint: Paint | null, type: string): Paint | null {
   if (type === "none") return null;
   const color = paint ? firstColor(paint) : ([74, 144, 226, 255] as Color);
   if (type === "solid") return { type, color };
   const stops =
-    paint && (paint.type === "linear" || paint.type === "radial")
+    paint && "stops" in paint
       ? paint.stops
       : [
           { offset: 0, color },
           { offset: 1, color: [255, 255, 255, color[3]] as Color },
         ];
-  return type === "linear"
-    ? { type, from: { x: 0, y: 0.5 }, to: { x: 1, y: 0.5 }, stops }
-    : { type, from: { x: 0.5, y: 0.5 }, to: { x: 1, y: 0.5 }, stops };
+  if (type === "linear") return { type, from: { x: 0, y: 0.5 }, to: { x: 1, y: 0.5 }, stops };
+  const middle = { from: { x: 0.5, y: 0.5 }, to: { x: 1, y: 0.5 }, stops };
+  if (type === "radial") return { type, ...middle };
+  const shape = type as Extract<Paint, { type: "shaped" }>["shape"];
+  // Changing the shape keeps the handles.
+  const kept = paint && "from" in paint ? { from: paint.from, to: paint.to, cross: "cross" in paint ? paint.cross : 1 } : {};
+  return { type: "shaped", shape, cross: 1, ...middle, ...kept };
 }
 
 export const SWATCHES = [

@@ -7,7 +7,7 @@ use flare_model::{
     Blend, Cap, Color, Content, Document, Effect, Geometry, Join, Node, Paint, Stroke, TextAlign,
 };
 use flare_model::{StrokeAlign, bevel_sides, surround};
-use flare_render::{Outlines, adjusted, arrowheads};
+use flare_render::{Outlines, adjusted, arrowheads, gradient_image};
 use std::fmt::Write as _;
 
 /// A number without needless digits.
@@ -117,6 +117,53 @@ impl Svg<'_> {
                     let _ = write!(out, " {attribute}-opacity=\"{}\"", n(alpha(color)));
                 }
                 out
+            }
+            Paint::Shaped {
+                shape,
+                from,
+                to,
+                cross,
+                stops,
+            } => {
+                let place = |f: &Point| {
+                    Point::new(area.x0 + f.x * area.width(), area.y0 + f.y * area.height())
+                };
+                let mut stops = stops.clone();
+                for s in &mut stops {
+                    s.color = self.color(s.color);
+                }
+                // The web has no such gradients, so they are written as pictures.
+                let filled = gradient_image(
+                    *shape,
+                    place(from),
+                    place(to),
+                    *cross,
+                    &stops,
+                    &area.to_path(0.1),
+                    area.inflate(1.0, 1.0),
+                    2.0,
+                )
+                .and_then(|f| {
+                    let pixels = Pixels {
+                        width: f.width.into(),
+                        height: f.height.into(),
+                        rgba: f.rgba,
+                    };
+                    Some((f.area, crate::png(&pixels).ok()?))
+                });
+                let Some((covered, png)) = filled else {
+                    return format!(" {attribute}=\"none\"");
+                };
+                let data = base64::engine::general_purpose::STANDARD.encode(png);
+                let id = self.next();
+                let (x, y) = (n(covered.x0), n(covered.y0));
+                let (w, h) = (n(covered.width()), n(covered.height()));
+                let _ = write!(
+                    self.definitions,
+                    "<pattern id=\"{id}\" patternUnits=\"userSpaceOnUse\" x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\">\
+                     <image width=\"{w}\" height=\"{h}\" preserveAspectRatio=\"none\" href=\"data:image/png;base64,{data}\"/></pattern>"
+                );
+                format!(" {attribute}=\"url(#{id})\"")
             }
             Paint::Linear { from, to, stops } | Paint::Radial { from, to, stops } => {
                 let id = self.next();
@@ -656,7 +703,25 @@ fn css_paint(paint: &Paint, width: f64, height: f64) -> String {
                 .to_degrees();
             format!("linear-gradient({}deg, {})", n(angle), stops(list))
         }
-        Paint::Radial {
+        // The nearest CSS has: a sweep for the cone, rings for the rest.
+        Paint::Shaped {
+            shape: flare_model::GradientShape::Cone,
+            from,
+            stops: list,
+            ..
+        } => format!(
+            "conic-gradient(from 90deg at {}% {}%, {})",
+            n(from.x * 100.0),
+            n(from.y * 100.0),
+            stops(list),
+        ),
+        Paint::Shaped {
+            from,
+            to,
+            stops: list,
+            ..
+        }
+        | Paint::Radial {
             from,
             to,
             stops: list,
@@ -725,7 +790,9 @@ pub fn css(node: &Node) -> String {
                     let line = if s.dash.is_some() { "dashed" } else { "solid" };
                     let color = match &s.paint {
                         Paint::Solid { color } => *color,
-                        Paint::Linear { stops, .. } | Paint::Radial { stops, .. } => {
+                        Paint::Linear { stops, .. }
+                        | Paint::Radial { stops, .. }
+                        | Paint::Shaped { stops, .. } => {
                             stops.first().map_or(Color::BLACK, |s| s.color)
                         }
                         Paint::Pattern { .. } => Color::BLACK,

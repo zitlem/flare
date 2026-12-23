@@ -6,9 +6,9 @@ mod tree;
 
 use flare_model::kurbo::{Affine, Point, Rect, Shape as _, Vec2};
 use flare_model::{
-    Anchor, Blend, Color, Content, Document, Effect, Geometry, GradientStop, Mask, Node, Paint,
-    Path, Raster, RunStyle, Shown, Slice, Stroke, StrokeAlign, Style, SubPath, TextAlign, TextRun,
-    TextSpec, Tones,
+    Anchor, Blend, Color, Content, Document, Effect, Geometry, GradientShape, GradientStop, Mask,
+    Node, Paint, Path, Raster, RunStyle, Shown, Slice, Stroke, StrokeAlign, Style, SubPath,
+    TextAlign, TextRun, TextSpec, Tones,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read as _;
@@ -620,7 +620,38 @@ impl<'a> Import<'a> {
         let handles = fraction("PSX", "PSY")
             .zip(fraction("PEX", "PEY"))
             .filter(|(a, b)| a != b);
-        if category == "fc_Linear" {
+        let shape = match category {
+            "fc_Elliptical" => Some(GradientShape::Ellipse),
+            "fc_Rectangular" => Some(GradientShape::Rectangle),
+            "fc_Conical" => Some(GradientShape::Cone),
+            "fc_ContourGrad" => Some(GradientShape::Contour),
+            "fc_Satin" => Some(GradientShape::Satin),
+            "fc_Starburst" => Some(GradientShape::Starburst),
+            "fc_Bars" => Some(GradientShape::Bars),
+            "fc_Folds" => Some(GradientShape::Folds),
+            "fc_Ripple" => Some(GradientShape::Ripples),
+            "fc_Waves" => Some(GradientShape::Waves),
+            "fc_Pinch" => Some(GradientShape::Pinch),
+            _ => None,
+        };
+        if let Some(shape) = shape {
+            let (from, to) = handles.unwrap_or((Point::new(0.5, 0.5), Point::new(1.0, 0.5)));
+            // A third point, if saved, gives the other radius.
+            let side = fraction("PFX", "PFY").filter(|p| *p != Point::ZERO);
+            let cross = side.map_or(1.0, |p| {
+                let length = |q: Point| {
+                    ((q.x - from.x) * area.width()).hypot((q.y - from.y) * area.height())
+                };
+                (length(p) / length(to).max(1e-9)).clamp(0.05, 20.0)
+            });
+            Paint::Shaped {
+                shape,
+                from,
+                to,
+                cross,
+                stops,
+            }
+        } else if category == "fc_Linear" {
             let (from, to) = handles.unwrap_or((Point::new(0.0, 0.5), Point::new(1.0, 0.5)));
             Paint::Linear { from, to, stops }
         } else {
