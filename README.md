@@ -20,7 +20,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Draw:** rectangles with live corner radius, ellipses, polygons, stars, lines, pen paths,
   pencil and brush strokes, point and box text, placed pictures with non-destructive crop.
 - **Edit:** select, move, resize, rotate, flip, exact numbers, edit points, group, align,
-  distribute, order, layers and sublayers, unlimited undo with a history list.
+  distribute, order, layers and sublayers, unlimited undo with a history list and undo and redo
+  buttons.
 - **Paint:** solid, linear and radial fills and strokes, opacity, eyedropper, swatches, dashes,
   caps, joins, arrowheads, blend modes, live shadow, glow, blur and color adjust, saved styles.
 - **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages
@@ -29,16 +30,18 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Text:** parts of one text can have their own font, weight, slant, size and color;
   right-to-left and complex scripts.
 - **Bitmaps:** paint, erase, fill, rectangle and lasso selection, magic wand, feather, flatten a
-  selection to a bitmap, nine-slice scaling of placed pictures.
+  selection to a bitmap, nine-slice scaling of placed pictures. Selections also work on placed
+  pictures, where Delete hides the pixels with a mask and leaves the picture as it was.
 - **Edit paths:** knife, join, reshape, skew, distort; distances to neighbours show while
   dragging, and things snap to equal spacing.
 - **Slices:** mark parts of the canvas and export them all at once, with a preview and file size.
-- **Canvas:** rulers, guides, grid, snapping, pixel preview, trim, dark and light theme.
+- **Canvas:** rulers, guides, grid, snapping, pixel preview, fit canvas to contents, dark and light theme.
   Canvas size anchors the drawing to any of nine places; Image size scales the whole drawing,
   line widths, type and effects included, and everything stays editable. Sizes show in pixels, inches,
   centimeters, millimeters, points or picas, at a resolution saved in the file.
 - **Files:** `.fl.png` (a normal PNG that keeps the editable drawing), PNG, JPEG, WebP and GIF
-  export at any scale, SVG export, copy as SVG or CSS, autosave and recovery, recent files, drag and drop, paste from other apps.
+  export at any scale, SVG export, copy as SVG or CSS, autosave and recovery, recent files, paste from other apps. A file dropped on the tabs opens;
+  dropped on a drawing it is placed in it.
 
 ## Controls
 
@@ -56,11 +59,14 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
 ## Limits
 
 - Fireworks `.fw.png` files open with their objects: shapes, paths, text, groups, bitmaps,
-  masks, symbols, hotspots and slices, layers, pages and states. Tested only against drawings
-  scripted in Fireworks CS6 (`crates/format/tests/fireworks`), not against hand-made files.
-  The links of hotspots and slices are not read, soft brush edges are sharp, brush-tip shapes
-  are not reproduced, and some effects and blend modes are left out; Flare says which when it
-  opens a file. The original file is never written over.
+  masks, symbols, hotspots and slices, layers, pages and states. Tested against drawings
+  scripted in Fireworks CS6 (`crates/format/tests/fireworks`) and a small set of hand-made
+  one-page documents, which were mostly pictures, lines and text.
+  Justified text is aligned left, underlines are dropped, the links of hotspots and slices are
+  not read, soft brush edges are sharp, brush-tip shapes are not reproduced, and some effects
+  and blend modes are left out. The original file is never written over.
+- Text needs the fonts it was made with. Without them another font stands in, which can move
+  line breaks, and Flare does not yet say so in the app.
 - When a font lacks a script, a system font for that script is used. Emoji are not drawn.
 - Canvases over 16,384 pixels a side or about 67 million pixels get a smaller preview, and
   cannot be exported at full size.
