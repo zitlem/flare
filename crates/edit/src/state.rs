@@ -23,6 +23,8 @@ pub struct SelectionInfo {
     pub sides: Option<u32>,
     pub points: Option<u32>,
     pub inner: Option<f64>,
+    /// An Auto Shape's kind and settings.
+    pub auto: Option<(flare_model::AutoShape, [f64; 4])>,
     pub painted: bool,
     pub fill: Option<Paint>,
     pub stroke: Option<Paint>,
@@ -143,6 +145,8 @@ pub struct State {
     pub brush_size: f64,
     /// Edge softness of the next brush stroke, 0 to 1.
     pub brush_soft: f64,
+    /// The next Auto Shape.
+    pub auto_shape: flare_model::AutoShape,
     pub hardness: f64,
     pub tolerance: u8,
     pub reshape_size: f64,
@@ -164,6 +168,7 @@ fn kind(node: &Node) -> &'static str {
             Geometry::Ellipse { .. } => "ellipse",
             Geometry::Polygon { .. } => "polygon",
             Geometry::Star { .. } => "star",
+            Geometry::Auto { .. } => "auto shape",
             Geometry::Path { .. } => "path",
         },
         Content::Text { .. } => "text",
@@ -241,6 +246,10 @@ impl Session {
             },
             inner: match geometry {
                 Some(Geometry::Star { inner, .. }) => Some(*inner),
+                _ => None,
+            },
+            auto: match geometry {
+                Some(Geometry::Auto { shape, p, .. }) => Some((*shape, shape.usable(*p))),
                 _ => None,
             },
             painted: style.is_some(),
@@ -387,6 +396,7 @@ impl Session {
             dragging,
             brush_size: set.brush_size,
             brush_soft: set.brush.soft,
+            auto_shape: set.auto,
             hardness: set.hardness,
             tolerance: set.tolerance,
             reshape_size: set.reshape_size,

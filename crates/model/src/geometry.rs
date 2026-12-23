@@ -195,6 +195,17 @@ pub enum Geometry {
         /// Inner radius as a fraction of the outer one.
         inner: f64,
     },
+    /// An Auto Shape, with its handle settings.
+    Auto {
+        /// Which one.
+        shape: crate::AutoShape,
+        /// Width.
+        width: f64,
+        /// Height.
+        height: f64,
+        /// Its settings.
+        p: [f64; 4],
+    },
     /// A free path, including lines and brush strokes.
     Path {
         /// Its anchors.
@@ -274,6 +285,12 @@ impl Geometry {
                     inner.clamp(0.01, 1.0)
                 }
             }),
+            Geometry::Auto {
+                shape,
+                width,
+                height,
+                p,
+            } => shape.outline(width, height, p),
             Geometry::Path { ref path } => path.to_bez(),
         }
     }
@@ -284,7 +301,8 @@ impl Geometry {
             Geometry::Rect { width, height, .. }
             | Geometry::Ellipse { width, height }
             | Geometry::Polygon { width, height, .. }
-            | Geometry::Star { width, height, .. } => Rect::new(0.0, 0.0, width, height),
+            | Geometry::Star { width, height, .. }
+            | Geometry::Auto { width, height, .. } => Rect::new(0.0, 0.0, width, height),
             Geometry::Path { ref path } => path.to_bez().bounding_box(),
         }
     }
@@ -303,7 +321,8 @@ impl Geometry {
             }
             Geometry::Ellipse { width, height }
             | Geometry::Polygon { width, height, .. }
-            | Geometry::Star { width, height, .. } => {
+            | Geometry::Star { width, height, .. }
+            | Geometry::Auto { width, height, .. } => {
                 *width *= kx;
                 *height *= ky;
             }
@@ -319,7 +338,8 @@ impl Geometry {
             Geometry::Rect { width, height, .. }
             | Geometry::Ellipse { width, height }
             | Geometry::Polygon { width, height, .. }
-            | Geometry::Star { width, height, .. } => {
+            | Geometry::Star { width, height, .. }
+            | Geometry::Auto { width, height, .. } => {
                 *width = new.width.max(0.01);
                 *height = new.height.max(0.01);
             }

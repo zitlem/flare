@@ -2,6 +2,7 @@
 
 import { convert, css, hex, parse, SHAPES, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
+import { AUTO_SHAPES } from "./auto-shapes";
 import { BRUSHES } from "./brushes";
 import { curveEditor } from "./curve-editor";
 import { EFFECTS } from "./effects";
@@ -134,6 +135,17 @@ export function properties(
       ),
     );
   }
+  if (state.tool === "autoShape") {
+    out.push(
+      h(
+        "section",
+        {},
+        h("h3", {}, "Auto Shape"),
+        select(AUTO_SHAPES.map(([id, name]) => [id, name]), state.autoShape, (autoShape) => run({ cmd: "setSettings", autoShape })),
+      ),
+    );
+  }
+  if (s?.auto) out.push(autoSection(s.auto, run));
   if (state.tool === "reshape") out.push(reshapeOptions(state, run));
   if (!s) {
     out.push(
@@ -305,6 +317,20 @@ function textSection(text: TextSpec, run: Run, fonts: string[]) {
         b.setAttribute("aria-pressed", String(text.align === align));
         return b;
       }),
+    ),
+  );
+}
+
+/** The kind and the handle settings of the selected Auto Shape. */
+function autoSection([kind, values]: [string, number[]], run: Run): HTMLElement {
+  const fields = AUTO_SHAPES.find(([id]) => id === kind)?.[2] ?? [];
+  return h(
+    "section",
+    {},
+    h("h3", {}, "Auto Shape"),
+    select(AUTO_SHAPES.map(([id, name]) => [id, name]), kind, (shape) => run({ cmd: "setAuto", shape })),
+    ...fields.map(([label, scale], index) =>
+      number(label, values[index] * scale, (v) => run({ cmd: "setAuto", index, value: v / scale })),
     ),
   );
 }

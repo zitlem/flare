@@ -42,6 +42,8 @@ pub const MAX_DEPTH: usize = 24;
 /// Settings used for new objects and for snapping.
 #[derive(Debug, Clone)]
 pub struct Settings {
+    /// Which Auto Shape the tool draws.
+    pub auto: flare_model::AutoShape,
     /// Fill and stroke of the next shape.
     pub style: Style,
     /// Stroke of the next line, pen or pencil path.
@@ -90,6 +92,7 @@ impl Default for Settings {
     fn default() -> Self {
         let stroke = |width| Stroke::new(Paint::solid(Color::BLACK), width);
         Settings {
+            auto: flare_model::AutoShape::default(),
             style: Style {
                 fill: Some(Paint::solid(Color([74, 144, 226, 255]))),
                 stroke: None,

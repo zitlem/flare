@@ -949,3 +949,25 @@ fn oval_and_polygon_selections() {
     let at = |x: u32, y: u32| selected.mask[(y * 40 + x) as usize];
     assert_eq!((at(5, 5), at(35, 35)), (255, 0));
 }
+
+#[test]
+fn an_auto_shape_is_drawn_and_reshaped_by_its_handle() {
+    let mut s = Session::new(flare_model::Document::new(200.0, 200.0));
+    s.set_tool(Tool::AutoShape);
+    stroke(&mut s, (10.0, 10.0), (110.0, 70.0));
+    let id = s.selection()[0];
+    let settings = |s: &Session| match &s.document().node(id).unwrap().content {
+        flare_model::Content::Shape {
+            geometry: flare_model::Geometry::Auto { p, .. },
+            ..
+        } => *p,
+        _ => [-1.0; 4],
+    };
+    assert_eq!(settings(&s)[0], 0.35);
+    s.set_tool(Tool::Select);
+    // The first handle of an arrow sits where its head begins.
+    stroke(&mut s, (75.0, 10.0), (60.0, 10.0));
+    assert!((settings(&s)[0] - 0.5).abs() < 1e-9);
+    s.undo();
+    assert_eq!(settings(&s)[0], 0.35);
+}

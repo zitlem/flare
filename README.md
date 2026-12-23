@@ -17,7 +17,9 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 
 ## What it does
 
-- **Draw:** rectangles with live corner radius, ellipses, polygons, stars, lines, pen paths,
+- **Draw:** rectangles with live corner radius, ellipses, polygons, stars, lines, Auto Shapes
+  with handles on the canvas (arrows, callouts, rounded, beveled and chamfered rectangles, tabs,
+  doughnut, pie, L-shape, smart polygon, spiral, connector and measure lines), pen paths,
   pencil and brush strokes, point and box text, placed pictures with non-destructive crop.
 - **Edit:** select, move, resize, rotate, flip, exact numbers, edit points, group, align,
   distribute, order, layers and sublayers, unlimited undo with a history list and undo and redo

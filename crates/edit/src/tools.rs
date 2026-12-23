@@ -62,6 +62,8 @@ pub enum Tool {
     Bucket,
     /// Select a rectangle of pixels.
     Marquee,
+    /// Draw an Auto Shape.
+    AutoShape,
     /// Select pixels by drawing around them.
     Lasso,
     /// Select an oval of pixels.
@@ -168,6 +170,10 @@ enum Kind {
         stroke: bool,
         /// 0 the start, 1 the end, 2 the second handle.
         end: u8,
+    },
+    AutoHandle {
+        id: NodeId,
+        index: usize,
     },
     Radius {
         id: NodeId,
@@ -302,6 +308,29 @@ impl Session {
             id,
             self.document.world_transform(id) * Point::new(inset, inset),
         ))
+    }
+
+    /// The handles of the selected Auto Shape, in document coordinates.
+    fn auto_handles(&self) -> Option<(NodeId, Vec<Point>)> {
+        let [id] = self.selection[..] else {
+            return None;
+        };
+        let Content::Shape {
+            geometry:
+                Geometry::Auto {
+                    shape,
+                    width,
+                    height,
+                    p,
+                },
+            ..
+        } = &self.document.node(id)?.content
+        else {
+            return None;
+        };
+        let to_world = self.document.world_transform(id);
+        let handles = shape.handles(*width, *height, *p);
+        Some((id, handles.into_iter().map(|h| to_world * h).collect()))
     }
 
     fn gradient_ends(&self) -> Option<(NodeId, bool, Point, Point)> {
@@ -480,6 +509,12 @@ impl Session {
 
     fn press_select(&mut self, p: Point, mods: Modifiers, zoom: f64) -> Option<Kind> {
         let near = |a: Point| a.distance(p) * zoom <= GRAB;
+        // An Auto Shape's handles win over the resize handles.
+        if let Some((id, handles)) = self.auto_handles()
+            && let Some(index) = handles.iter().position(|&h| near(h))
+        {
+            return Some(Kind::AutoHandle { id, index });
+        }
         if let Some(frame) = self.frame() {
             if let Some((id, knob)) = self.radius_knob() {
                 // The knob sits on the corner when the radius is zero; the resize handle wins.
@@ -701,6 +736,26 @@ impl Session {
                     inner: set.inner,
                 }),
             ),
+            Tool::AutoShape => {
+                let geometry = Geometry::Auto {
+                    shape: set.auto,
+                    width: 0.0,
+                    height: 0.0,
+                    p: set.auto.start(),
+                };
+                let content = if set.auto.is_open() {
+                    Content::shape(
+                        geometry,
+                        Style {
+                            fill: None,
+                            stroke: Some(set.line.clone()),
+                        },
+                    )
+                } else {
+                    shape(geometry)
+                };
+                ("Auto shape", content)
+            }
             Tool::Line => ("Line", line(set.line.clone())),
             Tool::Pencil => ("Path", line(set.line.clone())),
             Tool::Brush => ("Brush stroke", line(set.brush.clone())),
@@ -1087,6 +1142,29 @@ impl Session {
                     }
                 });
             }
+            Kind::AutoHandle { id, index } => {
+                let (id, index) = (*id, *index);
+                let to_world = self.document.world_transform(id);
+                if to_world.determinant().abs() < 1e-12 {
+                    return;
+                }
+                let local = to_world.inverse() * p;
+                self.document.update(id, |node| {
+                    if let Content::Shape {
+                        geometry:
+                            Geometry::Auto {
+                                shape,
+                                width,
+                                height,
+                                p,
+                            },
+                        ..
+                    } = &mut node.content
+                    {
+                        *p = shape.drag(index, local, *width, *height, *p);
+                    }
+                });
+            }
             Kind::Radius { id } => {
                 let id = *id;
                 let to_world = self.document.world_transform(id);
@@ -1373,6 +1451,7 @@ impl Session {
             Kind::Resize(_) => "Resize",
             Kind::Rotate => "Rotate",
             Kind::Radius { .. } => "Corner radius",
+            Kind::AutoHandle { .. } => "Shape handle",
             Kind::Crop { .. } => "Crop",
             Kind::Anchor { .. } => "Move point",
             Kind::Handle { .. } => "Curve handle",
@@ -1688,6 +1767,9 @@ impl Session {
                         let rotator = frame.rotator(zoom);
                         marks.push(Mark::Line(frame.at((0.5, 0.0)), rotator));
                         marks.push(Mark::Knob { at: rotator });
+                        if let Some((_, handles)) = self.auto_handles() {
+                            marks.extend(handles.into_iter().map(|at| Mark::Knob { at }));
+                        }
                         if let Some((_, knob)) = self.radius_knob() {
                             marks.push(Mark::Knob { at: knob });
                         }

@@ -227,6 +227,12 @@ pub enum Command {
     HosePicture {
         image: u32,
     },
+    /// Changes the selected Auto Shapes: their kind, or one of their settings.
+    SetAuto {
+        shape: Option<flare_model::AutoShape>,
+        index: Option<usize>,
+        value: Option<f64>,
+    },
     SetBlend {
         blend: Blend,
     },
@@ -362,6 +368,7 @@ pub enum Command {
     },
     ClearGuides,
     SetSettings {
+        auto_shape: Option<flare_model::AutoShape>,
         grid: Option<f64>,
         show_grid: Option<bool>,
         snap_grid: Option<bool>,
@@ -863,6 +870,25 @@ impl Session {
                     }
                 });
             }
+            Command::SetAuto {
+                shape: kind,
+                index,
+                value,
+            } => self.change_leaves("Auto shape", |n| {
+                if let Content::Shape {
+                    geometry: Geometry::Auto { shape, p, .. },
+                    ..
+                } = &mut n.content
+                {
+                    if let Some(kind) = kind.filter(|k| *k != *shape) {
+                        (*shape, *p) = (kind, kind.start());
+                    }
+                    if let (Some(i), Some(v)) = (index.filter(|&i| i < 4), value) {
+                        p[i] = sane(v);
+                    }
+                    *p = shape.usable(*p);
+                }
+            }),
             Command::SetBlend { blend } => self.change_selected("Blend mode", |n| n.blend = blend),
             Command::SetEffects { effects } => {
                 let effects: Vec<Effect> = effects.into_iter().take(8).collect();
@@ -1129,12 +1155,14 @@ impl Session {
                 any
             }),
             Command::SetSettings {
+                auto_shape,
                 grid,
                 show_grid,
                 snap_grid,
                 snap,
             } => {
                 let set = &mut self.settings;
+                set.auto = auto_shape.unwrap_or(set.auto);
                 set.grid = grid.unwrap_or(set.grid).clamp(1.0, 1000.0);
                 set.show_grid = show_grid.unwrap_or(set.show_grid);
                 set.snap_grid = snap_grid.unwrap_or(set.snap_grid);

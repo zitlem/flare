@@ -197,7 +197,7 @@ function showState(doc: Doc, lists: boolean) {
   // Rebuilding the panel would take the keyboard away, so only do it when it differs.
   const key = JSON.stringify([doc.id, state.selection, state.fill, state.stroke, state.strokeWidth, state.width,
     state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, families.length, state.tool, state.brushSize, state.hardness,
-    state.tolerance, state.brushSoft, picked, state.reshapeSize, state.retouch, state.strength, state.heal, state.pixelSelection, state.slices, state.ppi, unit]);
+    state.tolerance, state.brushSoft, state.autoShape, picked, state.reshapeSize, state.retouch, state.strength, state.heal, state.pixelSelection, state.slices, state.ppi, unit]);
   if (key !== shownPanel && !(state.dragging && !state.selection)) {
     shownPanel = key;
     element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked, unit, {

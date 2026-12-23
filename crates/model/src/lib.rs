@@ -5,6 +5,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod autoshape;
 mod boolean;
 mod brush;
 mod geometry;
@@ -21,6 +22,7 @@ mod scale;
 mod states;
 mod style;
 
+pub use autoshape::{AUTO_SHAPES, AutoShape};
 pub use boolean::{BoolOp, Cache, combine_paths};
 pub use brush::{Brush, PRESETS, Stamp, Tip, apply_preset};
 pub use geometry::{Anchor, Geometry, Path, SubPath};

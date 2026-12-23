@@ -83,6 +83,7 @@ export type Selection = {
   sides: number | null;
   points: number | null;
   inner: number | null;
+  auto: [string, [number, number, number, number]] | null;
   painted: boolean;
   fill: Paint | null;
   stroke: Paint | null;
@@ -157,6 +158,7 @@ export type State = {
   dragging: boolean;
   brushSize: number;
   brushSoft: number;
+  autoShape: string;
   hardness: number;
   tolerance: number;
   reshapeSize: number;

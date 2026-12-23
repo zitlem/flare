@@ -6,6 +6,7 @@ export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[]
   { id: "rect", name: "Rectangle", keys: ["r", "u"], icon: "M3 5 H17 V15 H3 Z" },
   { id: "ellipse", name: "Ellipse", keys: ["e"], icon: "M10 4 C18 4 18 16 10 16 C2 16 2 4 10 4 Z" },
   { id: "polygon", name: "Polygon", keys: ["q"], icon: "M10 2 L17 6 V14 L10 18 L3 14 V6 Z" },
+  { id: "autoShape", name: "Auto Shape", keys: ["u"], icon: "M3 7 H11 V3 L17 10 L11 17 V13 H3 Z" },
   { id: "star", name: "Star", keys: ["s"], icon: "M10 2 L12 8 H18 L13 11.5 L15 18 L10 14 L5 18 L7 11.5 L2 8 H8 Z" },
   { id: "line", name: "Line", keys: ["n"], icon: "M3 17 L17 3" },
   { id: "pen", name: "Pen", keys: ["p"], icon: "M4 16 L6 9 L12 3 L17 8 L11 14 Z M4 16 L10 10" },
