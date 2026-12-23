@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fit, MAX_ZOOM, percent, step, zoomTo } from "../src/view.ts";
+import { fit, keep, MAX_ZOOM, pan, percent, step, zoomTo } from "../src/view.ts";
 
 test("fit centres the canvas inside the margin", () => {
   assert.deepEqual(fit({ width: 100, height: 100 }, { width: 448, height: 248 }), { zoom: 2, x: 124, y: 24 });
@@ -30,4 +30,17 @@ test("ruler steps are round and far enough apart", async () => {
   assert.equal(tick(1), 100);
   assert.equal(tick(0.25), 500);
   assert.equal(tick(32), 2);
+});
+
+test("the canvas cannot be scrolled away", () => {
+  const stage = { width: 1000, height: 800 };
+  // Larger than the window: an edge comes no further in than the margin.
+  const big = { width: 3000, height: 2000 };
+  assert.deepEqual(keep(pan({ zoom: 1, x: 0, y: 0 }, 1e6, 1e6), big, stage), { zoom: 1, x: 100, y: 100 });
+  assert.deepEqual(keep(pan({ zoom: 1, x: 0, y: 0 }, -1e6, -1e6), big, stage), { zoom: 1, x: -2100, y: -1300 });
+  // Smaller than the window: it stays wholly in view, and a fitted one is left alone.
+  const small = { width: 200, height: 100 };
+  assert.deepEqual(keep({ zoom: 1, x: 5000, y: -5000 }, small, stage), { zoom: 1, x: 700, y: 100 });
+  const fitted = fit(big, stage);
+  assert.deepEqual(keep(fitted, big, stage), fitted);
 });

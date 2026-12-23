@@ -119,7 +119,8 @@ function receive(id: number, state: State | null) {
   const turned = doc.state !== null && doc.state.page !== state.page;
   doc.width = state.width;
   doc.height = state.height;
-  if (turned) doc.view = View.fit(doc, stageSize());
+  // A canvas that changed size may have left the window.
+  doc.view = turned ? View.fit(doc, stageSize()) : View.keep(doc.view, doc, stageSize());
   if (committed) queueMicrotask(tabNames);
   if (state.layers) doc.layers = state.layers;
   if (state.history) doc.history = state.history;
@@ -643,7 +644,7 @@ async function recover() {
 function look(change: (view: View.View, doc: Doc) => View.View) {
   const doc = current();
   if (!doc) return;
-  doc.view = change(doc.view, doc);
+  doc.view = View.keep(change(doc.view, doc), doc, stageSize());
   updateZoom();
   core.redraw();
 }
@@ -1020,7 +1021,11 @@ addEventListener("drop", (event) => {
   void placeFiles(files);
 });
 
-new ResizeObserver(() => core.redraw()).observe(stage);
+new ResizeObserver(() => {
+  // A smaller window must not leave the canvas outside it.
+  look((view) => view);
+  core.redraw();
+}).observe(stage);
 // The pixel ratio changes when the window moves to another kind of screen.
 function watchRatio() {
   matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(

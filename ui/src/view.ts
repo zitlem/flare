@@ -31,6 +31,22 @@ export function pan(view: View, dx: number, dy: number): View {
   return { zoom: view.zoom, x: view.x + dx, y: view.y + dy };
 }
 
+/** Keeps the canvas from being scrolled away. A canvas smaller than the window stays wholly in
+ * it; a larger one scrolls until its edge is `margin` points inside. */
+export function keep(view: View, doc: Size, stage: Size, margin = 100): View {
+  const within = (at: number, canvas: number, window: number) => {
+    // The places where the near and the far edge sit on their margins, in either order.
+    const near = margin;
+    const far = window - margin - canvas * view.zoom;
+    return Math.min(Math.max(at, Math.min(near, far)), Math.max(near, far));
+  };
+  return {
+    zoom: view.zoom,
+    x: within(view.x, doc.width, stage.width),
+    y: within(view.y, doc.height, stage.height),
+  };
+}
+
 /** The next fixed zoom level above (1) or below (-1). */
 export function step(zoom: number, direction: 1 | -1): number {
   const slack = zoom * 0.001;
