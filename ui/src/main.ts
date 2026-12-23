@@ -870,6 +870,22 @@ async function recordSteps() {
   commandsPanel(runScript, await core.call<string>("history_script", [doc.id, count]));
 }
 
+/** Asked for from the menu; nothing is checked otherwise. */
+async function checkUpdates() {
+  const found = await invoke<{ on: boolean; version: string | null; notes: string | null }>("check_for_update");
+  const title = t("Check for Updates");
+  if (!found.on) return void (await choose(title, t("Updates are not set up in this build of Flare."), [t("OK")]));
+  if (!found.version) return void (await choose(title, t("Flare is up to date."), [t("OK")]));
+  // Installing may close the app.
+  if (tabs.items.some(dirty)) {
+    return void (await choose(title, t("Version {version} is available. Save your drawings first, then check again.", { version: found.version }), [t("OK")]));
+  }
+  const question = `${t("Version {version} is available.", { version: found.version })}\n${found.notes ?? ""}`;
+  if ((await choose(title, question, [t("Install"), t("Not now")])) !== t("Install")) return;
+  await invoke("install_update");
+  await choose(title, t("Installed. Quit Flare and open it again to use the new version."), [t("OK")]);
+}
+
 async function pickLanguage() {
   const answer = await ask(t("Language"), [{ key: "code", label: t("Language"), value: language(), options: LANGUAGES }], t("Apply"));
   if (!answer || answer.code === language()) return;
@@ -932,6 +948,7 @@ const commands: Record<string, () => void> = {
   print: () => void printDrawing().catch(report),
   commands: () => commandsPanel(runScript),
   language: () => void pickLanguage().catch(report),
+  "check-updates": () => void checkUpdates().catch(report),
   "export-table": () => void exportWebSlices("table").catch(report),
   "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),

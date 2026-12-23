@@ -40,7 +40,7 @@ function accepted(expression) {
 }
 
 const metadata = JSON.parse(
-  execFileSync("cargo", ["metadata", "--format-version", "1"], { encoding: "utf8", maxBuffer: 1 << 28 }),
+  execFileSync("cargo", ["metadata", "--format-version", "1", "--all-features"], { encoding: "utf8", maxBuffer: 1 << 28 }),
 );
 const found = metadata.packages.filter((p) => p.source).map((p) => [`${p.name} ${p.version}`, p.license]);
 

@@ -5,6 +5,7 @@ mod files;
 mod fonts;
 mod menu;
 mod spelling;
+mod updates;
 
 use tauri::{Emitter as _, WindowEvent};
 
@@ -15,9 +16,12 @@ fn send<R: tauri::Runtime>(app: &impl tauri::Manager<R>, id: &str) {
 }
 
 fn main() {
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_clipboard_manager::init());
+    #[cfg(feature = "updates")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let result = builder
         .menu(menu::build)
         .manage(fonts::Fonts::default())
         .manage(files::Allowed::default())
@@ -41,6 +45,8 @@ fn main() {
             menu::menu_shortcuts,
             menu::set_shortcuts,
             spelling::check_spelling,
+            updates::check_for_update,
+            updates::install_update,
         ])
         .on_menu_event(|app, event| send(app, event.id().as_ref()))
         .on_window_event(|window, event| {

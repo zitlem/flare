@@ -795,5 +795,13 @@
   "Flare was not given that file.": "Flare no recibió ese archivo.",
   "Spell checking uses the macOS checker and is not available on this system.": "La revisión ortográfica usa la de macOS y no está disponible en este sistema.",
   "{count} objects drawn in {ms} ms": "{count} objetos dibujados en {ms} ms",
-  "Add Hotspot from Selection": "Añadir zona interactiva desde la selección"
+  "Add Hotspot from Selection": "Añadir zona interactiva desde la selección",
+  "Check for Updates…": "Buscar actualizaciones…",
+  "Check for Updates": "Buscar actualizaciones",
+  "Updates are not set up in this build of Flare.": "Las actualizaciones no están configuradas en esta versión de Flare.",
+  "Flare is up to date.": "Flare está actualizado.",
+  "Version {version} is available. Save your drawings first, then check again.": "La versión {version} está disponible. Guarde primero sus dibujos y vuelva a buscar.",
+  "Version {version} is available.": "La versión {version} está disponible.",
+  "Install": "Instalar",
+  "Installed. Quit Flare and open it again to use the new version.": "Instalado. Salga de Flare y ábralo de nuevo para usar la versión nueva."
 }

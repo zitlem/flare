@@ -9,6 +9,7 @@ use tauri::{AppHandle, Runtime};
 type Line = Option<(&'static str, &'static str, &'static str)>;
 
 const QUIT: Line = Some(("quit", "Quit Flare", "CmdOrCtrl+Q"));
+const UPDATES: Line = Some(("check-updates", "Check for Updates…", ""));
 
 const FILE: &[Line] = &[
     Some(("new", "New…", "CmdOrCtrl+N")),
@@ -141,7 +142,7 @@ pub struct Shortcut {
 #[tauri::command]
 pub fn menu_shortcuts() -> Vec<Shortcut> {
     let groups: [(&str, &[Line]); 7] = [
-        ("Flare", &[QUIT]),
+        ("Flare", &[UPDATES, QUIT]),
         ("File", FILE),
         ("Edit", EDIT),
         ("Edit", EDIT_MORE),
@@ -256,8 +257,15 @@ fn build_with<R: Runtime>(
     words: &Words,
     refused: &mut Vec<String>,
 ) -> tauri::Result<Menu<R>> {
-    let predefined: [&dyn IsMenuItem<R>; 9] = [
+    let predefined: [&dyn IsMenuItem<R>; 10] = [
         &PredefinedMenuItem::about(app, None, None)?,
+        &item(
+            app,
+            ("check-updates", "Check for Updates…", ""),
+            chosen,
+            words,
+            refused,
+        )?,
         &PredefinedMenuItem::separator(app)?,
         &PredefinedMenuItem::services(app, None)?,
         &PredefinedMenuItem::separator(app)?,

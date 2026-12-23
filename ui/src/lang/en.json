@@ -795,5 +795,13 @@
   "Flare was not given that file.": "Flare was not given that file.",
   "Spell checking uses the macOS checker and is not available on this system.": "Spell checking uses the macOS checker and is not available on this system.",
   "{count} objects drawn in {ms} ms": "{count} objects drawn in {ms} ms",
-  "Add Hotspot from Selection": "Add Hotspot from Selection"
+  "Add Hotspot from Selection": "Add Hotspot from Selection",
+  "Check for Updates…": "Check for Updates…",
+  "Check for Updates": "Check for Updates",
+  "Updates are not set up in this build of Flare.": "Updates are not set up in this build of Flare.",
+  "Flare is up to date.": "Flare is up to date.",
+  "Version {version} is available. Save your drawings first, then check again.": "Version {version} is available. Save your drawings first, then check again.",
+  "Version {version} is available.": "Version {version} is available.",
+  "Install": "Install",
+  "Installed. Quit Flare and open it again to use the new version.": "Installed. Quit Flare and open it again to use the new version."
 }

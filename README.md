@@ -108,7 +108,8 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
 - Canvases over 16,384 pixels a side or about 67 million pixels get a smaller preview, and
   cannot be exported at full size.
 - Groups and sublayers nest at most 24 deep.
-- Notarization is not built.
+- Automatic updates are built in but switched off until there are signing keys and somewhere
+  to publish releases; see [docs/updates.md](docs/updates.md). Notarization is not built.
 - Panels float inside Flare's window, not as separate system windows. Spell checking is
   only on macOS. Windows and Linux packages are configured but untested.
 - Distort works on vector objects, which become plain paths. Convert text to a path first;

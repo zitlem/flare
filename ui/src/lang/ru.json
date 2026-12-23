@@ -795,5 +795,13 @@
   "Flare was not given that file.": "Flare не получал доступа к этому файлу.",
   "Spell checking uses the macOS checker and is not available on this system.": "Проверка орфографии использует средство macOS и в этой системе недоступна.",
   "{count} objects drawn in {ms} ms": "Нарисовано объектов: {count}, за {ms} мс",
-  "Add Hotspot from Selection": "Активная область из выделенного"
+  "Add Hotspot from Selection": "Активная область из выделенного",
+  "Check for Updates…": "Проверить обновления…",
+  "Check for Updates": "Проверка обновлений",
+  "Updates are not set up in this build of Flare.": "В этой сборке Flare обновления не настроены.",
+  "Flare is up to date.": "У вас последняя версия Flare.",
+  "Version {version} is available. Save your drawings first, then check again.": "Доступна версия {version}. Сначала сохраните рисунки, затем проверьте снова.",
+  "Version {version} is available.": "Доступна версия {version}.",
+  "Install": "Установить",
+  "Installed. Quit Flare and open it again to use the new version.": "Установлено. Выйдите из Flare и откройте снова, чтобы перейти на новую версию."
 }
