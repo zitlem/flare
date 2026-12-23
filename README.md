@@ -120,7 +120,9 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
   panel. The typing box itself shows one style.
 - Painting works on bitmaps of up to about 16 million pixels.
 - Text on a path uses the first line and starts where the path starts.
-- Text is exported to SVG as outlines. Bevels in CSS are only approximated.
+- Text is exported to SVG as outlines. Bevels in CSS are only approximated. SVG export and
+  Copy CSS leave out the newer effects (filters and layer styles).
+- PSD, PDF and Illustrator import has not been tried on files from Photoshop or Illustrator.
 - To change a symbol, double-click an instance; its page opens. Choose your page again to go back.
 
 ## Layout
@@ -131,7 +133,8 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
 | `crates/edit` | Selection, tools, commands, undo |
 | `crates/render` | Drawing with `vello_cpu` |
 | `crates/text` | Text layout into outlines |
-| `crates/format` | `.fl.png`, pictures, Fireworks files |
+| `crates/format` | `.fl.png`, pictures, and Fireworks, SVG, PSD and PDF files |
+| `crates/script` | Running the person's scripts |
 | `crates/wasm` | What the interface's worker calls |
 | `apps/desktop` | Tauri window, menus, files, fonts, clipboard |
 | `ui` | TypeScript interface |
