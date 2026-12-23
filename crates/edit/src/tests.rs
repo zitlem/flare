@@ -1081,3 +1081,30 @@ fn the_selection_box_covers_things_inside_groups() {
     );
     assert_eq!(s.document().path_to(a).unwrap().len(), 3);
 }
+
+#[test]
+fn a_colouring_page_is_black_outlines_on_white() {
+    use flare_model::{Color, Paint};
+    let mut s = session();
+    let body = draw(&mut s, Tool::Rect, (10.0, 10.0), (300.0, 200.0));
+    let arm = draw(&mut s, Tool::Line, (20.0, 250.0), (200.0, 250.0));
+    s.run(Command::SetStroke {
+        paint: Some(Paint::solid(Color([200, 100, 50, 255]))),
+    });
+    s.run(Command::SetStrokeWidth { value: 30.0 });
+    s.run(Command::ColoringPage { width: 4.0 });
+    let white = Some(Paint::solid(Color::WHITE));
+    for id in [body, arm] {
+        let style = s.document().node(id).and_then(|n| n.style()).unwrap();
+        assert_eq!(style.fill, white);
+        let stroke = style.stroke.as_ref().unwrap();
+        assert_eq!(
+            (stroke.width, &stroke.paint),
+            (4.0, &Paint::solid(Color::BLACK))
+        );
+    }
+    assert_eq!(s.document().background, Color::WHITE);
+    s.run(Command::Undo);
+    let style = s.document().node(body).and_then(|n| n.style()).unwrap();
+    assert_ne!(style.fill, white);
+}

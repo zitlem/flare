@@ -47,6 +47,17 @@ export function keep(view: View, doc: Size, stage: Size, margin = 100): View {
   };
 }
 
+/** How much one notch of the wheel zooms, in percent, unless the person says otherwise. */
+export const ZOOM_STEP = 10;
+export const zoomStep = (percent: number) => Math.min(100, Math.max(1, Math.round(percent) || ZOOM_STEP));
+
+/** The zoom factor for a wheel movement with Ctrl held. A mouse notch is far larger than a
+ * trackpad movement, so it is limited to one step; small movements stay as smooth as before. */
+export function wheelZoom(deltaY: number, percent: number): number {
+  const most = Math.log(1 + zoomStep(percent) / 100);
+  return Math.exp(Math.max(-most, Math.min(most, -deltaY * 0.01)));
+}
+
 /** The next fixed zoom level above (1) or below (-1). */
 export function step(zoom: number, direction: 1 | -1): number {
   const slack = zoom * 0.001;

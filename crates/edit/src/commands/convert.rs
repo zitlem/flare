@@ -1,6 +1,7 @@
 //! Turning lines and text into other kinds of object.
 
 use super::*;
+use flare_model::kurbo::Shape as _;
 
 impl Session {
     pub(super) fn attach_text(&mut self) {
@@ -80,6 +81,24 @@ impl Session {
                 Content::Group { children, .. } => children.iter().any(|c| self.has_area(c.id)),
                 _ => false,
             })
+    }
+
+    /// Makes every shape white with a black outline, on a white page. Lines drawn thick, such
+    /// as an arm, become outlined shapes; small dark details such as eyes stay filled.
+    /// Pictures and symbols are left as they are.
+    pub(super) fn coloring_page(&mut self, width: f64) {
+        let width = width.clamp(0.5, 50.0);
+        self.edit("Colouring page", |s| {
+            let small = s.document.width * s.document.height * 0.0006;
+            let mut layers = std::mem::take(&mut s.document.layers);
+            layers
+                .iter_mut()
+                .for_each(|layer| uncolor(layer, width, small));
+            s.document.layers = layers;
+            s.document.background = Color::WHITE;
+            s.selection.clear();
+            true
+        });
     }
 
     /// Replaces each selected line with a filled shape that looks the same.
@@ -208,5 +227,83 @@ impl Session {
             }
             changed
         });
+    }
+}
+
+/// The narrowest line treated as a shape to be coloured in.
+const THICK: f64 = 12.0;
+
+fn uncolor(node: &mut Arc<Node>, width: f64, small: f64) {
+    let node = Arc::make_mut(node);
+    node.opacity = 1.0;
+    node.blend = Default::default();
+    node.effects.clear();
+    let outline = node.outline();
+    let black = Paint::solid(Color::BLACK);
+    let white = Paint::solid(Color::WHITE);
+    let edge = || Some(Stroke::new(black.clone(), width));
+    match &mut node.content {
+        Content::Group { children, .. } => {
+            children.iter_mut().for_each(|c| uncolor(c, width, small));
+        }
+        Content::Shape { geometry, style } => {
+            let line = style.stroke.clone().filter(|s| s.width > 0.0);
+            match (&style.fill, line) {
+                (Some(fill), _) => {
+                    let area = outline.map_or(0.0, |o| o.bounding_box().area());
+                    let dark = matches!(fill, Paint::Solid { color }
+                        if color.0[..3].iter().map(|&c| u32::from(c)).sum::<u32>() < 270);
+                    *style = if dark && area < small {
+                        Style {
+                            fill: Some(black),
+                            stroke: None,
+                        }
+                    } else {
+                        Style {
+                            fill: Some(white),
+                            stroke: edge(),
+                        }
+                    };
+                }
+                (None, Some(stroke)) if stroke.width >= THICK => {
+                    let path = flare_render::line_path(&geometry.outline(), &stroke);
+                    *geometry = Geometry::Path {
+                        path: flare_model::Path::from_bez(&path),
+                    };
+                    *style = Style {
+                        fill: Some(white),
+                        stroke: edge(),
+                    };
+                }
+                (None, Some(mut stroke)) => {
+                    stroke.paint = black;
+                    stroke.width = stroke.width.min(width);
+                    style.stroke = Some(stroke);
+                }
+                (None, None) => {}
+            }
+        }
+        Content::Boolean { style, .. } => {
+            *style = Style {
+                fill: Some(white),
+                stroke: edge(),
+            };
+        }
+        // Large lettering can be coloured in; small would not be readable.
+        Content::Text { text, style } => {
+            text.runs.iter_mut().for_each(|run| run.style.color = None);
+            *style = if text.size >= 60.0 {
+                Style {
+                    fill: Some(white),
+                    stroke: edge(),
+                }
+            } else {
+                Style {
+                    fill: Some(black),
+                    stroke: None,
+                }
+            };
+        }
+        _ => {}
     }
 }

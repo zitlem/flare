@@ -98,6 +98,10 @@ pub enum Command {
         radius: f64,
     },
     ClearPixelSelection,
+    /// Turns the page into black outlines on white, to print and colour in.
+    ColoringPage {
+        width: f64,
+    },
     /// Flattens the selection into a bitmap. Needs drawing, so the caller carries it out.
     FlattenToBitmap,
     AddSlice {
@@ -713,6 +717,7 @@ impl Session {
             }
             Command::Feather { radius } => self.feather(sane(radius)),
             Command::ClearPixelSelection => self.pixels = None,
+            Command::ColoringPage { width } => self.coloring_page(sane(width)),
             Command::FlattenToBitmap => {}
             Command::Skew { x, y } => self.skew(sane(x), sane(y)),
             Command::ConvertToPath => {}

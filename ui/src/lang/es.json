@@ -808,5 +808,14 @@
   "Vector": "Vector",
   "Web": "Web",
   "Help": "Ayuda",
-  "About Flare": "Acerca de Flare"
+  "About Flare": "Acerca de Flare",
+  "Zoom Step…": "Paso de zoom…",
+  "Zoom step for the mouse wheel": "Paso de zoom con la rueda",
+  "Make Colouring Page…": "Crear página para colorear…",
+  "Make Colouring Page": "Crear página para colorear",
+  "Lines": "Líneas",
+  "{name} colouring": "{name} para colorear",
+  "Colouring page": "Página para colorear",
+  "Flare drawing (editable)": "Dibujo de Flare (editable)",
+  "Save As": "Guardar como"
 }

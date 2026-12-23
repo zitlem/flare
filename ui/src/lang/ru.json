@@ -808,5 +808,14 @@
   "Vector": "Вектор",
   "Web": "Веб",
   "Help": "Помощь",
-  "About Flare": "О программе Flare"
+  "About Flare": "О программе Flare",
+  "Zoom Step…": "Шаг масштаба…",
+  "Zoom step for the mouse wheel": "Шаг масштаба колёсиком мыши",
+  "Make Colouring Page…": "Сделать раскраску…",
+  "Make Colouring Page": "Сделать раскраску",
+  "Lines": "Линии",
+  "{name} colouring": "{name} раскраска",
+  "Colouring page": "Раскраска",
+  "Flare drawing (editable)": "Рисунок Flare (редактируемый)",
+  "Save As": "Сохранить как"
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fit, keep, MAX_ZOOM, pan, percent, step, zoomTo } from "../src/view.ts";
+import { fit, keep, MAX_ZOOM, pan, percent, step, wheelZoom, zoomStep, zoomTo } from "../src/view.ts";
 
 test("fit centres the canvas inside the margin", () => {
   assert.deepEqual(fit({ width: 100, height: 100 }, { width: 448, height: 248 }), { zoom: 2, x: 124, y: 24 });
@@ -49,4 +49,12 @@ test("selection lines follow the view", async () => {
   const { path } = await import("../src/ants.ts");
   assert.equal(path([[0, 0, 10, 0], [1, 1, 1, 2]], { zoom: 2, x: 5, y: 5 }), "M5.5 5.5L25.5 5.5M7.5 7.5L7.5 9.5");
   assert.equal(path([], { zoom: 1, x: 0, y: 0 }), "");
+});
+
+test("a wheel notch zooms by the chosen step, and a trackpad movement by less", () => {
+  assert.ok(Math.abs(wheelZoom(-100, 10) - 1.1) < 1e-9);
+  assert.ok(Math.abs(wheelZoom(120, 25) - 1 / 1.25) < 1e-9);
+  assert.equal(wheelZoom(-2, 10), Math.exp(0.02));
+  assert.equal(zoomStep(Number("")), 10);
+  assert.equal(zoomStep(500), 100);
 });

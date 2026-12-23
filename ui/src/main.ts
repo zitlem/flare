@@ -533,15 +533,28 @@ const FORMATS: [string, string][] = [
   ["png", t("PNG-24")], ["png8", t("PNG-8")], ["jpg", t("JPEG")], ["webp", t("WebP (lossless)")], ["gif", t("GIF")], ["svg", t("SVG")], ["pdf", t("PDF")], ["psd", t("Photoshop (PSD)")],
 ];
 
-async function exportPicture() {
+const formatsFor = (doc: Doc): [string, string][] =>
+  (doc.state?.states ?? 1) > 1 ? [...FORMATS, ["agif", t("Animated GIF")]] : FORMATS;
+
+/** One "Save As" for everything: the editable drawing, or a finished copy to hand out. */
+async function saveAs() {
   const doc = current();
   if (!doc) return;
+  const types: [string, string][] = [["flare", t("Flare drawing (editable)")], ...formatsFor(doc)];
+  const answer = await ask(t("Save As"), [{ key: "type", label: t("Type"), value: "flare", options: types }]);
+  if (!answer) return;
+  if (answer.type === "flare") await save(doc, true);
+  else await saveCopy(doc, answer.type as ReturnType<typeof defaults>["format"]);
+}
+
+/** Writes a picture of the drawing. The drawing itself stays unsaved if it was. */
+async function saveCopy(doc: Doc, format: ReturnType<typeof defaults>["format"]) {
   editor?.finish();
   await needFonts(doc);
-  const formats: [string, string][] =
-    (doc.state?.states ?? 1) > 1 ? [...FORMATS, ["agif", t("Animated GIF")]] : FORMATS;
-  const answer = await askExport(formats, (options, scale) =>
-    core.call<Uint8Array>("export", [doc.id, JSON.stringify(options), scale]),
+  const answer = await askExport(
+    formatsFor(doc),
+    (options, scale) => core.call<Uint8Array>("export", [doc.id, JSON.stringify(options), scale]),
+    { ...defaults(), format },
   );
   if (!answer) return;
   const { scale, bytes } = answer;
@@ -942,11 +955,7 @@ const commands: Record<string, () => void> = {
     const doc = current();
     if (doc) void save(doc);
   },
-  "save-as": () => {
-    const doc = current();
-    if (doc) void save(doc, true);
-  },
-  export: () => void exportPicture().catch(report),
+  "save-as": () => void saveAs().catch(report),
   "export-slices": () => void exportSlices().catch(report),
   "add-hotspot": command({ cmd: "sliceSelection", hotspot: true }),
   "add-slice": command({ cmd: "sliceSelection", hotspot: false }),
@@ -1001,6 +1010,8 @@ const commands: Record<string, () => void> = {
   "detach-text": command({ cmd: "detachText" }),
   "tool-keys": () => void toolKeys().catch(report),
   "menu-keys": () => void editShortcuts().catch(report),
+  "zoom-step": () => void chooseZoomStep().catch(report),
+  "coloring-page": () => void makeColouringPage().catch(report),
   panels: () => void arrangePanels().catch(report),
   "new-bitmap": command({ cmd: "newBitmap" }),
   "add-mask": command({ cmd: "addMask" }),
@@ -1061,14 +1072,38 @@ const inDocument = (event: { clientX: number; clientY: number }, view: View.View
   return [(x - view.x) / view.zoom, (y - view.y) / view.zoom] as const;
 };
 
+/** Opens a copy of the drawing as black outlines on white, leaving the original alone. */
+async function makeColouringPage() {
+  const doc = current();
+  if (!doc) return;
+  const field = {
+    key: "width", label: t("Lines"), value: "4",
+    options: [["3", t("Thin")], ["4", t("Medium")], ["7", t("Thick")]] as [string, string][],
+  };
+  const answer = await ask(t("Make Colouring Page"), [field]);
+  if (!answer) return;
+  const bytes = await core.call<Uint8Array>("save", [doc.id]);
+  const copy = await openBytes(bytes, `${t("{name} colouring", { name: doc.name })}.fl.png`);
+  run({ cmd: "coloringPage", width: Number(answer.width) });
+  if (copy.warnings.length) await choose(copy.doc.name, copy.warnings.map((w) => translateMessage(w)).join("\n\n"), [t("OK")]);
+}
+
+const ZOOM_STORE = "flare.zoomStep";
+let wheelStep = View.zoomStep(Number(localStorage.getItem(ZOOM_STORE) ?? View.ZOOM_STEP));
+async function chooseZoomStep() {
+  const answer = await ask(t("Zoom step for the mouse wheel"), [{ key: "step", label: t("Percent"), value: String(wheelStep) }]);
+  if (!answer) return;
+  wheelStep = View.zoomStep(Number(answer.step));
+  localStorage.setItem(ZOOM_STORE, String(wheelStep));
+}
+
 stage.addEventListener(
   "wheel",
   (event) => {
     event.preventDefault();
     if (event.ctrlKey || event.metaKey) {
-      // A mouse wheel notch is far larger than a trackpad step; limit it to about a tenth.
-      const delta = Math.max(-10, Math.min(10, event.deltaY));
-      look((view) => View.zoomTo(view, view.zoom * Math.exp(-delta * 0.01), ...local(event)));
+      const factor = View.wheelZoom(event.deltaY, wheelStep);
+      look((view) => View.zoomTo(view, view.zoom * factor, ...local(event)));
     } else {
       look((view) => View.pan(view, -event.deltaX, -event.deltaY));
     }
@@ -1154,6 +1189,8 @@ stage.addEventListener("contextmenu", (event) => {
           [t("Bring to front"), commands["to-front"]],
           [t("Send to back"), commands["to-back"]],
           s.count > 1 ? [t("Group"), commands.group] : [t("Ungroup"), commands.ungroup],
+          null,
+          [t("Flatten to bitmap"), commands["flatten-bitmap"]],
         ] as ([string, () => void] | null)[])
       : ([[t("Select all"), commands["select-all"]], [t("Canvas size…"), commands["canvas-size"]], [t("Image size…"), commands["image-size"]]] as [string, () => void][])),
   ]);
