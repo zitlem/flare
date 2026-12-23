@@ -162,6 +162,31 @@ fn family(postscript: &str) -> String {
     out
 }
 
+/// The weight a PostScript font name states, as in `PlaypenSans-ExtraBold`. A name that
+/// states none, or `Regular`, leaves it to the bold button.
+fn face_weight(postscript: &str) -> Option<u16> {
+    let (_, face) = postscript.split_once(['-', ','])?;
+    let face = face.to_ascii_lowercase();
+    // The longer names come first: "extrabold" also contains "bold".
+    [
+        ("thin", 100),
+        ("extralight", 200),
+        ("ultralight", 200),
+        ("light", 300),
+        ("medium", 500),
+        ("semibold", 600),
+        ("demibold", 600),
+        ("extrabold", 800),
+        ("ultrabold", 800),
+        ("bold", 700),
+        ("black", 900),
+        ("heavy", 900),
+    ]
+    .into_iter()
+    .find(|(name, _)| face.contains(name))
+    .map(|(_, weight)| weight)
+}
+
 /// The anchors of every contour of a path.
 fn contours(path: List) -> Vec<SubPath> {
     let Some(list) = path.list("PBL") else {
@@ -734,10 +759,13 @@ impl<'a> Import<'a> {
         let mut runs: Vec<(usize, usize, RunStyle)> = Vec::new();
         let mut style = RunStyle::default();
         let mut underlined = false;
+        // The named face says more about the weight than the bold button does.
+        let mut face = face_weight(base_postscript);
         for field in element.list("TFS").map(|l| l.0).unwrap_or_default() {
             let one = List(std::slice::from_ref(field));
             match &field.tag {
                 b"FON" => {
+                    face = one.text("FON").and_then(face_weight);
                     style.font = one.text("FON").map(|f| {
                         if f == base_postscript {
                             base_family.clone()
@@ -759,7 +787,9 @@ impl<'a> Import<'a> {
                         .replace('\r', "\n");
                     let start = text.chars().count();
                     text.push_str(&part);
-                    runs.push((start, text.chars().count(), style.clone()));
+                    let mut run = style.clone();
+                    run.weight = face.or(run.weight);
+                    runs.push((start, text.chars().count(), run));
                 }
                 _ => {}
             }

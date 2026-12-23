@@ -312,3 +312,18 @@ fn both_kinds_of_mask_come_over() {
     let group = objects(&image)[0];
     assert!(group.mask.is_some() && group.children().len() == 1);
 }
+
+#[test]
+fn the_named_face_decides_the_weight() {
+    for (name, weight) in [
+        ("PlaypenSans-Light", Some(300)),
+        ("PlaypenSans-ExtraBold", Some(800)),
+        ("PlaypenSans-SemiBold", Some(600)),
+        ("CaskaydiaCoveNerdFontComplete-Regular", None),
+        ("Arial-BoldItalicMT", Some(700)),
+        ("Arial-ItalicMT", None),
+        ("ArialMT", None),
+    ] {
+        assert_eq!(super::face_weight(name), weight, "{name}");
+    }
+}
