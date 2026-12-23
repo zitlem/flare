@@ -1,4 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { findPanel, spellingPanel, type Mistake } from "./find";
 import { Core } from "./core";
 import { ask, choose, popup } from "./dialogs";
 import { askExport, defaults, extensionOf } from "./export";
@@ -796,6 +798,18 @@ function chooseHose() {
   input.click();
 }
 
+async function checkSpelling() {
+  const doc = current();
+  if (!doc) return;
+  editor?.finish();
+  await spellingPanel({
+    texts: async () => JSON.parse(await core.call<string>("texts", [doc.id])) as [number, string][],
+    check: (text) => invoke<Mistake[]>("check_spelling", { text }),
+    show: (id) => run({ cmd: "select", id, add: false }),
+    change: (id, text) => run({ cmd: "setText", id, text }),
+  });
+}
+
 function choosePattern() {
   const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp,image/svg+xml" });
   input.onchange = async () => {
@@ -832,6 +846,8 @@ const commands: Record<string, () => void> = {
   "export-slices": () => void exportSlices().catch(report),
   "add-hotspot": command({ cmd: "sliceSelection", hotspot: true }),
   "add-slice": command({ cmd: "sliceSelection", hotspot: false }),
+  find: () => findPanel(run, (message) => (status.textContent = message)),
+  spelling: () => void checkSpelling().catch(report),
   "export-table": () => void exportWebSlices("table").catch(report),
   "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),

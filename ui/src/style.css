@@ -143,3 +143,4 @@ dialog.export { width: min(920px, 92vw); }
 .views .pane[aria-selected="true"] { border-color: #2f8cff; }
 .views[data-count="4"] .preview { max-height: 160px; }
 .curve { width: 100%; max-width: 220px; touch-action: none; color: inherit; }
+dialog.floating { position: fixed; top: 48px; right: 320px; left: auto; margin: 0; z-index: 20; display: flex; flex-direction: column; gap: 6px; max-width: 340px; }

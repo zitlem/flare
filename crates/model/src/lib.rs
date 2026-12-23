@@ -8,6 +8,7 @@
 mod autoshape;
 mod boolean;
 mod brush;
+mod find;
 mod geometry;
 mod gradient;
 mod library;
@@ -25,6 +26,7 @@ mod style;
 pub use autoshape::{AUTO_SHAPES, AutoShape};
 pub use boolean::{BoolOp, Cache, combine_paths};
 pub use brush::{Brush, PRESETS, Stamp, Tip, apply_preset};
+pub use find::{Search, SearchKind};
 pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use gradient::GradientShape;
 pub use kurbo;

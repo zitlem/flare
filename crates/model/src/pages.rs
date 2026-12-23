@@ -242,6 +242,13 @@ impl Document {
             .map_or(&[], |p| &p.layers)
     }
 
+    /// The slices of every page.
+    pub(crate) fn every_slices_mut(&mut self) -> impl Iterator<Item = &mut Slice> {
+        self.slices
+            .iter_mut()
+            .chain(self.others.iter_mut().flat_map(|p| p.slices.iter_mut()))
+    }
+
     /// The layers of every page.
     pub fn all_layers(&self) -> impl Iterator<Item = &Arc<Node>> {
         let pages = self.others.iter().flat_map(|p| {

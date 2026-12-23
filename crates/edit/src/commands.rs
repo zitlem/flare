@@ -233,6 +233,16 @@ pub enum Command {
         index: Option<usize>,
         value: Option<f64>,
     },
+    /// Selects the next object on the page that holds what is looked for.
+    FindNext {
+        search: flare_model::Search,
+    },
+    /// Replaces everywhere, or within the selection.
+    ReplaceAll {
+        search: flare_model::Search,
+        #[serde(default)]
+        selection_only: bool,
+    },
     SetBlend {
         blend: Blend,
     },
@@ -380,6 +390,40 @@ pub enum Command {
         snap_grid: Option<bool>,
         snap: Option<bool>,
     },
+}
+
+impl Session {
+    /// Selects the first match after the selected object, going round to the start.
+    fn find_next(&mut self, search: &flare_model::Search) {
+        fn collect(nodes: &[Arc<Node>], search: &flare_model::Search, out: &mut Vec<NodeId>) {
+            for node in nodes.iter().filter(|n| n.visible && !n.locked) {
+                if search.matches(node) {
+                    out.push(node.id);
+                }
+                collect(node.children(), search, out);
+            }
+        }
+        let mut order = Vec::new();
+        fn every(nodes: &[Arc<Node>], out: &mut Vec<NodeId>) {
+            for node in nodes {
+                out.push(node.id);
+                every(node.children(), out);
+            }
+        }
+        every(&self.document.layers, &mut order);
+        let mut found = Vec::new();
+        collect(&self.document.layers, search, &mut found);
+        let place = |id: &NodeId| order.iter().position(|o| o == id);
+        let after = self.selection.first().and_then(place);
+        let next = found
+            .iter()
+            .find(|id| place(id) > after)
+            .or_else(|| found.first());
+        self.selection = next.copied().into_iter().collect();
+        self.scope = next
+            .and_then(|&id| self.document.parent_of(id))
+            .filter(|p| !self.document.layers.iter().any(|l| l.id == *p));
+    }
 }
 
 fn renumber(node: &mut Node, numbers: &std::collections::BTreeMap<u32, u32>) {
@@ -895,6 +939,16 @@ impl Session {
                     *p = shape.usable(*p);
                 }
             }),
+            Command::FindNext { search } => self.find_next(&search),
+            Command::ReplaceAll {
+                search,
+                selection_only,
+            } => {
+                let only = selection_only.then(|| self.selection.clone());
+                self.edit("Replace", |s| {
+                    s.document.replace_all(&search, only.as_deref()) > 0
+                });
+            }
             Command::SetBlend { blend } => self.change_selected("Blend mode", |n| n.blend = blend),
             Command::SetEffects { effects } => {
                 let effects: Vec<Effect> = effects.into_iter().take(8).collect();

@@ -4,6 +4,7 @@
 mod files;
 mod fonts;
 mod menu;
+mod spelling;
 
 use tauri::{Emitter as _, WindowEvent};
 
@@ -39,6 +40,7 @@ fn main() {
             files::quit,
             menu::menu_shortcuts,
             menu::set_shortcuts,
+            spelling::check_spelling,
         ])
         .on_menu_event(|app, event| send(app, event.id().as_ref()))
         .on_window_event(|window, event| {

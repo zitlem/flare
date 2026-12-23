@@ -983,3 +983,40 @@ fn an_auto_shape_is_drawn_and_reshaped_by_its_handle() {
     s.undo();
     assert_eq!(settings(&s)[0], 0.35);
 }
+
+#[test]
+fn replace_reaches_every_page_and_undoes_at_once() {
+    let mut s = Session::new(flare_model::Document::new(100.0, 100.0));
+    let search = |find: &str, replace: &str| flare_model::Search {
+        kind: flare_model::SearchKind::Color,
+        find: find.into(),
+        replace: replace.into(),
+        match_case: false,
+        whole_word: false,
+    };
+    let draw = |s: &mut Session| {
+        s.set_tool(Tool::Rect);
+        stroke(s, (10.0, 10.0), (30.0, 30.0));
+    };
+    draw(&mut s);
+    s.run(Command::AddPage);
+    draw(&mut s);
+    s.run(Command::ReplaceAll {
+        search: search("#4a90e2", "#ff0000"),
+        selection_only: false,
+    });
+    s.run(Command::FindNext {
+        search: search("#ff0000", ""),
+    });
+    assert_eq!(s.selection().len(), 1);
+    s.run(Command::GoToPage { index: 0 });
+    s.run(Command::FindNext {
+        search: search("#ff0000", ""),
+    });
+    assert_eq!(s.selection().len(), 1, "the first page changed too");
+    s.undo();
+    s.run(Command::FindNext {
+        search: search("#4a90e2", ""),
+    });
+    assert_eq!(s.selection().len(), 1);
+}

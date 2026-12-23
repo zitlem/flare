@@ -39,6 +39,8 @@ const EDIT_MORE: &[Line] = &[
     Some(("duplicate", "Duplicate", "CmdOrCtrl+D")),
     Some(("delete", "Delete", "")),
     None,
+    Some(("find", "Find and Replace…", "CmdOrCtrl+F")),
+    Some(("spelling", "Check Spelling…", "CmdOrCtrl+Alt+P")),
     Some(("select-all", "Select All", "CmdOrCtrl+A")),
     Some(("deselect", "Deselect", "CmdOrCtrl+Shift+A")),
 ];

@@ -189,6 +189,19 @@ impl Engine {
         self.editing = (node > 0.0).then_some((id, node as NodeId));
     }
 
+    /// The words of every text on the current page, as JSON: `[[number, words], …]`.
+    pub fn texts(&self, id: u32) -> Result<String, JsError> {
+        let mut out: Vec<(NodeId, String)> = Vec::new();
+        if let Some(session) = self.sessions.get(&id) {
+            visit(&session.document().layers, &mut |node| {
+                if let Content::Text { text, .. } = &node.content {
+                    out.push((node.id, text.text.clone()));
+                }
+            });
+        }
+        serde_json::to_string(&out).map_err(error)
+    }
+
     /// Places a picture file in the middle of the canvas, shrunk if it is larger than it.
     pub fn place_image(&mut self, id: u32, bytes: Vec<u8>, name: &str) -> Result<(), JsError> {
         let Some(session) = self.sessions.get_mut(&id) else {

@@ -20,3 +20,8 @@ tauri-plugin-dialog = "2"
 
 [lints]
 workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The system's spell checker. Versions Tauri already uses.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSSpellChecker"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSRange", "NSString"] }
