@@ -280,6 +280,11 @@ fn main() -> ExitCode {
     };
     let mut system = fontdb::Database::new();
     system.load_system_fonts();
+    // macOS keeps this installed family out of the folders that are searched.
+    #[cfg(target_os = "macos")]
+    let _ = system.load_font_file(
+        "/System/Library/PrivateFrameworks/FontServices.framework/Resources/Reserved/PingFangUI.ttc",
+    );
     let mut text = TextEngine::new();
     let mut failed = false;
     for input in &options.files {

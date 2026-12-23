@@ -5,6 +5,11 @@ use std::sync::OnceLock;
 use tauri::State;
 use tauri::ipc::Response;
 
+/// macOS keeps this installed family out of the folders that are searched.
+#[cfg(target_os = "macos")]
+const PINGFANG: &str =
+    "/System/Library/PrivateFrameworks/FontServices.framework/Resources/Reserved/PingFangUI.ttc";
+
 #[derive(Default)]
 pub struct Fonts(OnceLock<Database>);
 
@@ -13,6 +18,9 @@ impl Fonts {
         self.0.get_or_init(|| {
             let mut database = Database::new();
             database.load_system_fonts();
+            // Absent on older systems, where it is in the usual folders.
+            #[cfg(target_os = "macos")]
+            let _ = database.load_font_file(PINGFANG);
             database
         })
     }
