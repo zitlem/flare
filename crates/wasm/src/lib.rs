@@ -174,6 +174,16 @@ impl Engine {
         serde_json::to_string(&names).map_err(error)
     }
 
+    /// Font families the texts name that could not be loaded, as JSON.
+    pub fn absent_fonts(&mut self, id: u32) -> Result<String, JsError> {
+        let mut names = self
+            .sessions
+            .get(&id)
+            .map_or_else(Vec::new, |s| flare_text::families_named(s.document()));
+        names.retain(|n| !self.text.has_family(n));
+        serde_json::to_string(&names).map_err(error)
+    }
+
     /// Hides the text object being typed into; 0 shows it again.
     pub fn set_editing(&mut self, id: u32, node: f64) {
         self.editing = (node > 0.0).then_some((id, node as NodeId));
@@ -421,6 +431,7 @@ impl Engine {
             line_height: 1.2,
             spacing: 0.0,
             align: TextAlign::Left,
+            underline: false,
             width: None,
             along: None,
             runs: Vec::new(),

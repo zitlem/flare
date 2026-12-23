@@ -3,10 +3,12 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 use cosmic_text::{
-    Align, Attrs, Buffer, CacheKey, CacheKeyFlags, Command, Family, FontSystem, Metrics, Shaping,
-    Style, SwashCache, Weight, fontdb,
+    Align, Attrs, Buffer, CacheKey, CacheKeyFlags, Command, Family, FontSystem, LayoutGlyph,
+    Metrics, Shaping, Style, SwashCache, Weight, fontdb,
 };
-use flare_model::kurbo::{Affine, BezPath, ParamCurve as _, ParamCurveArclen as _, PathSeg, Point};
+use flare_model::kurbo::{
+    Affine, BezPath, ParamCurve as _, ParamCurveArclen as _, PathSeg, Point, Rect, Shape as _,
+};
 use flare_model::{Color, Content, Document, Node, RunStyle, TextAlign, TextSpec};
 use flare_render::Outlines;
 use std::collections::HashMap;
@@ -59,6 +61,22 @@ pub fn fallback_families(text: &str) -> Vec<&'static str> {
     families
 }
 
+/// The families the texts of a drawing name.
+pub fn families_named(document: &Document) -> Vec<String> {
+    fn visit(node: &Node, names: &mut Vec<String>) {
+        if let Content::Text { text, .. } = &node.content {
+            names.push(text.font.clone());
+            names.extend(text.runs.iter().filter_map(|r| r.style.font.clone()));
+        }
+        node.children().iter().for_each(|c| visit(c, names));
+    }
+    let mut names = Vec::new();
+    document.all_layers().for_each(|l| visit(l, &mut names));
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// Every family a drawing needs: those its texts name, and fallbacks for their scripts.
 pub fn families_needed(document: &Document) -> Vec<String> {
     fn visit(node: &Node, names: &mut Vec<String>) {
@@ -88,6 +106,52 @@ fn joined(inks: &[BezPath]) -> BezPath {
         })
 }
 
+/// How far to move each glyph of a line so that it fills `width`: the room left over goes to
+/// the spaces, or between the letters of a line without any.
+fn stretched(text: &str, glyphs: &[LayoutGlyph], width: f32) -> Vec<f32> {
+    let space = |g: &LayoutGlyph| {
+        text.get(g.start..g.end)
+            .is_some_and(|c| c.chars().all(char::is_whitespace))
+    };
+    let mut shifts = vec![0.0; glyphs.len()];
+    let inked = |g: &&LayoutGlyph| !space(g);
+    let (Some(first), Some(last)) = (
+        glyphs.iter().position(|g| !space(g)),
+        glyphs.iter().rposition(|g| !space(g)),
+    ) else {
+        return shifts;
+    };
+    let end = glyphs
+        .iter()
+        .filter(inked)
+        .map(|g| g.x + g.w)
+        .fold(0.0, f32::max);
+    let spare = width - end;
+    if spare <= 0.0 || first == last {
+        return shifts;
+    }
+    let spaces = glyphs[first..=last].iter().filter(|g| space(g)).count();
+    let steps = if spaces > 0 { spaces } else { last - first };
+    let each = spare / steps as f32;
+    let mut passed = 0;
+    for (i, glyph) in glyphs.iter().enumerate().skip(first) {
+        shifts[i] = each * passed.min(steps) as f32;
+        if spaces == 0 || space(glyph) {
+            passed += 1;
+        }
+    }
+    shifts
+}
+
+/// Adds a bar to some letters, wound the same way so that where they cross stays filled.
+fn underline(ink: &mut BezPath, area: Rect) {
+    let mut bar = area.to_path(0.1);
+    if ink.area() * bar.area() < 0.0 {
+        bar = bar.reverse_subpaths();
+    }
+    ink.extend(bar.elements().iter().copied());
+}
+
 /// How one part of a text is set; `line` is the line height at the text's own size.
 fn attributes<'a>(spec: &'a TextSpec, style: &'a RunStyle, line: f32, color: usize) -> Attrs<'a> {
     let size = spec.size.min(2000.0) as f32;
@@ -104,7 +168,8 @@ fn attributes<'a>(spec: &'a TextSpec, style: &'a RunStyle, line: f32, color: usi
         })
         .letter_spacing(spec.spacing as f32 / own)
         .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
-        .metadata(color);
+        // The color's number, and in the lowest bit whether it is underlined.
+        .metadata(color * 2 + usize::from(style.underline.unwrap_or(spec.underline)));
     match style.size {
         // Lines grow with the largest letters on them.
         Some(_) => attrs.metrics(Metrics::new(own, line * own / size)),
@@ -205,7 +270,8 @@ impl TextEngine {
             return Layout::default();
         }
         let key = format!(
-            "{:?}{:?}\u{1}{}\u{1}{}\u{1}{} {} {} {} {} {:?} {:?}",
+            "{}{:?}{:?}\u{1}{}\u{1}{}\u{1}{} {} {} {} {} {:?} {:?}",
+            spec.underline,
             spec.runs,
             spec.along,
             spec.text,
@@ -263,13 +329,13 @@ impl TextEngine {
                     glyph.x,
                     y,
                     glyph.w,
-                    glyph.metadata,
+                    glyph.metadata / 2,
                 ));
             }
         }
         // Alignment moves the text along the path.
         let start = match spec.align {
-            TextAlign::Left => 0.0,
+            TextAlign::Left | TextAlign::Justify => 0.0,
             TextAlign::Center => (length - f64::from(width)) / 2.0,
             TextAlign::Right => length - f64::from(width),
         };
@@ -336,7 +402,8 @@ impl TextEngine {
         let line = (spec.size * spec.line_height).max(1.0) as f32;
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, line));
         let align = match spec.align {
-            TextAlign::Left => Align::Left,
+            // Stretched here, once the lines are known.
+            TextAlign::Left | TextAlign::Justify => Align::Left,
             TextAlign::Center => Align::Center,
             TextAlign::Right => Align::Right,
         };
@@ -353,19 +420,62 @@ impl TextEngine {
         }
         let mut height = 0.0f32;
         let mut glyphs = Vec::new();
-        for run in buffer.layout_runs() {
+        // Left, right, top and thickness of each underline, with its color.
+        let mut lines = Vec::new();
+        let runs: Vec<_> = buffer.layout_runs().collect();
+        for (at, run) in runs.iter().enumerate() {
             height = height.max(run.line_top + run.line_height);
-            for glyph in run.glyphs {
-                let x = glyph.x + glyph.font_size * glyph.x_offset;
+            let paragraph = |i: usize| runs.get(i).is_some_and(|r| r.line_i == run.line_i);
+            // The last line of a wrapped paragraph is left as it falls.
+            let closing = at > 0 && paragraph(at - 1) && !paragraph(at + 1);
+            let shifts = match width {
+                Some(width) if spec.align == TextAlign::Justify && !run.rtl && !closing => {
+                    stretched(run.text, run.glyphs, width)
+                }
+                _ => vec![0.0; run.glyphs.len()],
+            };
+            let mut under: Option<(f32, f32, f32, usize)> = None;
+            for (glyph, shift) in run.glyphs.iter().zip(shifts) {
+                let x = glyph.x + glyph.font_size * glyph.x_offset + shift;
                 let y = run.line_y + glyph.y - glyph.font_size * glyph.y_offset;
                 let key = glyph.physical((0.0, 0.0), 1.0).cache_key;
-                glyphs.push((key, x, y, glyph.metadata));
+                let color = glyph.metadata / 2;
+                glyphs.push((key, x, y, color));
+                if glyph.metadata % 2 == 0 {
+                    lines.extend(under.take().map(|u| (u, run.line_y)));
+                    continue;
+                }
+                let (left, right) = (glyph.x + shift, glyph.x + shift + glyph.w);
+                match &mut under {
+                    Some(line) if line.3 == color => {
+                        line.0 = line.0.min(left);
+                        line.1 = line.1.max(right);
+                        line.2 = line.2.max(glyph.font_size);
+                    }
+                    _ => {
+                        lines.extend(under.take().map(|u| (u, run.line_y)));
+                        under = Some((left, right, glyph.font_size, color));
+                    }
+                }
             }
+            lines.extend(under.map(|u| (u, run.line_y)));
         }
         let mut inks = vec![BezPath::new(); colors.len()];
         for (key, x, y, color) in glyphs {
             if let Some(ink) = inks.get_mut(color) {
                 self.glyph(key, x, y, ink);
+            }
+        }
+        for ((left, right, size, color), baseline) in lines {
+            if let Some(ink) = inks.get_mut(color) {
+                let top = f64::from(baseline + size * 0.1);
+                let area = Rect::new(
+                    f64::from(left),
+                    top,
+                    f64::from(right),
+                    top + f64::from(size * 0.065).max(1.0),
+                );
+                underline(ink, area);
             }
         }
         Layout {
@@ -389,7 +499,6 @@ impl Outlines for TextEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flare_model::kurbo::Shape as _;
 
     fn spec(text: &str) -> TextSpec {
         TextSpec {
@@ -401,6 +510,7 @@ mod tests {
             line_height: 1.5,
             spacing: 0.0,
             align: TextAlign::Left,
+            underline: false,
             width: None,
             along: None,
             runs: Vec::new(),
@@ -578,5 +688,33 @@ mod tests {
         assert!(fallback_families("Hello, Ω €").is_empty());
         let layout = engine.layout(&spec(arabic));
         assert!(!layout.outline.elements().is_empty());
+    }
+
+    #[test]
+    fn justified_lines_fill_the_box_and_underlines_sit_below() {
+        let Some(mut engine) = engine(&["Geneva.ttf"]) else {
+            return;
+        };
+        let boxed = |align, underline| TextSpec {
+            width: Some(400.0),
+            align,
+            underline,
+            ..spec("aa bb cc")
+        };
+        let plain = engine.layout(&boxed(TextAlign::Left, false)).outline;
+        let spread = engine.layout(&boxed(TextAlign::Justify, false)).outline;
+        let (plain, spread) = (plain.bounding_box(), spread.bounding_box());
+        assert!(plain.x1 < 200.0 && spread.x1 > 390.0 && spread.x1 <= 400.0);
+        assert!((plain.x0 - spread.x0).abs() < 1e-6);
+        let under = engine.layout(&boxed(TextAlign::Justify, true)).outline;
+        let under = under.bounding_box();
+        assert!(under.y1 > spread.y1 + 2.0 && under.x1 >= spread.x1);
+        // The last line of a wrapped paragraph is not stretched.
+        let wrapped = engine.layout(&TextSpec {
+            width: Some(130.0),
+            align: TextAlign::Justify,
+            ..spec("aaa bbb c")
+        });
+        assert_eq!(wrapped.size.1, 120.0);
     }
 }

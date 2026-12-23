@@ -286,6 +286,7 @@ fn a_new_text_is_one_undo_step_and_an_empty_one_leaves_nothing() {
             line_height: None,
             spacing: None,
             align: None,
+            underline: None,
         });
         id
     };
@@ -534,6 +535,7 @@ fn text_goes_onto_a_path_and_comes_off_again() {
         line_height: None,
         spacing: None,
         align: None,
+        underline: None,
     });
     let circle = draw(&mut s, Tool::Ellipse, (100.0, 100.0), (200.0, 200.0));
     s.set_tool(Tool::Select);

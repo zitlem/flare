@@ -667,15 +667,18 @@ pub fn css(node: &Node) -> String {
             if text.italic {
                 out.push_str("font-style: italic;\n");
             }
+            if text.underline {
+                out.push_str("text-decoration: underline;\n");
+            }
             let _ = writeln!(out, "line-height: {};", n(text.line_height));
             if text.spacing != 0.0 {
                 let _ = writeln!(out, "letter-spacing: {}px;", n(text.spacing));
             }
             if text.align != TextAlign::Left {
-                let align = if text.align == TextAlign::Center {
-                    "center"
-                } else {
-                    "right"
+                let align = match text.align {
+                    TextAlign::Center => "center",
+                    TextAlign::Justify => "justify",
+                    _ => "right",
                 };
                 let _ = writeln!(out, "text-align: {align};");
             }

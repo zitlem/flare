@@ -27,7 +27,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages
   with a shared master page, outline stroke, convert to path, text on a path, pattern fills,
   bevel, and masks you paint on any object.
-- **Text:** parts of one text can have their own font, weight, slant, size and color;
+- **Text:** left, centre, right and justified, underline; parts of one text can have their own
+  font, weight, slant, size, color and underline;
   right-to-left and complex scripts.
 - **Bitmaps:** paint, erase, fill, rectangle and lasso selection, magic wand, feather, flatten a
   selection to a bitmap, nine-slice scaling of placed pictures. Selections also work on placed
@@ -62,11 +63,11 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
   masks, symbols, hotspots and slices, layers, pages and states. Tested against drawings
   scripted in Fireworks CS6 (`crates/format/tests/fireworks`) and a small set of hand-made
   one-page documents, which were mostly pictures, lines and text.
-  Justified text is aligned left, underlines are dropped, the links of hotspots and slices are
+  The links of hotspots and slices are
   not read, soft brush edges are sharp, brush-tip shapes are not reproduced, and some effects
   and blend modes are left out. The original file is never written over.
 - Text needs the fonts it was made with. Without them another font stands in, which can move
-  line breaks, and Flare does not yet say so in the app.
+  line breaks; Flare says which are missing when it opens a file.
 - When a font lacks a script, a system font for that script is used. Emoji are not drawn.
 - Canvases over 16,384 pixels a side or about 67 million pixels get a smaller preview, and
   cannot be exported at full size.

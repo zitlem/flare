@@ -222,6 +222,7 @@ pub enum Command {
         italic: Option<bool>,
         size: Option<f64>,
         color: Option<Color>,
+        underline: Option<bool>,
     },
     SetEffects {
         effects: Vec<Effect>,
@@ -236,6 +237,7 @@ pub enum Command {
         line_height: Option<f64>,
         spacing: Option<f64>,
         align: Option<TextAlign>,
+        underline: Option<bool>,
     },
     AddLayer,
     AddSublayer,
@@ -765,6 +767,7 @@ impl Session {
                 italic,
                 size,
                 color,
+                underline,
             } => {
                 let change = flare_model::RunStyle {
                     font,
@@ -772,6 +775,7 @@ impl Session {
                     italic,
                     size: size.map(|s| sane(s).clamp(1.0, 2000.0)),
                     color,
+                    underline,
                 };
                 self.change_selected("Style characters", |n| {
                     if let Content::Text { text, .. } = &mut n.content {
@@ -793,6 +797,7 @@ impl Session {
                 line_height,
                 spacing,
                 align,
+                underline,
             } => {
                 if let Some(f) = &font {
                     self.settings.font = f.clone();
@@ -826,13 +831,18 @@ impl Session {
                             spec.font = v.clone();
                         }
                         // What is set for the whole text replaces what its parts said.
-                        if font.is_some() || weight.is_some() || italic.is_some() || size.is_some()
+                        if font.is_some()
+                            || weight.is_some()
+                            || italic.is_some()
+                            || size.is_some()
+                            || underline.is_some()
                         {
                             spec.override_runs(|run| {
                                 run.font = run.font.take().filter(|_| font.is_none());
                                 run.weight = run.weight.filter(|_| weight.is_none());
                                 run.italic = run.italic.filter(|_| italic.is_none());
                                 run.size = run.size.filter(|_| size.is_none());
+                                run.underline = run.underline.filter(|_| underline.is_none());
                             });
                         }
                         spec.weight = weight.unwrap_or(spec.weight).clamp(100, 900);
@@ -841,6 +851,7 @@ impl Session {
                         spec.line_height = line_height.unwrap_or(spec.line_height).clamp(0.5, 5.0);
                         spec.spacing = spacing.unwrap_or(spec.spacing).clamp(-100.0, 500.0);
                         spec.align = align.unwrap_or(spec.align);
+                        spec.underline = underline.unwrap_or(spec.underline);
                     });
                     changed |= old.as_ref() != self.document.node(id);
                 }

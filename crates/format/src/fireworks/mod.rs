@@ -758,7 +758,6 @@ impl<'a> Import<'a> {
         let mut text = String::new();
         let mut runs: Vec<(usize, usize, RunStyle)> = Vec::new();
         let mut style = RunStyle::default();
-        let mut underlined = false;
         // The named face says more about the weight than the bold button does.
         let mut face = face_weight(base_postscript);
         for field in element.list("TFS").map(|l| l.0).unwrap_or_default() {
@@ -777,7 +776,7 @@ impl<'a> Import<'a> {
                 b"PTS" => style.size = one.number("PTS"),
                 b"BOL" => style.weight = one.flag("BOL").map(|b| if b { 700 } else { 400 }),
                 b"ITL" => style.italic = one.flag("ITL"),
-                b"UND" => underlined |= one.flag("UND").unwrap_or(false),
+                b"UND" => style.underline = one.flag("UND"),
                 b"FCL" => style.color = one.text("FCL").and_then(argb),
                 b"TRN" => {
                     let part = one
@@ -794,9 +793,6 @@ impl<'a> Import<'a> {
                 _ => {}
             }
         }
-        if underlined {
-            self.warn("underlined text");
-        }
         let first = runs.first().map(|r| r.2.clone()).unwrap_or_default();
         let font = first.font.clone().unwrap_or(base_family);
         let size = first
@@ -807,6 +803,7 @@ impl<'a> Import<'a> {
         let weight = first.weight.unwrap_or(400);
         let italic = first.italic.unwrap_or(false);
         let color = first.color.unwrap_or(Color::BLACK);
+        let underline = first.underline.unwrap_or(false);
         // Keep only what differs from the first run.
         let runs = runs
             .into_iter()
@@ -817,6 +814,7 @@ impl<'a> Import<'a> {
                     weight: s.weight.filter(|v| *v != weight),
                     italic: s.italic.filter(|v| *v != italic),
                     color: s.color.filter(|v| *v != color),
+                    underline: s.underline.filter(|v| *v != underline),
                 };
                 (style != RunStyle::default()).then_some(TextRun { start, end, style })
             })
@@ -828,12 +826,14 @@ impl<'a> Import<'a> {
             font,
             weight,
             italic,
+            underline,
             size,
             line_height: element.number("LED").filter(|l| *l > 0.0).unwrap_or(1.2),
             spacing: 0.0,
             align: match element.whole("JST") {
                 Some(1) => TextAlign::Center,
                 Some(2) => TextAlign::Right,
+                Some(3) => TextAlign::Justify,
                 _ => TextAlign::Left,
             },
             width,

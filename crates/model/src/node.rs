@@ -18,6 +18,8 @@ pub enum TextAlign {
     Center,
     /// Aligned right.
     Right,
+    /// Lines stretched to fill the box.
+    Justify,
 }
 
 /// Text that can always be retyped.
@@ -39,6 +41,9 @@ pub struct TextSpec {
     pub spacing: f64,
     /// Alignment.
     pub align: TextAlign,
+    /// A line under the letters.
+    #[serde(default)]
+    pub underline: bool,
     /// Wrap width for box text; `None` for point text.
     pub width: Option<f64>,
     /// A path the first line follows, in the text's own coordinates.

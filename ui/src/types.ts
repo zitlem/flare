@@ -16,7 +16,8 @@ export type TextSpec = {
   size: number;
   line_height: number;
   spacing: number;
-  align: "left" | "center" | "right";
+  align: "left" | "center" | "right" | "justify";
+  underline: boolean;
   width: number | null;
   measured: [number, number];
 };

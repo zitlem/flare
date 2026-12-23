@@ -420,6 +420,14 @@ async function openBytes(bytes: Uint8Array, fileName: string) {
   Object.assign(doc, { width: state.width, height: state.height });
   doc.view = View.fit(doc, stageSize());
   show(Tabs.add(tabs, doc));
+  // Said once, on opening; the text panel repeats it for the text picked.
+  await needFonts(doc);
+  const absent = JSON.parse(await core.call<string>("absent_fonts", [doc.id])) as string[];
+  if (absent.length) {
+    report.warnings.push(
+      `Not installed on this computer: ${absent.join(", ")}. Another font is used, so lines may break differently.`,
+    );
+  }
   return { doc, ...report };
 }
 

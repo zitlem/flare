@@ -65,6 +65,7 @@ fn rich() -> Document {
         line_height: 1.2,
         spacing: 1.0,
         align: TextAlign::Center,
+        underline: false,
         width: Some(60.0),
         along: None,
         runs: Vec::new(),

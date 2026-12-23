@@ -24,6 +24,9 @@ pub struct RunStyle {
     /// Fill color.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<Color>,
+    /// A line under the letters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub underline: Option<bool>,
 }
 
 impl RunStyle {
@@ -34,6 +37,7 @@ impl RunStyle {
         self.italic = change.italic.or(self.italic);
         self.size = change.size.or(self.size);
         self.color = change.color.or(self.color);
+        self.underline = change.underline.or(self.underline);
     }
 }
 
@@ -157,6 +161,7 @@ mod tests {
             line_height: 1.0,
             spacing: 0.0,
             align: TextAlign::Left,
+            underline: false,
             width: None,
             along: None,
             runs: Vec::new(),

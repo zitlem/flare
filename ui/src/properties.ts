@@ -257,6 +257,7 @@ function rangeSection(text: TextSpec, range: TextRange, run: Run, fonts: string[
     row(
       select([["", "Weight…"], ...WEIGHTS], "", (w) => w && set({ weight: Number(w) })),
       check("Italic", text.italic, (italic) => set({ italic })),
+      check("Underline", text.underline, (underline) => set({ underline })),
     ),
     row(number("Size", text.size, (size) => set({ size }), { min: "1" })),
     colorField([0, 0, 0, 255], (color) => set({ color })),
@@ -272,9 +273,12 @@ function textSection(text: TextSpec, run: Run, fonts: string[]) {
     {},
     h("h3", {}, "Text"),
     select(families, text.font, (font) => set({ font })),
+    fonts.length > 0 && !fonts.includes(text.font) &&
+      h("p", { className: "warning" }, `${text.font} is not installed. Another font is shown.`),
     row(
       select(WEIGHTS, String(text.weight), (w) => set({ weight: Number(w) })),
       check("Italic", text.italic, (italic) => set({ italic })),
+      check("Underline", text.underline, (underline) => set({ underline })),
     ),
     row(
       number("Size", text.size, (size) => set({ size }), { min: "1" }),
@@ -282,7 +286,7 @@ function textSection(text: TextSpec, run: Run, fonts: string[]) {
       number("Spacing", text.spacing, (spacing) => set({ spacing })),
     ),
     row(
-      ...(["left", "center", "right"] as const).map((align) => {
+      ...(["left", "center", "right", "justify"] as const).map((align) => {
         const b = button(align[0].toUpperCase() + align.slice(1), `Align ${align}`, () => set({ align }));
         b.setAttribute("aria-pressed", String(text.align === align));
         return b;

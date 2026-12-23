@@ -22,6 +22,7 @@ export function editText(
     font: `${s.italic ? "italic " : ""}${s.weight} ${s.size}px/${s.line_height} "${s.font}"`,
     letterSpacing: `${s.spacing}px`,
     textAlign: s.align,
+    textDecoration: s.underline ? "underline" : "none",
     color: css(edit.color),
     whiteSpace: s.width ? "pre-wrap" : "pre",
   });

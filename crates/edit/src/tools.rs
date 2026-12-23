@@ -602,6 +602,7 @@ impl Session {
                     line_height: 1.2,
                     spacing: 0.0,
                     align: TextAlign::Left,
+                    underline: false,
                     width: None,
                     along: None,
                     runs: Vec::new(),
