@@ -15,6 +15,7 @@ flare-edit = { path = "crates/edit" }
 flare-format = { path = "crates/format" }
 flare-model = { path = "crates/model" }
 flare-render = { path = "crates/render" }
+flare-script = { path = "crates/script" }
 flare-text = { path = "crates/text" }
 # Finds and reads the system's fonts.
 fontdb = "0.23"

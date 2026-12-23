@@ -269,6 +269,55 @@ impl Session {
         self.anchor = None;
     }
 
+    /// Where the history stands, for joining or undoing what follows.
+    pub fn mark(&self) -> usize {
+        self.history.len()
+    }
+
+    /// Makes all changes since `mark` one step to undo.
+    pub fn join_steps(&mut self, label: &str, mark: usize) {
+        self.history.join(label, mark);
+    }
+
+    /// Takes back all changes since `mark`, leaving nothing to redo.
+    pub fn roll_back(&mut self, mark: usize) {
+        while self.history.len() > mark {
+            self.undo();
+        }
+        self.history.forget_undone();
+    }
+
+    /// Records the command that made the latest step, for saving steps as a script.
+    pub fn record(&mut self, mark: usize, command: &str) {
+        if self.history.len() > mark {
+            self.history.script_last(command.into());
+        }
+    }
+
+    /// The last `count` steps as a script; steps no command made are noted in comments.
+    pub fn script(&self, count: usize) -> String {
+        self.history
+            .scripts(count)
+            .into_iter()
+            .map(|(label, command)| match command {
+                Some(command) => format!("flare.run({command});\n"),
+                None => {
+                    format!("// {label}: not recorded (done with the pointer or by a script)\n")
+                }
+            })
+            .collect()
+    }
+
+    /// Takes on another drawing as one step, such as what a script made of this one.
+    pub fn replace_document(&mut self, label: &str, document: Document, selection: Vec<NodeId>) {
+        self.cancel();
+        let before = std::mem::replace(&mut self.document, document);
+        let selected = std::mem::replace(&mut self.selection, selection);
+        self.commit(label, before, selected);
+        self.pixels = None;
+        self.prune();
+    }
+
     /// Goes back one change.
     pub fn undo(&mut self) {
         self.cancel();

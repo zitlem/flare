@@ -100,7 +100,9 @@ impl Engine {
         } else if matches!(command, Command::ConvertToPath) {
             session.convert_to_paths(&mut self.text);
         } else {
+            let mark = session.mark();
             session.run(command);
+            session.record(mark, json);
         }
         measure(session, &mut self.text);
         if copies {
@@ -221,6 +223,88 @@ impl Engine {
         page.go_to_page(index);
         flare_format::export(&mut self.renderer, &mut self.text, &page, "png", scale, 90)
             .map_err(error)
+    }
+
+    /// Runs a script on a drawing and returns JSON: `log`, `error` and `selection`. Meant
+    /// for a throwaway copy of the engine, which can be stopped if the script runs too long.
+    pub fn run_script(&mut self, id: u32, source: &str) -> Result<String, JsError> {
+        let session = self
+            .sessions
+            .get_mut(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let report = flare_script::run(session, source);
+        measure(session, &mut self.text);
+        let selection = session.selection();
+        Ok(serde_json::json!({
+            "log": report.log, "error": report.error, "selection": selection,
+        })
+        .to_string())
+    }
+
+    /// The drawing alone, to hand to a copy of the engine and back.
+    pub fn snapshot(&self, id: u32) -> Result<Vec<u8>, JsError> {
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        // No picture of it is needed.
+        let preview = Pixels {
+            width: 1,
+            height: 1,
+            rgba: vec![0; 4],
+        };
+        flare_format::save(session.document(), &preview).map_err(error)
+    }
+
+    /// Opens a snapshot in the engine copy, with what is selected.
+    pub fn open_snapshot(
+        &mut self,
+        id: u32,
+        bytes: Vec<u8>,
+        selection: &str,
+    ) -> Result<(), JsError> {
+        let opened = flare_format::open(bytes, "snapshot.fl.png").map_err(error)?;
+        let mut session = Session::new(opened.document);
+        for node in serde_json::from_str::<Vec<NodeId>>(selection).map_err(error)? {
+            session.run(Command::Select {
+                id: node,
+                add: true,
+            });
+        }
+        measure(&mut session, &mut self.text);
+        self.sessions.insert(id, session);
+        Ok(())
+    }
+
+    /// Takes back what a script made of a drawing, as one step to undo.
+    pub fn apply_snapshot(
+        &mut self,
+        id: u32,
+        bytes: Vec<u8>,
+        selection: &str,
+    ) -> Result<(), JsError> {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return Ok(());
+        };
+        let opened = flare_format::open(bytes, "snapshot.fl.png").map_err(error)?;
+        let selection = serde_json::from_str(selection).map_err(error)?;
+        session.replace_document("Run command", opened.document, selection);
+        self.renderer.forget_pictures();
+        measure(session, &mut self.text);
+        Ok(())
+    }
+
+    /// The selected objects' numbers, as JSON.
+    pub fn selected(&self, id: u32) -> String {
+        let selection = self.sessions.get(&id).map(Session::selection);
+        serde_json::to_string(&selection.unwrap_or_default()).unwrap_or_default()
+    }
+
+    /// The last `count` history steps as a script.
+    pub fn history_script(&self, id: u32, count: usize) -> String {
+        self.sessions
+            .get(&id)
+            .map_or_else(String::new, |s| s.script(count))
     }
 
     /// The words of every text on the current page, as JSON: `[[number, words], …]`.

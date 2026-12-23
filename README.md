@@ -46,6 +46,9 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   effects), side by side or one to a state for animation.
 - **Buttons and behaviors:** button symbols with Up, Over and Down states and a link, and
   rollovers on slices; HTML export swaps them with a style sheet, without scripts.
+- **Commands:** run your own JavaScript on the drawing, sandboxed with no file or network
+  access, stopped if it runs too long, and undone in one step; history steps can be saved as a
+  command.
 - **Find and check:** Find and Replace over words, fonts, colors and links, on every page or
   in the selection; spell checking with the macOS checker and its dictionaries.
 - **Edit paths:** knife, join, reshape, skew, distort; distances to neighbours show while

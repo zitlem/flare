@@ -4,6 +4,7 @@ import { findPanel, spellingPanel, type Mistake } from "./find";
 import { print, type PrintPage } from "./print";
 import { Core } from "./core";
 import { ask, choose, popup } from "./dialogs";
+import { commandsPanel, runJob } from "./commands";
 import { askExport, defaults, extensionOf } from "./export";
 import { button, check, h, number, select } from "./dom";
 import * as Files from "./files";
@@ -350,7 +351,8 @@ function showHistory(doc: Doc) {
   };
   element<HTMLButtonElement>("undo").disabled = at === 0;
   element<HTMLButtonElement>("redo").disabled = at >= doc.history.length;
-  element("history").replaceChildren(entry("Start", 0), ...doc.history.map((label, i) => entry(label, i + 1)));
+  const record = button("Save steps as command…", "Turn the latest steps into a script", () => void recordSteps().catch(report));
+  element("history").replaceChildren(entry("Start", 0), ...doc.history.map((label, i) => entry(label, i + 1)), record);
 }
 
 let thumbnailTimer = 0;
@@ -837,6 +839,36 @@ async function printDrawing() {
   );
 }
 
+/** Carries a script out on the front drawing; its changes are one step. */
+async function runScript(source: string): Promise<string> {
+  const doc = current();
+  if (!doc) return "Open a drawing first.";
+  editor?.finish();
+  const bytes = await core.call<Uint8Array>("snapshot", [doc.id]);
+  const selection = await core.call<string>("selected", [doc.id]);
+  const outcome = await runJob({ bytes, selection, source });
+  if (outcome.failed) return outcome.failed;
+  const result = JSON.parse(outcome.report) as { log: string[]; error: string | null };
+  if (result.error) return [...result.log, `Stopped, nothing was changed: ${result.error}`].join("\n");
+  // The drawing may have been closed or changed while the script ran.
+  const now = await core.call<Uint8Array>("snapshot", [doc.id]).catch(() => null);
+  if (!now || !sameBytes(now, bytes)) return "The drawing changed while the script ran, so its result was not used.";
+  await core.call("apply_snapshot", [doc.id, outcome.bytes, outcome.selection], doc.id);
+  core.redraw();
+  return [...result.log, "Done."].join("\n");
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+async function recordSteps() {
+  const doc = current();
+  if (!doc) return;
+  const answer = await ask("Save steps as command", [{ key: "count", label: "Latest steps", value: "1" }], "Make script");
+  if (!answer) return;
+  const count = Math.max(1, Math.round(Number(answer.count) || 1));
+  commandsPanel(runScript, await core.call<string>("history_script", [doc.id, count]));
+}
+
 async function checkSpelling() {
   const doc = current();
   if (!doc) return;
@@ -890,6 +922,7 @@ const commands: Record<string, () => void> = {
   "make-button": () => void makeButton().catch(report),
   tween: () => void tween().catch(report),
   print: () => void printDrawing().catch(report),
+  commands: () => commandsPanel(runScript),
   "export-table": () => void exportWebSlices("table").catch(report),
   "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),

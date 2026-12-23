@@ -5,6 +5,8 @@ use flare_model::{Document, NodeId};
 
 struct Step {
     label: String,
+    /// The command that made the step, as JSON, if one did.
+    script: Option<String>,
     document: Document,
     selection: Vec<NodeId>,
 }
@@ -21,9 +23,49 @@ impl History {
     pub(crate) fn push(&mut self, label: &str, document: Document, selection: Vec<NodeId>) {
         self.done.push(Step {
             label: label.into(),
+            script: None,
             document,
             selection,
         });
+        self.undone.clear();
+    }
+
+    /// How many changes are applied.
+    pub(crate) fn len(&self) -> usize {
+        self.done.len()
+    }
+
+    /// Records what made the last step.
+    pub(crate) fn script_last(&mut self, script: String) {
+        if let Some(step) = self.done.last_mut() {
+            step.script = Some(script);
+        }
+    }
+
+    /// The commands behind the last `count` applied steps, oldest first; `None` for a step no
+    /// command made.
+    pub(crate) fn scripts(&self, count: usize) -> Vec<(String, Option<String>)> {
+        let from = self.done.len().saturating_sub(count);
+        self.done[from..]
+            .iter()
+            .map(|s| (s.label.clone(), s.script.clone()))
+            .collect()
+    }
+
+    /// Makes every step after `mark` into one, and returns whether there was any.
+    pub(crate) fn join(&mut self, label: &str, mark: usize) -> bool {
+        if self.done.len() <= mark {
+            return false;
+        }
+        self.done.truncate(mark + 1);
+        if let Some(step) = self.done.last_mut() {
+            step.label = label.into();
+            step.script = None;
+        }
+        true
+    }
+
+    pub(crate) fn forget_undone(&mut self) {
         self.undone.clear();
     }
 
@@ -52,6 +94,7 @@ impl History {
         let current = std::mem::replace(document, step.document);
         to.push(Step {
             label: step.label,
+            script: step.script,
             document: current,
             selection: selection.to_vec(),
         });

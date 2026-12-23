@@ -1,0 +1,20 @@
+[package]
+name = "flare-script"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# A JavaScript engine written in Rust. It gives a script nothing but what is registered here:
+# no files and no network. Without the date, decimal and summing extras.
+boa_engine = { version = "0.22", default-features = false }
+flare-edit.workspace = true
+flare-model.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+boa_engine = { version = "0.22", default-features = false, features = ["js"] }
+
+[lints]
+workspace = true
