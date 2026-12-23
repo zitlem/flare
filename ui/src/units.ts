@@ -1,11 +1,12 @@
 // Showing and typing sizes in other units. The engine always works in pixels.
 
+import { t } from "./i18n.ts";
 export const UNITS = ["px", "in", "cm", "mm", "pt", "pc"] as const;
 export type Unit = (typeof UNITS)[number];
 
 export const NAMES: [Unit, string][] = [
-  ["px", "Pixels"], ["in", "Inches"], ["cm", "Centimeters"],
-  ["mm", "Millimeters"], ["pt", "Points"], ["pc", "Picas"],
+  ["px", t("Pixels")], ["in", t("Inches")], ["cm", t("Centimeters")],
+  ["mm", t("Millimeters")], ["pt", t("Points")], ["pc", t("Picas")],
 ];
 
 const PER_INCH = { in: 1, cm: 2.54, mm: 25.4, pt: 72, pc: 6 };

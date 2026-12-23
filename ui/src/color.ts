@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { Color, Paint } from "./types";
 
 const two = (v: number) => v.toString(16).padStart(2, "0");
@@ -20,9 +21,9 @@ export const firstColor = (paint: Paint): Color =>
   : (paint.stops[0]?.color ?? [0, 0, 0, 255]);
 
 export const SHAPES: [string, string][] = [
-  ["ellipse", "Ellipse"], ["rectangle", "Rectangle"], ["cone", "Cone"], ["contour", "Contour"], ["satin", "Satin"],
-  ["starburst", "Starburst"], ["bars", "Bars"], ["folds", "Folds"], ["ripples", "Ripples"], ["waves", "Waves"],
-  ["pinch", "Pinch"],
+  ["ellipse", t("Ellipse")], ["rectangle", t("Rectangle")], ["cone", t("Cone")], ["contour", t("Contour")], ["satin", t("Satin")],
+  ["starburst", t("Starburst")], ["bars", t("Bars")], ["folds", t("Folds")], ["ripples", t("Ripples")], ["waves", t("Waves")],
+  ["pinch", t("Pinch")],
 ];
 
 /** The same colors as another kind of paint. */

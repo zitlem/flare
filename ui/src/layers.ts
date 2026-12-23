@@ -1,5 +1,6 @@
 // The layer list: layers, groups and objects, front first.
 
+import { t } from "./i18n.ts";
 import { css } from "./color";
 import { button, h } from "./dom";
 import type { Command, LayerRow } from "./types";
@@ -68,14 +69,14 @@ export class Layers {
     line.classList.toggle("selected", row.selected);
     line.classList.toggle("active", row.active);
     line.style.paddingLeft = `${4 + row.depth * 14}px`;
-    const toggle = button(container ? (this.collapsed.has(row.id) ? "▸" : "▾") : "", "Open or close", () => {
+    const toggle = button(container ? (this.collapsed.has(row.id) ? "▸" : "▾") : "", t("Open or close"), () => {
       if (!this.collapsed.delete(row.id)) this.collapsed.add(row.id);
       this.show(this.rows);
     });
-    const eye = button(row.visible ? "●" : "○", "Show or hide", () =>
+    const eye = button(row.visible ? "●" : "○", t("Show or hide"), () =>
       this.run({ cmd: "setVisible", id: row.id, value: !row.visible }),
     );
-    const lock = button(row.locked ? "🔒" : "·", "Lock or unlock", () =>
+    const lock = button(row.locked ? "🔒" : "·", t("Lock or unlock"), () =>
       this.run({ cmd: "setLocked", id: row.id, value: !row.locked }),
     );
     const name = h("span", { className: "name" }, row.name);

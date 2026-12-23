@@ -1,5 +1,6 @@
 // The Find and Replace and Check Spelling windows. They leave the drawing visible and usable.
 
+import { t } from "./i18n.ts";
 import { h, select } from "./dom.ts";
 import type { Command } from "./types";
 
@@ -25,7 +26,7 @@ const field = (label: string, input: Node) => h("label", { className: "field" },
 
 export function findPanel(run: (command: Command) => Promise<unknown>, report: (message: string) => void) {
   const kind = select(
-    [["text", "Text"], ["font", "Font"], ["color", "Color (#rrggbb)"], ["link", "Link"]],
+    [["text", t("Text")], ["font", t("Font")], ["color", t("Color (#rrggbb)")], ["link", t("Link")]],
     "text",
     () => {},
   );
@@ -47,25 +48,25 @@ export function findPanel(run: (command: Command) => Promise<unknown>, report: (
   const all = async () => {
     if (!find.value) return;
     await run({ cmd: "replaceAll", search: search(), selectionOnly: selectionOnly.checked });
-    report("Replaced. Undo takes it back.");
+    report(t("Replaced. Undo takes it back."));
   };
   find.addEventListener("keydown", (e) => e.key === "Enter" && void next());
   const check = (input: HTMLInputElement, label: string) => h("label", { className: "check" }, input, label);
   const box: HTMLDialogElement = panel(
     "find-panel",
-    h("h3", {}, "Find and Replace"),
-    field("Look for", kind),
-    field("Find", find),
-    field("Replace", replace),
-    check(matchCase, "Match case"),
-    check(wholeWord, "Whole word"),
-    check(selectionOnly, "Replace in selection only"),
+    h("h3", {}, t("Find and Replace")),
+    field(t("Look for"), kind),
+    field(t("Find"), find),
+    field(t("Replace"), replace),
+    check(matchCase, t("Match case")),
+    check(wholeWord, t("Whole word")),
+    check(selectionOnly, t("Replace in selection only")),
     h(
       "div",
       { className: "row end" },
-      h("button", { textContent: "Close", onclick: () => box.remove() }),
-      h("button", { textContent: "Find next", onclick: () => void next() }),
-      h("button", { textContent: "Replace all", className: "primary", onclick: () => void all() }),
+      h("button", { textContent: t("Close"), onclick: () => box.remove() }),
+      h("button", { textContent: t("Find next"), onclick: () => void next() }),
+      h("button", { textContent: t("Replace all"), className: "primary", onclick: () => void all() }),
     ),
   );
   find.focus();
@@ -86,9 +87,9 @@ export async function spellingPanel(calls: Spelling) {
   const body = h("div", {});
   const box: HTMLDialogElement = panel(
     "spelling-panel",
-    h("h3", {}, "Check Spelling"),
+    h("h3", {}, t("Check Spelling")),
     body,
-    h("div", { className: "row end" }, h("button", { textContent: "Close", onclick: () => box.remove() })),
+    h("div", { className: "row end" }, h("button", { textContent: t("Close"), onclick: () => box.remove() })),
   );
   async function step() {
     for (const [id, text] of await calls.texts()) {
@@ -103,29 +104,29 @@ export async function spellingPanel(calls: Spelling) {
         await step();
       };
       body.replaceChildren(
-        h("p", {}, "Not in the dictionary: ", h("strong", {}, mistake.word)),
+        h("p", {}, t("Not in the dictionary: "), h("strong", {}, mistake.word)),
         h(
           "div",
           { className: "row" },
           ...mistake.guesses.map((g) => h("button", { textContent: g, onclick: () => (word.value = g) })),
         ),
-        field("Change to", word),
+        field(t("Change to"), word),
         h(
           "div",
           { className: "row" },
           h("button", {
-            textContent: "Ignore",
+            textContent: t("Ignore"),
             onclick: () => {
               ignored.add(mistake.word);
               void step();
             },
           }),
-          h("button", { textContent: "Change", className: "primary", onclick: () => void change(word.value) }),
+          h("button", { textContent: t("Change"), className: "primary", onclick: () => void change(word.value) }),
         ),
       );
       return;
     }
-    body.replaceChildren(h("p", {}, "No more mistakes on this page."));
+    body.replaceChildren(h("p", {}, t("No more mistakes on this page.")));
   }
   await step().catch((error) => body.replaceChildren(h("p", { className: "warning" }, String(error))));
 }

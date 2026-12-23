@@ -1,6 +1,7 @@
 // The export dialog: settings, and one, two or four views of the result with their file sizes.
 // The view that is selected is the one exported.
 
+import { t } from "./i18n.ts";
 import { hex, parse } from "./color";
 import { h, select } from "./dom";
 import type { Optimize } from "./types";
@@ -110,22 +111,22 @@ export function askExport(
     const palette = ["png8", "gif", "agif"].includes(o.format);
     const matte = h("input", { type: "color", value: hex(o.matte) });
     matte.addEventListener("change", () => set({ matte: parse(matte.value, 255)! }));
-    const transparency: [string, string][] = [["none", "None (use matte)"], ["index", "On or off"], ["alpha", "Partial"]];
+    const transparency: [string, string][] = [["none", t("None (use matte)")], ["index", t("On or off")], ["alpha", t("Partial")]];
     const children: (Node | false)[] = [
-      field("Format", select(formats, o.format, (format) => set({ format }))),
-      o.format === "jpg" && field("JPEG quality", number(o.quality, 1, 100, (quality) => set({ quality }))),
-      palette && field("Colors", number(o.colors, 2, 256, (colors) => set({ colors }))),
-      palette && field("Dither %", number(Math.round(o.dither * 100), 0, 100, (v) => set({ dither: v / 100 }))),
+      field(t("Format"), select(formats, o.format, (format) => set({ format }))),
+      o.format === "jpg" && field(t("JPEG quality"), number(o.quality, 1, 100, (quality) => set({ quality }))),
+      palette && field(t("Colors"), number(o.colors, 2, 256, (colors) => set({ colors }))),
+      palette && field(t("Dither %"), number(Math.round(o.dither * 100), 0, 100, (v) => set({ dither: v / 100 }))),
       (palette || o.format === "png" || o.format === "webp") &&
         field(
-          "Transparency",
+          t("Transparency"),
           select(
             o.format === "gif" || o.format === "agif" ? transparency.slice(0, 2) : transparency,
             o.transparency === "alpha" && (o.format === "gif" || o.format === "agif") ? "index" : o.transparency,
             (v) => set({ transparency: v as Optimize["transparency"] }),
           ),
         ),
-      !["svg", "pdf", "psd"].includes(o.format) && field("Matte", matte),
+      !["svg", "pdf", "psd"].includes(o.format) && field(t("Matte"), matte),
     ];
     controls.replaceChildren(...(children.filter(Boolean) as Node[]));
   }
@@ -160,7 +161,7 @@ export function askExport(
   if (slices) {
     let index = 0;
     const note = h("span", {});
-    const describe = () => (note.textContent = slices.stored(index) ? "This slice has its own settings." : "");
+    const describe = () => (note.textContent = slices.stored(index) ? t("This slice has its own settings.") : "");
     const which = select(
       slices.names.map((n, i) => [String(i), n] as [string, string]),
       "0",
@@ -174,22 +175,22 @@ export function askExport(
         panes.forEach((p) => void update(p));
       },
     );
-    const keep = h("button", { type: "button", textContent: "Keep for this slice" });
+    const keep = h("button", { type: "button", textContent: t("Keep for this slice") });
     keep.onclick = () => {
       slices.store(index, { ...panes[selected].options });
-      note.textContent = "This slice has its own settings.";
+      note.textContent = t("This slice has its own settings.");
     };
-    const clear = h("button", { type: "button", textContent: "Clear" });
+    const clear = h("button", { type: "button", textContent: t("Clear") });
     clear.onclick = () => {
       slices.store(index, null);
       note.textContent = "";
     };
     describe();
-    sliceControls.push(field("Slice", which), h("div", { className: "row" }, keep, clear), note);
+    sliceControls.push(field(t("Slice"), which), h("div", { className: "row" }, keep, clear), note);
   }
 
   const count = select(
-    [["1", "1 view"], ["2", "2 views"], ["4", "4 views"]],
+    [["1", t("1 view")], ["2", t("2 views")], ["4", t("4 views")]],
     "1",
     (value) => setViews(Number(value)),
   );
@@ -199,16 +200,16 @@ export function askExport(
     h(
       "form",
       { method: "dialog" },
-      h("div", { className: "row" }, h("h3", {}, "Export"), count),
+      h("div", { className: "row" }, h("h3", {}, t("Export")), count),
       views,
       ...sliceControls,
       controls,
-      field("Scale", scale),
+      field(t("Scale"), scale),
       h(
         "div",
         { className: "row end" },
-        h("button", { value: "cancel", formNoValidate: true }, "Cancel"),
-        h("button", { value: "ok", className: "primary" }, "Export…"),
+        h("button", { value: "cancel", formNoValidate: true }, t("Cancel")),
+        h("button", { value: "ok", className: "primary" }, t("Export…")),
       ),
     ),
   );

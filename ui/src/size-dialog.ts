@@ -1,6 +1,8 @@
 // The dialog for New drawing, Canvas size and Image size: a size in any unit, with the nine
 // places a canvas can be anchored or the choice to keep an image's proportions.
 
+import { t } from "./i18n.ts";
+import { word } from "./words.ts";
 import { h, select } from "./dom";
 import { inUnit, NAMES, pixelsPer, type Unit } from "./units";
 
@@ -54,7 +56,7 @@ export function sizeDialog(options: Options): Promise<Size | null> {
   const shown = (value: number, whole: number) =>
     String(unit === "%" ? Math.round((value / whole) * 10_000) / 100 : inUnit(value, unit, ppi));
   const summary = () => {
-    result.textContent = `${pixels(width)} × ${pixels(height)} pixels`;
+    result.textContent = t("{width} × {height} pixels", { width: pixels(width), height: pixels(height) });
   };
   const show = () => {
     widthBox.value = shown(width, options.width);
@@ -97,7 +99,7 @@ export function sizeDialog(options: Options): Promise<Size | null> {
     ppi = next;
     summary();
   });
-  const choices: [string, string][] = options.scaling ? [...NAMES, ["%", "Percent"]] : NAMES;
+  const choices: [string, string][] = options.scaling ? [...NAMES, ["%", t("Percent")]] : NAMES;
   const units = select(choices, unit, (value) => {
     unit = value as Unit | "%";
     show();
@@ -105,7 +107,7 @@ export function sizeDialog(options: Options): Promise<Size | null> {
 
   const spots = ROWS.flatMap((row, y) =>
     COLUMNS.map((column, x) => {
-      const spot = h("button", { type: "button", title: `Keep the ${row} ${column}` });
+      const spot = h("button", { type: "button", title: t("Keep the {row} {column}", { row: word(row), column: word(column) }) });
       spot.addEventListener("click", () => pick(x / 2, y / 2));
       return spot;
     }),
@@ -125,19 +127,19 @@ export function sizeDialog(options: Options): Promise<Size | null> {
       "form",
       { method: "dialog" },
       h("h3", {}, options.title),
-      field("Width", widthBox),
-      field("Height", heightBox),
-      field("Units", units),
-      field("Pixels/inch", ppiBox),
+      field(t("Width"), widthBox),
+      field(t("Height"), heightBox),
+      field(t("Units"), units),
+      field(t("Pixels/inch"), ppiBox),
       result,
       options.anchored &&
-        h("div", { className: "field" }, h("span", {}, "Anchor"), h("div", { className: "anchor" }, ...spots)),
-      options.scaling && h("label", { className: "check" }, constrain, "Constrain proportions"),
-      options.pages && h("label", { className: "check" }, only, "Current page only"),
+        h("div", { className: "field" }, h("span", {}, t("Anchor")), h("div", { className: "anchor" }, ...spots)),
+      options.scaling && h("label", { className: "check" }, constrain, t("Constrain proportions")),
+      options.pages && h("label", { className: "check" }, only, t("Current page only")),
       h(
         "div",
         { className: "row end" },
-        h("button", { value: "cancel", formNoValidate: true }, "Cancel"),
+        h("button", { value: "cancel", formNoValidate: true }, t("Cancel")),
         h("button", { value: "ok", className: "primary" }, options.confirm),
       ),
     ),

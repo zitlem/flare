@@ -1,5 +1,6 @@
 // The Commands window: write, save and run scripts.
 
+import { t } from "./i18n.ts";
 import { h, select } from "./dom";
 import type { Job, Outcome } from "./script-worker";
 
@@ -44,9 +45,9 @@ export function runJob(job: Job): Promise<Outcome> {
       worker.terminate();
       resolve(outcome);
     };
-    const timer = setTimeout(() => finish({ report: "", failed: "The script ran too long and was stopped." }), LONGEST);
+    const timer = setTimeout(() => finish({ report: "", failed: t("The script ran too long and was stopped.") }), LONGEST);
     worker.onmessage = (e: MessageEvent<Outcome>) => finish(e.data);
-    worker.onerror = () => finish({ report: "", failed: "The script could not be run; it may have used too much memory." });
+    worker.onerror = () => finish({ report: "", failed: t("The script could not be run; it may have used too much memory.") });
     worker.postMessage(job);
   });
 }
@@ -54,14 +55,14 @@ export function runJob(job: Job): Promise<Outcome> {
 /** `run` carries a script out on the front drawing and returns what to show. */
 export function commandsPanel(run: (source: string) => Promise<string>, start: string = EXAMPLE) {
   document.getElementById("commands-panel")?.remove();
-  const name = h("input", { type: "text", placeholder: "Name", value: "" });
+  const name = h("input", { type: "text", placeholder: t("Name"), value: "" });
   const source = h("textarea", { rows: 14, cols: 60, spellcheck: false, value: start });
   const output = h("pre", { className: "output" });
   const list = h("div", {});
   const fill = () => {
     const names = Object.keys(savedCommands()).sort();
     list.replaceChildren(
-      select([["", "Saved commands…"], ...names.map((n) => [n, n] as [string, string])], "", (chosen) => {
+      select([["", t("Saved commands…")], ...names.map((n) => [n, n] as [string, string])], "", (chosen) => {
         if (!chosen) return;
         name.value = chosen;
         source.value = savedCommands()[chosen];
@@ -74,7 +75,7 @@ export function commandsPanel(run: (source: string) => Promise<string>, start: s
   const box = h(
     "dialog",
     { id: "commands-panel", className: "floating wide" },
-    h("h3", {}, "Commands"),
+    h("h3", {}, t("Commands")),
     list,
     name,
     source,
@@ -82,20 +83,20 @@ export function commandsPanel(run: (source: string) => Promise<string>, start: s
     h(
       "div",
       { className: "row end" },
-      button("Close", () => box.remove()),
-      button("Delete", () => {
+      button(t("Close"), () => box.remove()),
+      button(t("Delete"), () => {
         removeCommand(name.value);
         fill();
       }),
-      button("Save", () => {
-        if (!name.value.trim()) return void (output.textContent = "Give it a name first.");
+      button(t("Save"), () => {
+        if (!name.value.trim()) return void (output.textContent = t("Give it a name first."));
         saveCommand(name.value.trim(), source.value);
         fill();
       }),
       button(
-        "Run",
+        t("Run"),
         () => {
-          output.textContent = "Running…";
+          output.textContent = t("Running…");
           void run(source.value).then((text) => (output.textContent = text));
         },
         true,

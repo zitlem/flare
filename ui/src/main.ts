@@ -1,3 +1,4 @@
+import { chooseLanguage, language, LANGUAGES, t, translateMessage, translatePage } from "./i18n.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { findPanel, spellingPanel, type Mistake } from "./find";
@@ -62,7 +63,7 @@ const thumbnails = new Map<number, HTMLCanvasElement>();
 
 const current = () => tabs.items.find((t) => t.id === tabs.active);
 const stageSize = (): View.Size => ({ width: stage.clientWidth, height: stage.clientHeight });
-const report = (error: unknown) => (status.textContent = String(error));
+const report = (error: unknown) => (status.textContent = translateMessage(String(error)));
 
 const core = new Core(canvas, {
   frame: () => {
@@ -86,7 +87,7 @@ const core = new Core(canvas, {
     if (doc) editor?.place(doc.view);
     const ppi = doc?.state?.ppi ?? 96;
     status.textContent = doc
-      ? `${inUnit(doc.width, unit, ppi)} × ${inUnit(doc.height, unit, ppi)} ${unit} · ${objects} objects drawn in ${ms.toFixed(0)} ms`
+      ? `${inUnit(doc.width, unit, ppi)} × ${inUnit(doc.height, unit, ppi)} ${unit} · ${t("{count} objects drawn in {ms} ms", { count: objects, ms: ms.toFixed(0) })}`
       : "";
     const ants = doc?.state?.ants.length ? Ants.path(doc.state.ants, doc.view) : "";
     for (const line of document.querySelectorAll("#ants path")) line.setAttribute("d", ants);
@@ -95,7 +96,7 @@ const core = new Core(canvas, {
     drawRuler(element<HTMLCanvasElement>("ruler-y"), true, doc?.view ?? null, per);
   },
   state: (id, json) => receive(id, JSON.parse(json) as State | null),
-  failed: (message) => (status.textContent = `Drawing stopped: ${message}`),
+  failed: (message) => (status.textContent = t("Drawing stopped: {message}", { message })),
 });
 
 /** Sends an engine call for the front document, then redraws. */
@@ -247,10 +248,10 @@ function play() {
 }
 
 function playButton(): HTMLElement {
-  const b = button(playing ? "Stop" : "Play", "Play the animation", () => {
+  const b = button(playing ? t("Stop") : t("Play"), t("Play the animation"), () => {
     if (playing) return void stopPlaying();
     play();
-    b.textContent = "Stop";
+    b.textContent = t("Stop");
     b.dataset.playing = "";
   });
   if (playing) b.dataset.playing = "";
@@ -264,13 +265,13 @@ function statesRow(state: State): HTMLElement {
   return h(
     "div",
     { className: "row states" },
-    many && button("‹", "Previous state", () => go(state.state - 1)),
-    h("span", {}, many ? `State ${state.state + 1} of ${state.states}` : "One state"),
-    many && button("›", "Next state", () => go(state.state + 1)),
-    button("+", "New state, copied from this one", () => run({ cmd: "addState" })),
-    many && button("−", "Delete this state", () => run({ cmd: "deleteState" })),
+    many && button("‹", t("Previous state"), () => go(state.state - 1)),
+    h("span", {}, many ? t("State {number} of {count}", { number: state.state + 1, count: state.states }) : t("One state")),
+    many && button("›", t("Next state"), () => go(state.state + 1)),
+    button("+", t("New state, copied from this one"), () => run({ cmd: "addState" })),
+    many && button("−", t("Delete this state"), () => run({ cmd: "deleteState" })),
     many && number("ms", state.delay, (ms) => run({ cmd: "setStateDelay", ms: Math.round(ms) }), { min: "10" }),
-    many && check("Onion skin", state.onion, (on) => run({ cmd: "setOnion", on })),
+    many && check(t("Onion skin"), state.onion, (on) => run({ cmd: "setOnion", on })),
     many && playButton(),
   );
 }
@@ -284,48 +285,48 @@ function showPages(state: State) {
     select(state.pages.map((name, i) => [String(i), name]), String(state.page), (i) =>
       run({ cmd: "goToPage", index: Number(i) }),
     ),
-    button("+", "New page", () => run({ cmd: "addPage" })),
-    button("⋯", "Page options", () => {
+    button("+", t("New page"), () => run({ cmd: "addPage" })),
+    button("⋯", t("Page options"), () => {
       const box = element("pages").getBoundingClientRect();
       popup(box.right - 180, box.bottom, [
-        ["Duplicate page", () => run({ cmd: "duplicatePage" })],
-        ["Rename page…", () => void renamePage()],
-        [state.master ? "Stop using as master page" : "Use as master page", () => run({ cmd: "setMaster", value: !state.master })],
-        ["Delete page", () => run({ cmd: "deletePage" })],
+        [t("Duplicate page"), () => run({ cmd: "duplicatePage" })],
+        [t("Rename page…"), () => void renamePage()],
+        [state.master ? t("Stop using as master page") : t("Use as master page"), () => run({ cmd: "setMaster", value: !state.master })],
+        [t("Delete page"), () => run({ cmd: "deletePage" })],
       ]);
     }),
   );
 }
 
 async function makeSymbol() {
-  if (!current()?.state?.selection) return void (status.textContent = "Select something first.");
-  const answer = await ask("Make symbol", [{ key: "name", label: "Name", value: "Symbol", type: "text" }]);
+  if (!current()?.state?.selection) return void (status.textContent = t("Select something first."));
+  const answer = await ask(t("Make symbol"), [{ key: "name", label: t("Name"), value: t("Symbol"), type: "text" }]);
   if (answer) run({ cmd: "makeSymbol", name: answer.name });
 }
 
 async function tween() {
   const answer = await ask(
-    "Tween instances",
+    t("Tween instances"),
     [
-      { key: "steps", label: "Steps", value: "5" },
-      { key: "to", label: "Put", value: "states", options: [["states", "Each in its own state"], ["here", "All on this state"]] },
+      { key: "steps", label: t("Steps"), value: "5" },
+      { key: "to", label: t("Put"), value: "states", options: [["states", t("Each in its own state")], ["here", t("All on this state")]] },
     ],
-    "Tween",
+    t("Tween"),
   );
   if (answer) await run({ cmd: "tween", steps: Math.max(0, Math.round(Number(answer.steps) || 0)), toStates: answer.to === "states" });
 }
 
 async function makeButton() {
-  const answer = await ask("Make button", [{ key: "name", label: "Name", value: "Button", type: "text" }], "Make");
+  const answer = await ask(t("Make button"), [{ key: "name", label: t("Name"), value: t("Button"), type: "text" }], t("Make"));
   if (answer) await run({ cmd: "makeButton", name: answer.name });
 }
 
 async function toolKeys() {
   const chosen = savedKeys();
   const answer = await ask(
-    "Tool keys (empty means the usual key)",
+    t("Tool keys (empty means the usual key)"),
     TOOLS.map((t) => ({ key: t.id, label: t.name, value: chosen[t.id] ?? "", type: "text" })),
-    "Save",
+    t("Save"),
   );
   if (!answer) return;
   setKeys(answer);
@@ -337,22 +338,22 @@ async function renamePage() {
   const state = current()?.state;
   if (!state) return;
   const name = state.pages[state.page].replace(/^◇ | ★$/g, "");
-  const answer = await ask("Rename page", [{ key: "name", label: "Name", value: name, type: "text" }]);
+  const answer = await ask(t("Rename page"), [{ key: "name", label: t("Name"), value: name, type: "text" }]);
   if (answer) run({ cmd: "renamePage", name: answer.name.trim() });
 }
 
 function showHistory(doc: Doc) {
   const at = doc.state?.historyAt ?? 0;
   const entry = (label: string, index: number) => {
-    const b = button(label, "Go to this step", () => run({ cmd: "goTo", at: index }));
+    const b = button(t(label), t("Go to this step"), () => run({ cmd: "goTo", at: index }));
     if (index > at) b.className = "undone";
     if (index === at) b.setAttribute("aria-pressed", "true");
     return b;
   };
   element<HTMLButtonElement>("undo").disabled = at === 0;
   element<HTMLButtonElement>("redo").disabled = at >= doc.history.length;
-  const record = button("Save steps as command…", "Turn the latest steps into a script", () => void recordSteps().catch(report));
-  element("history").replaceChildren(entry("Start", 0), ...doc.history.map((label, i) => entry(label, i + 1)), record);
+  const record = button(t("Save steps as command…"), t("Turn the latest steps into a script"), () => void recordSteps().catch(report));
+  element("history").replaceChildren(entry(t("Start"), 0), ...doc.history.map((label, i) => entry(label, i + 1)), record);
 }
 
 let thumbnailTimer = 0;
@@ -384,7 +385,7 @@ function tabNames() {
     ...tabs.items.map((doc) => {
       const label = dirty(doc) ? `${doc.name} •` : doc.name;
       const name = button(label, doc.path ?? doc.name, () => show({ items: tabs.items, active: doc.id }));
-      const x = button("×", "Close tab (⌘W)", () => closeTab(doc.id));
+      const x = button("×", t("Close tab (⌘W)"), () => closeTab(doc.id));
       x.className = "close";
       return h("div", { className: "tab", role: "tab", "aria-selected": String(doc.id === tabs.active) }, name, x);
     }),
@@ -447,7 +448,7 @@ async function openBytes(bytes: Uint8Array, fileName: string) {
   const absent = JSON.parse(await core.call<string>("absent_fonts", [doc.id])) as string[];
   if (absent.length) {
     report.warnings.push(
-      `Not installed on this computer: ${absent.join(", ")}. Another font is used, so lines may break differently.`,
+      t("Not installed on this computer: {fonts}. Another font is used, so lines may break differently.", { fonts: absent.join(", ") }),
     );
   }
   return { doc, ...report };
@@ -464,9 +465,9 @@ async function openPath(file: Files.Chosen) {
       doc.path = file.path;
       tabNames();
     }
-    if (warnings.length) await choose(file.name, warnings.join("\n\n"), ["OK"]);
+    if (warnings.length) await choose(file.name, warnings.map((w) => translateMessage(w)).join("\n\n"), [t("OK")]);
   } catch (error) {
-    await choose("Could not open", `${file.name}\n${String(error)}`, ["OK"]);
+    await choose(t("Could not open"), `${file.name}\n${String(error)}`, [t("OK")]);
   }
 }
 
@@ -476,9 +477,9 @@ async function openDropped(files: File[]) {
   for (const file of files) {
     try {
       const { warnings } = await openBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-      if (warnings.length) await choose(file.name, warnings.join("\n\n"), ["OK"]);
+      if (warnings.length) await choose(file.name, warnings.map((w) => translateMessage(w)).join("\n\n"), [t("OK")]);
     } catch (error) {
-      await choose("Could not open", `${file.name}\n${String(error)}`, ["OK"]);
+      await choose(t("Could not open"), `${file.name}\n${String(error)}`, [t("OK")]);
     }
   }
 }
@@ -489,7 +490,7 @@ async function openFiles() {
 
 async function openRecent() {
   const files = await Files.recentFiles();
-  if (!files.length) return void choose("Open recent", "There are no recent files yet.", ["OK"]);
+  if (!files.length) return void choose(t("Open recent"), t("There are no recent files yet."), [t("OK")]);
   popup(innerWidth / 2 - 80, 80, files.map((f) => [f.name, () => void openPath(f)] as [string, () => void]));
 }
 
@@ -514,13 +515,13 @@ async function save(doc: Doc, as = false): Promise<boolean> {
     tabNames();
     return true;
   } catch (error) {
-    await choose("Could not save", String(error), ["OK"]);
+    await choose(t("Could not save"), String(error), [t("OK")]);
     return false;
   }
 }
 
 const FORMATS: [string, string][] = [
-  ["png", "PNG-24"], ["png8", "PNG-8"], ["jpg", "JPEG"], ["webp", "WebP (lossless)"], ["gif", "GIF"], ["svg", "SVG"], ["pdf", "PDF"], ["psd", "Photoshop (PSD)"],
+  ["png", t("PNG-24")], ["png8", t("PNG-8")], ["jpg", t("JPEG")], ["webp", t("WebP (lossless)")], ["gif", t("GIF")], ["svg", t("SVG")], ["pdf", t("PDF")], ["psd", t("Photoshop (PSD)")],
 ];
 
 async function exportPicture() {
@@ -529,7 +530,7 @@ async function exportPicture() {
   editor?.finish();
   await needFonts(doc);
   const formats: [string, string][] =
-    (doc.state?.states ?? 1) > 1 ? [...FORMATS, ["agif", "Animated GIF"]] : FORMATS;
+    (doc.state?.states ?? 1) > 1 ? [...FORMATS, ["agif", t("Animated GIF")]] : FORMATS;
   const answer = await askExport(formats, (options, scale) =>
     core.call<Uint8Array>("export", [doc.id, JSON.stringify(options), scale]),
   );
@@ -539,22 +540,22 @@ async function exportPicture() {
   if (!chosen) return;
   try {
     await Files.writeFile(chosen.path, bytes, false);
-    status.textContent = `Exported ${chosen.name}`;
+    status.textContent = t("Exported {name}", { name: chosen.name });
   } catch (error) {
-    await choose("Could not export", String(error), ["OK"]);
+    await choose(t("Could not export"), String(error), [t("OK")]);
   }
 }
 
 async function exportSlices() {
   const doc = current();
   const slices = doc?.state?.slices ?? [];
-  if (!doc || !slices.length) return void choose("Export slices", "Mark out parts of the canvas with the Slice tool first.", ["OK"]);
+  if (!doc || !slices.length) return void choose(t("Export slices"), t("Mark out parts of the canvas with the Slice tool first."), [t("OK")]);
   editor?.finish();
   await needFonts(doc);
   // Settings kept in the dialog are in the drawing before the command is answered.
   // Hotspots are only clicked, so they are not written as pictures.
   const rows = slices.map((s, index) => ({ ...s, index })).filter((s) => !s.hotspot);
-  if (!rows.length) return void choose("Export slices", "There are only hotspots here.", ["OK"]);
+  if (!rows.length) return void choose(t("Export slices"), t("There are only hotspots here."), [t("OK")]);
   const stored = rows.map((s) => s.optimize);
   let shown = 0;
   const answer = await askExport(
@@ -582,9 +583,9 @@ async function exportSlices() {
       const suffix = scale === 1 ? "" : `@${scale}x`;
       await Files.writeInFolder(folder.path, `${name}${suffix}.${extensionOf(chosen.format)}`, bytes);
     }
-    status.textContent = `Exported ${rows.length} slices to ${folder.name}`;
+    status.textContent = t("Exported {count} slices to {folder}", { count: rows.length, folder: folder.name });
   } catch (error) {
-    await choose("Could not export", String(error), ["OK"]);
+    await choose(t("Could not export"), String(error), [t("OK")]);
   }
 }
 
@@ -595,18 +596,18 @@ async function exportHtml() {
   editor?.finish();
   await needFonts(doc);
   const answer = await choose(
-    "Export HTML prototype",
-    "Each page becomes an HTML file and a picture in the folder you choose. The first is index.html. Files with the same names are replaced.",
-    ["Choose folder…", "Cancel"],
+    t("Export HTML prototype"),
+    t("Each page becomes an HTML file and a picture in the folder you choose. The first is index.html. Files with the same names are replaced."),
+    [t("Choose folder…"), t("Cancel")],
   );
-  if (answer === "Cancel") return;
+  if (answer === t("Cancel")) return;
   const folder = await Files.pickFolder();
   if (!folder) return;
   try {
     const count = await writePacked(folder, await core.call<Uint8Array>("export_prototype", [doc.id, 1]));
-    status.textContent = `Exported ${count} files to ${folder.name}`;
+    status.textContent = t("Exported {count} files to {folder}", { count, folder: folder.name });
   } catch (error) {
-    await choose("Could not export", String(error), ["OK"]);
+    await choose(t("Could not export"), String(error), [t("OK")]);
   }
 }
 
@@ -632,7 +633,7 @@ async function writePacked(folder: Files.Chosen, packed: Uint8Array): Promise<nu
 async function exportWebSlices(kind: "table" | "sprites") {
   const doc = current();
   if (!doc) return;
-  if (!doc.state?.slices.length) return void choose("Export slices", "Mark out parts of the canvas with the Slice tool first.", ["OK"]);
+  if (!doc.state?.slices.length) return void choose(t("Export slices"), t("Mark out parts of the canvas with the Slice tool first."), [t("OK")]);
   editor?.finish();
   await needFonts(doc);
   const folder = await Files.pickFolder();
@@ -640,9 +641,9 @@ async function exportWebSlices(kind: "table" | "sprites") {
   try {
     const packed = await core.call<Uint8Array>("export_web_slices", [doc.id, kind, JSON.stringify(defaults()), 1]);
     const count = await writePacked(folder, packed);
-    status.textContent = `Exported ${count} files to ${folder.name}`;
+    status.textContent = t("Exported {count} files to {folder}", { count, folder: folder.name });
   } catch (error) {
-    await choose("Could not export", String(error), ["OK"]);
+    await choose(t("Could not export"), String(error), [t("OK")]);
   }
 }
 
@@ -651,9 +652,9 @@ async function copyAs(method: "selection_svg" | "selection_css", what: string) {
   if (!doc) return;
   await needFonts(doc);
   const text = await core.call<string>(method, [doc.id]);
-  if (!text) return void (status.textContent = "Select something to copy first.");
+  if (!text) return void (status.textContent = t("Select something to copy first."));
   await Files.copyText(text);
-  status.textContent = `Copied ${what}`;
+  status.textContent = t("Copied {what}", { what });
 }
 
 async function closeTab(id: number) {
@@ -661,10 +662,10 @@ async function closeTab(id: number) {
   if (!doc) return;
   editor?.finish();
   if (dirty(doc)) {
-    const answer = await choose("Save changes?", `“${doc.name}” has changes that are not saved.`, [
-      "Save", "Don’t save", "Cancel",
+    const answer = await choose(t("Save changes?"), t("“{name}” has changes that are not saved.", { name: doc.name }), [
+      t("Save"), t("Don’t save"), t("Cancel"),
     ]);
-    if (answer === "Cancel" || (answer === "Save" && !(await save(doc)))) return;
+    if (answer === t("Cancel") || (answer === t("Save") && !(await save(doc)))) return;
   }
   Files.autosaveRemove(doc.key).catch(report);
   core.call("close", [id]).catch(report);
@@ -680,11 +681,11 @@ async function quit() {
     editor?.finish();
     const unsaved = tabs.items.filter(dirty);
     if (unsaved.length) {
-      const answer = await choose("Quit Flare?", `Not saved: ${unsaved.map((d) => d.name).join(", ")}`, [
-        "Save all", "Discard changes", "Cancel",
+      const answer = await choose(t("Quit Flare?"), t("Not saved: {names}", { names: unsaved.map((d) => d.name).join(", ") }), [
+        t("Save all"), t("Discard changes"), t("Cancel"),
       ]);
-      if (answer === "Cancel") return;
-      if (answer === "Save all") for (const doc of unsaved) if (!(await save(doc))) return;
+      if (answer === t("Cancel")) return;
+      if (answer === t("Save all")) for (const doc of unsaved) if (!(await save(doc))) return;
     }
     for (const doc of tabs.items) await Files.autosaveRemove(doc.key);
     await Files.quit();
@@ -709,12 +710,12 @@ async function recover() {
   const found = await Files.autosaveList();
   if (!found.length) return false;
   const answer = await choose(
-    "Recover unsaved drawings?",
-    `Flare stopped with unsaved work: ${found.map((f) => f.name).join(", ")}`,
-    ["Recover", "Discard", "Not now"],
+    t("Recover unsaved drawings?"),
+    t("Flare stopped with unsaved work: {names}", { names: found.map((f) => f.name).join(", ") }),
+    [t("Recover"), t("Discard"), t("Not now")],
   );
-  if (answer === "Discard") for (const f of found) await Files.autosaveRemove(f.key);
-  if (answer !== "Recover") return false;
+  if (answer === t("Discard")) for (const f of found) await Files.autosaveRemove(f.key);
+  if (answer !== t("Recover")) return false;
   for (const f of found) {
     try {
       const { doc } = await openBytes(await Files.autosaveRead(f.key), `${f.name}.fl.png`);
@@ -722,7 +723,7 @@ async function recover() {
       Object.assign(doc, { key: f.key, path: f.path, saved: -1 });
       tabNames();
     } catch (error) {
-      await choose("Could not recover", `${f.name}\n${String(error)}`, ["OK"]);
+      await choose(t("Could not recover"), `${f.name}\n${String(error)}`, [t("OK")]);
     }
   }
   return true;
@@ -760,17 +761,17 @@ function setTheme(next: boolean) {
 }
 
 async function newDocument() {
-  const size = await sizeDialog({ title: "New drawing", confirm: "Create", width: 1920, height: 1080, ppi: 96, unit });
+  const size = await sizeDialog({ title: t("New drawing"), confirm: t("Create"), width: 1920, height: 1080, ppi: 96, unit });
   if (!size) return;
   setUnit(size.unit);
-  await open(`Untitled ${untitled++}`, size.width, size.height, 0, size.ppi);
+  await open(t("Untitled {number}", { number: untitled++ }), size.width, size.height, 0, size.ppi);
 }
 
 async function canvasSize() {
   const state = current()?.state;
   if (!state) return;
   const size = await sizeDialog({
-    title: "Canvas size", confirm: "OK", width: state.width, height: state.height, ppi: state.ppi, unit,
+    title: t("Canvas size"), confirm: t("OK"), width: state.width, height: state.height, ppi: state.ppi, unit,
     anchored: true, pages: state.pages.length > 1,
   });
   if (!size) return;
@@ -783,7 +784,7 @@ async function imageSize() {
   const state = current()?.state;
   if (!state) return;
   const size = await sizeDialog({
-    title: "Image size", confirm: "OK", width: state.width, height: state.height, ppi: state.ppi, unit,
+    title: t("Image size"), confirm: t("OK"), width: state.width, height: state.height, ppi: state.ppi, unit,
     scaling: true, pages: state.pages.length > 1,
   });
   if (!size) return;
@@ -795,9 +796,9 @@ async function imageSize() {
 /** Places picture files in the front drawing, making one if none is open. */
 async function placeFiles(files: Iterable<File>) {
   for (const file of files) {
-    if (!current()) await open(`Untitled ${untitled++}`, 1920, 1080, 0);
+    if (!current()) await open(t("Untitled {number}", { number: untitled++ }), 1920, 1080, 0);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    await call("place_image", [bytes, file.name.replace(/\.[^.]+$/, "") || "Picture"]);
+    await call("place_image", [bytes, file.name.replace(/\.[^.]+$/, "") || t("Picture")]);
   }
   if (tool !== "select") setTool("select");
 }
@@ -824,12 +825,12 @@ async function printDrawing() {
   editor?.finish();
   await needFonts(doc);
   const answer = await ask(
-    "Print",
+    t("Print"),
     [
-      { key: "pages", label: "Pages", value: "current", options: [["current", "This page"], ["all", "All pages"]] },
-      { key: "size", label: "Size", value: "actual", options: [["actual", "Actual size"], ["fit", "Fit to paper"]] },
+      { key: "pages", label: t("Pages"), value: "current", options: [["current", t("This page")], ["all", t("All pages")]] },
+      { key: "size", label: t("Size"), value: "actual", options: [["actual", t("Actual size")], ["fit", t("Fit to paper")]] },
     ],
-    "Print…",
+    t("Print…"),
   );
   if (!answer) return;
   const all = JSON.parse(await core.call<string>("print_pages", [doc.id])) as PrintPage[];
@@ -842,20 +843,20 @@ async function printDrawing() {
 /** Carries a script out on the front drawing; its changes are one step. */
 async function runScript(source: string): Promise<string> {
   const doc = current();
-  if (!doc) return "Open a drawing first.";
+  if (!doc) return t("Open a drawing first.");
   editor?.finish();
   const bytes = await core.call<Uint8Array>("snapshot", [doc.id]);
   const selection = await core.call<string>("selected", [doc.id]);
   const outcome = await runJob({ bytes, selection, source });
   if (outcome.failed) return outcome.failed;
   const result = JSON.parse(outcome.report) as { log: string[]; error: string | null };
-  if (result.error) return [...result.log, `Stopped, nothing was changed: ${result.error}`].join("\n");
+  if (result.error) return [...result.log, t("Stopped, nothing was changed: {error}", { error: translateMessage(result.error) })].join("\n");
   // The drawing may have been closed or changed while the script ran.
   const now = await core.call<Uint8Array>("snapshot", [doc.id]).catch(() => null);
-  if (!now || !sameBytes(now, bytes)) return "The drawing changed while the script ran, so its result was not used.";
+  if (!now || !sameBytes(now, bytes)) return t("The drawing changed while the script ran, so its result was not used.");
   await core.call("apply_snapshot", [doc.id, outcome.bytes, outcome.selection], doc.id);
   core.redraw();
-  return [...result.log, "Done."].join("\n");
+  return [...result.log, t("Done.")].join("\n");
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -863,10 +864,17 @@ const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.e
 async function recordSteps() {
   const doc = current();
   if (!doc) return;
-  const answer = await ask("Save steps as command", [{ key: "count", label: "Latest steps", value: "1" }], "Make script");
+  const answer = await ask(t("Save steps as command"), [{ key: "count", label: t("Latest steps"), value: "1" }], t("Make script"));
   if (!answer) return;
   const count = Math.max(1, Math.round(Number(answer.count) || 1));
   commandsPanel(runScript, await core.call<string>("history_script", [doc.id, count]));
+}
+
+async function pickLanguage() {
+  const answer = await ask(t("Language"), [{ key: "code", label: t("Language"), value: language(), options: LANGUAGES }], t("Apply"));
+  if (!answer || answer.code === language()) return;
+  chooseLanguage(answer.code);
+  await choose(t("Language"), t("The language changes the next time Flare starts."), [t("OK")]);
 }
 
 async function checkSpelling() {
@@ -902,7 +910,7 @@ const command = (c: Command) => () => void run(c);
 
 const commands: Record<string, () => void> = {
   new: () => void newDocument(),
-  "open-sample": () => void open(`Sample ${samples++}`, 4000, 3000, 1000),
+  "open-sample": () => void open(t("Sample {number}", { number: samples++ }), 4000, 3000, 1000),
   open: () => void openFiles().catch(report),
   "open-recent": () => void openRecent().catch(report),
   save: () => {
@@ -923,11 +931,12 @@ const commands: Record<string, () => void> = {
   tween: () => void tween().catch(report),
   print: () => void printDrawing().catch(report),
   commands: () => commandsPanel(runScript),
+  language: () => void pickLanguage().catch(report),
   "export-table": () => void exportWebSlices("table").catch(report),
   "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),
-  "copy-svg": () => void copyAs("selection_svg", "SVG").catch(report),
-  "copy-css": () => void copyAs("selection_css", "CSS").catch(report),
+  "copy-svg": () => void copyAs("selection_svg", t("SVG")).catch(report),
+  "copy-css": () => void copyAs("selection_css", t("CSS")).catch(report),
   quit: () => void quit().catch(report),
   "close-tab": () => tabs.active !== null && closeTab(tabs.active),
   "zoom-in": () => zoomMiddle((z) => View.step(z, 1)),
@@ -998,7 +1007,7 @@ const commands: Record<string, () => void> = {
   "make-symbol": () => void makeSymbol().catch(report),
   "place-symbol": () => {
     const symbols = current()?.state?.symbols ?? [];
-    if (!symbols.length) return void (status.textContent = "There are no symbols yet.");
+    if (!symbols.length) return void (status.textContent = t("There are no symbols yet."));
     popup(innerWidth / 2 - 80, 80, symbols.map(([symbol, name]) => [name, () => void run({ cmd: "placeSymbol", symbol })]));
   },
   "add-sublayer": command({ cmd: "addSublayer" }),
@@ -1108,19 +1117,19 @@ stage.addEventListener("contextmenu", (event) => {
   event.preventDefault();
   const s = current()?.state?.selection;
   popup(event.clientX, event.clientY, [
-    ["Paste", () => commands.paste?.()],
+    [t("Paste"), () => commands.paste?.()],
     ...(s
       ? ([
-          ["Cut", () => run({ cmd: "cut" })],
-          ["Copy", () => run({ cmd: "copy" })],
-          ["Duplicate", commands.duplicate],
-          ["Delete", commands.delete],
+          [t("Cut"), () => run({ cmd: "cut" })],
+          [t("Copy"), () => run({ cmd: "copy" })],
+          [t("Duplicate"), commands.duplicate],
+          [t("Delete"), commands.delete],
           null,
-          ["Bring to front", commands["to-front"]],
-          ["Send to back", commands["to-back"]],
-          s.count > 1 ? ["Group", commands.group] : ["Ungroup", commands.ungroup],
+          [t("Bring to front"), commands["to-front"]],
+          [t("Send to back"), commands["to-back"]],
+          s.count > 1 ? [t("Group"), commands.group] : [t("Ungroup"), commands.ungroup],
         ] as ([string, () => void] | null)[])
-      : ([["Select all", commands["select-all"]], ["Canvas size…", commands["canvas-size"]], ["Image size…", commands["image-size"]]] as [string, () => void][])),
+      : ([[t("Select all"), commands["select-all"]], [t("Canvas size…"), commands["canvas-size"]], [t("Image size…"), commands["image-size"]]] as [string, () => void][])),
   ]);
 });
 commands.paste = command({ cmd: "paste" });
@@ -1228,14 +1237,16 @@ setTheme(!prefersLight.matches);
 setToolButton("select");
 
 listen<string>("menu", (event) => commands[event.payload]?.()).catch(
-  (error) => (status.textContent = `Menus are not connected: ${error}`),
+  (error) => (status.textContent = t("Menus are not connected: {error}", { error: String(error) })),
 );
 
 setInterval(() => void autosave().catch(report), 15_000);
 
 async function start() {
+  translatePage(document);
+  document.documentElement.lang = language();
   // Fonts first: a recovered drawing needs them to be drawn.
   await listFonts().then(() => loadFont(core, "Helvetica Neue")).catch(report);
-  if (!(await recover().catch(report))) await open(`Untitled ${untitled++}`, 1920, 1080, 0);
+  if (!(await recover().catch(report))) await open(t("Untitled {number}", { number: untitled++ }), 1920, 1080, 0);
 }
 void start();

@@ -49,6 +49,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Commands:** run your own JavaScript on the drawing, sandboxed with no file or network
   access, stopped if it runs too long, and undone in one step; history steps can be saved as a
   command.
+- **Languages:** English, Russian and Spanish (View > Language), following the system's
+  language at first. The words are in `ui/src/lang/`.
 - **Find and check:** Find and Replace over words, fonts, colors and links, on every page or
   in the selection; spell checking with the macOS checker and its dictionaries.
 - **Edit paths:** knife, join, reshape, skew, distort; distances to neighbours show while

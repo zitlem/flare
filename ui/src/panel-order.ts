@@ -1,10 +1,11 @@
 // Which panels there are and the order they are in. No page is needed, so tests can run it.
 
+import { t } from "./i18n.ts";
 export const PANELS: [id: string, name: string][] = [
-  ["pages", "Pages"],
-  ["properties", "Properties"],
-  ["layers-box", "Layers"],
-  ["history-box", "History"],
+  ["pages", t("Pages")],
+  ["properties", t("Properties")],
+  ["layers-box", t("Layers")],
+  ["history-box", t("History")],
 ];
 
 /** Where a floating panel's top left is in the window. */

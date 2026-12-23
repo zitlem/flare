@@ -1,9 +1,10 @@
+import { t } from "./i18n.ts";
 import { h, select } from "./dom";
 
 export type Field = { key: string; label: string; value: string; type?: string; options?: [string, string][] };
 
 /** Asks for a few values. Resolves to null when cancelled. */
-export function ask(title: string, fields: Field[], confirm = "OK"): Promise<Record<string, string> | null> {
+export function ask(title: string, fields: Field[], confirm = t("OK")): Promise<Record<string, string> | null> {
   const inputs = fields.map((f) => {
     const input = f.options
       ? select(f.options, f.value, () => {})
@@ -21,7 +22,7 @@ export function ask(title: string, fields: Field[], confirm = "OK"): Promise<Rec
       h(
         "div",
         { className: "row end" },
-        h("button", { value: "cancel", formNoValidate: true }, "Cancel"),
+        h("button", { value: "cancel", formNoValidate: true }, t("Cancel")),
         h("button", { value: "ok", className: "primary" }, confirm),
       ),
     ),

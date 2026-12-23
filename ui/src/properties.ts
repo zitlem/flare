@@ -1,5 +1,7 @@
 // The panel that follows the selection.
 
+import { t } from "./i18n.ts";
+import { word } from "./words.ts";
 import { convert, css, hex, parse, SHAPES, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
 import { AUTO_SHAPES } from "./auto-shapes";
@@ -17,7 +19,7 @@ function colorField(color: Color, apply: (color: Color) => void): HTMLElement {
   const picker = h("input", { type: "color", value: hex(color) });
   const text = h("input", { type: "text", value: hex(color), size: 8, className: "hex" });
   const alpha = h("input", {
-    type: "number", min: "0", max: "100", title: "Opacity %",
+    type: "number", min: "0", max: "100", title: t("Opacity %"),
     value: String(Math.round((color[3] / 255) * 100)), className: "alpha",
   });
   const a = () => Math.round((Math.min(100, Math.max(0, Number(alpha.value))) / 100) * 255);
@@ -38,7 +40,7 @@ function paintEditor(
   pattern?: () => void,
 ): HTMLElement {
   const kinds: [string, string][] = [
-    ["none", "None"], ["solid", "Solid"], ["linear", "Linear"], ["radial", "Radial"], ...SHAPES,
+    ["none", t("None")], ["solid", t("Solid")], ["linear", t("Linear")], ["radial", t("Radial")], ...SHAPES,
   ];
   const box = h(
     "section",
@@ -48,7 +50,7 @@ function paintEditor(
       { className: "row" },
       h("h3", {}, title),
       select(
-        pattern ? [...kinds, ["pattern", "Pattern…"]] : kinds,
+        pattern ? [...kinds, ["pattern", t("Pattern…")]] : kinds,
         paint?.type === "shaped" ? paint.shape : (paint?.type ?? "none"),
         (kind) => (kind === "pattern" ? pattern!() : apply(convert(paint, kind))),
       ),
@@ -57,8 +59,8 @@ function paintEditor(
   if (!paint) return box;
   if (paint.type === "pattern") {
     box.append(
-      number("Tile %", paint.scale * 100, (v) => apply({ ...paint, scale: Math.min(10000, Math.max(1, v)) / 100 })),
-      button("Change picture…", "Choose another picture", () => pattern?.()),
+      number(t("Tile %"), paint.scale * 100, (v) => apply({ ...paint, scale: Math.min(10000, Math.max(1, v)) / 100 })),
+      button(t("Change picture…"), t("Choose another picture"), () => pattern?.()),
     );
     return box;
   }
@@ -92,11 +94,11 @@ function paintEditor(
       colorField(stop.color, (color) => change({ ...stop, color })),
       number("@", stop.offset * 100, (v) => change({ ...stop, offset: Math.min(1, Math.max(0, v / 100)) })),
     );
-    if (stops.length > 2) row.append(button("×", "Remove color", () => apply({ ...paint, stops: stops.filter((_, j) => j !== i) })));
+    if (stops.length > 2) row.append(button("×", t("Remove color"), () => apply({ ...paint, stops: stops.filter((_, j) => j !== i) })));
     box.append(row);
   });
   box.append(
-    button("Add color", "Add a gradient color", () =>
+    button(t("Add color"), t("Add a gradient color"), () =>
       apply({ ...paint, stops: [...stops, { offset: 0.5, color: stops[0].color }] }),
     ),
   );
@@ -122,12 +124,12 @@ function savedSwatches(current: Color, apply: (color: Color) => void): HTMLEleme
   const draw = () => {
     box.replaceChildren(
       ...read().map((color) => {
-        const swatch = h("button", { title: `${hex(color)} · Option-click removes` });
+        const swatch = h("button", { title: t("{color} · Option-click removes", { color: hex(color) }) });
         swatch.style.background = css(color);
         swatch.addEventListener("click", (e) => (e.altKey ? write(removed(read(), color)) : apply(color)));
         return swatch;
       }),
-      button("+", "Save the current color as a swatch", () => write(added(read(), current))),
+      button("+", t("Save the current color as a swatch"), () => write(added(read(), current))),
     );
   };
   draw();
@@ -161,10 +163,10 @@ export function properties(
       h(
         "section",
         {},
-        h("h3", {}, "Brush"),
+        h("h3", {}, t("Brush")),
         brushSelect((brush) => run({ cmd: "setStrokeStyle", brush })),
-        button("Image hose from a picture…", "Stamp your own picture along brush strokes", hose),
-        number("Soft edge %", state.brushSoft * 100, (v) => run({ cmd: "setStrokeStyle", soft: v / 100 }), { min: "0", max: "100" }),
+        button(t("Image hose from a picture…"), t("Stamp your own picture along brush strokes"), hose),
+        number(t("Soft edge %"), state.brushSoft * 100, (v) => run({ cmd: "setStrokeStyle", soft: v / 100 }), { min: "0", max: "100" }),
       ),
     );
   }
@@ -173,7 +175,7 @@ export function properties(
       h(
         "section",
         {},
-        h("h3", {}, "Auto Shape"),
+        h("h3", {}, t("Auto Shape")),
         select(AUTO_SHAPES.map(([id, name]) => [id, name]), state.autoShape, (autoShape) => run({ cmd: "setSettings", autoShape })),
       ),
     );
@@ -186,26 +188,26 @@ export function properties(
       h(
         "section",
         {},
-        h("h3", {}, "Canvas"),
+        h("h3", {}, t("Canvas")),
         h("p", { className: "size" }, `${inUnit(state.width, unit, state.ppi)} × ${inUnit(state.height, unit, state.ppi)} ${unit}`),
         row(
-          button("Image size…", "Make the whole drawing larger or smaller", sizes.imageSize),
-          button("Canvas size…", "Add or take away room around the drawing", sizes.canvasSize),
+          button(t("Image size…"), t("Make the whole drawing larger or smaller"), sizes.imageSize),
+          button(t("Canvas size…"), t("Add or take away room around the drawing"), sizes.canvasSize),
         ),
         colorField(state.background, (color) => run({ cmd: "setBackground", color })),
         row(
-          button("Fit canvas", "Fit the canvas to what is on it", () => run({ cmd: "trimCanvas" })),
-          button("Clear guides", "Remove all guides", () => run({ cmd: "clearGuides" })),
+          button(t("Fit canvas"), t("Fit the canvas to what is on it"), () => run({ cmd: "trimCanvas" })),
+          button(t("Clear guides"), t("Remove all guides"), () => run({ cmd: "clearGuides" })),
         ),
       ),
       h(
         "section",
         {},
-        h("h3", {}, "Snapping"),
-        check("Snap to guides and objects", state.snap, (snap) => run({ cmd: "setSettings", snap })),
-        check("Show grid", state.showGrid, (showGrid) => run({ cmd: "setSettings", showGrid })),
-        check("Snap to grid", state.snapGrid, (snapGrid) => run({ cmd: "setSettings", snapGrid })),
-        number("Grid", state.grid, (grid) => run({ cmd: "setSettings", grid })),
+        h("h3", {}, t("Snapping")),
+        check(t("Snap to guides and objects"), state.snap, (snap) => run({ cmd: "setSettings", snap })),
+        check(t("Show grid"), state.showGrid, (showGrid) => run({ cmd: "setSettings", showGrid })),
+        check(t("Snap to grid"), state.snapGrid, (snapGrid) => run({ cmd: "setSettings", snapGrid })),
+        number(t("Grid"), state.grid, (grid) => run({ cmd: "setSettings", grid })),
       ),
     );
   } else {
@@ -213,50 +215,50 @@ export function properties(
       h(
         "section",
         {},
-        h("h3", {}, s.count > 1 ? `${s.count} objects` : s.name || s.kind),
+        h("h3", {}, s.count > 1 ? t("{count} objects", { count: s.count }) : s.name || word(s.kind)),
         row(length("X", s.x, (value) => run({ cmd: "setX", value })), length("Y", s.y, (value) => run({ cmd: "setY", value }))),
         row(
           length("W", s.width, (value) => run({ cmd: "setWidth", value })),
           length("H", s.height, (value) => run({ cmd: "setHeight", value })),
         ),
         row(
-          s.count === 1 && number("Angle", s.angle, (value) => run({ cmd: "setAngle", value })),
-          number("Opacity", s.opacity * 100, (v) => run({ cmd: "setOpacity", value: v / 100 })),
+          s.count === 1 && number(t("Angle"), s.angle, (value) => run({ cmd: "setAngle", value })),
+          number(t("Opacity"), s.opacity * 100, (v) => run({ cmd: "setOpacity", value: v / 100 })),
         ),
         row(
-          s.radius !== null && number("Radius", s.radius, (value) => run({ cmd: "setRadius", value })),
-          s.sides !== null && number("Sides", s.sides, (v) => run({ cmd: "setSides", value: Math.round(v) })),
-          s.points !== null && number("Points", s.points, (v) => run({ cmd: "setPoints", value: Math.round(v) })),
-          s.inner !== null && number("Inner %", s.inner * 100, (v) => run({ cmd: "setInner", value: v / 100 })),
+          s.radius !== null && number(t("Radius"), s.radius, (value) => run({ cmd: "setRadius", value })),
+          s.sides !== null && number(t("Sides"), s.sides, (v) => run({ cmd: "setSides", value: Math.round(v) })),
+          s.points !== null && number(t("Points"), s.points, (v) => run({ cmd: "setPoints", value: Math.round(v) })),
+          s.inner !== null && number(t("Inner %"), s.inner * 100, (v) => run({ cmd: "setInner", value: v / 100 })),
         ),
         row(
-          button("⇋", "Flip horizontally", () => run({ cmd: "flip", vertical: false })),
-          button("⥯", "Flip vertically", () => run({ cmd: "flip", vertical: true })),
-          button("↻", "Rotate 90°", () => run({ cmd: "rotate", degrees: 90 })),
-          button("Front", "Bring to front", () => run({ cmd: "arrange", to: "front" })),
-          button("Back", "Send to back", () => run({ cmd: "arrange", to: "back" })),
+          button("⇋", t("Flip horizontally"), () => run({ cmd: "flip", vertical: false })),
+          button("⥯", t("Flip vertically"), () => run({ cmd: "flip", vertical: true })),
+          button("↻", t("Rotate 90°"), () => run({ cmd: "rotate", degrees: 90 })),
+          button(t("Front"), t("Bring to front"), () => run({ cmd: "arrange", to: "front" })),
+          button(t("Back"), t("Send to back"), () => run({ cmd: "arrange", to: "back" })),
         ),
         row(
-          number("Skew X°", 0, (x) => run({ cmd: "skew", x, y: 0 })),
-          number("Skew Y°", 0, (y) => run({ cmd: "skew", x: 0, y })),
+          number(t("Skew X°"), 0, (x) => run({ cmd: "skew", x, y: 0 })),
+          number(t("Skew Y°"), 0, (y) => run({ cmd: "skew", x: 0, y })),
         ),
         row(
           ...(["left", "center", "right", "top", "middle", "bottom"] as const).map((to, i) =>
-            button(["⇤", "↔", "⇥", "⤒", "↕", "⤓"][i], `Align ${to}`, () => run({ cmd: "align", to })),
+            button(["⇤", "↔", "⇥", "⤒", "↕", "⤓"][i], t("Align {to}", { to: word(to) }), () => run({ cmd: "align", to })),
           ),
         ),
         row(
-          s.count > 2 && button("Space across", "Distribute horizontally", () => run({ cmd: "distribute", vertical: false })),
-          s.count > 2 && button("Space down", "Distribute vertically", () => run({ cmd: "distribute", vertical: true })),
-          s.count > 1 && button("Group", "Group (⌘G)", () => run({ cmd: "group" })),
-          s.kind === "path" && button("Join", "Join open paths, or close one", () => run({ cmd: "join" })),
+          s.count > 2 && button(t("Space across"), t("Distribute horizontally"), () => run({ cmd: "distribute", vertical: false })),
+          s.count > 2 && button(t("Space down"), t("Distribute vertically"), () => run({ cmd: "distribute", vertical: true })),
+          s.count > 1 && button(t("Group"), t("Group (⌘G)"), () => run({ cmd: "group" })),
+          s.kind === "path" && button(t("Join"), t("Join open paths, or close one"), () => run({ cmd: "join" })),
           (s.kind === "group" || s.kind === "combined") &&
-            button(s.kind === "group" ? "Ungroup" : "Split", "Release the originals (⇧⌘G)", () => run({ cmd: "ungroup" })),
+            button(s.kind === "group" ? t("Ungroup") : t("Split"), t("Release the originals (⇧⌘G)"), () => run({ cmd: "ungroup" })),
         ),
         row(
           ...(s.count > 1
             ? (["union", "subtract", "intersect", "exclude"] as const).map((op) =>
-                button(op[0].toUpperCase() + op.slice(1), `Combine: ${op}`, () => run({ cmd: "combine", op })),
+                button(word(op), t("Combine: {op}", { op: word(op) }), () => run({ cmd: "combine", op })),
               )
             : []),
         ),
@@ -271,9 +273,9 @@ export function properties(
     const fill = s ? s.fill : state.fill;
     const stroke = s ? s.stroke : state.stroke;
     const width = s ? s.strokeWidth : state.strokeWidth;
-    out.push(paintEditor("Fill", fill, (paint) => run({ cmd: "setFill", paint }), s ? pattern : undefined));
-    const editor = paintEditor("Stroke", stroke, (paint) => run({ cmd: "setStroke", paint }));
-    if (stroke) editor.append(number("Width", width, (value) => run({ cmd: "setStrokeWidth", value }), { min: "0" }));
+    out.push(paintEditor(t("Fill"), fill, (paint) => run({ cmd: "setFill", paint }), s ? pattern : undefined));
+    const editor = paintEditor(t("Stroke"), stroke, (paint) => run({ cmd: "setStroke", paint }));
+    if (stroke) editor.append(number(t("Width"), width, (value) => run({ cmd: "setStrokeWidth", value }), { min: "0" }));
     if (stroke && s?.line) editor.append(...lineStyle(s.line, run));
     out.push(editor);
   }
@@ -284,47 +286,47 @@ export function properties(
 
 function maskSection(has: boolean, painting: boolean, run: Run): HTMLElement {
   if (!has) {
-    return h("section", {}, h("h3", {}, "Mask"), row(button("Add bitmap mask", "Hide parts by painting", () => run({ cmd: "addMask" }))));
+    return h("section", {}, h("h3", {}, t("Mask")), row(button(t("Add bitmap mask"), t("Hide parts by painting"), () => run({ cmd: "addMask" }))));
   }
   return h(
     "section",
     {},
-    h("h3", {}, "Mask"),
+    h("h3", {}, t("Mask")),
     row(
-      check("Paint on mask", painting, (on) => run({ cmd: "editMask", on })),
-      button("Remove", "Remove the mask", () => run({ cmd: "removeMask" })),
+      check(t("Paint on mask"), painting, (on) => run({ cmd: "editMask", on })),
+      button(t("Remove"), t("Remove the mask"), () => run({ cmd: "removeMask" })),
     ),
-    ...(painting ? [h("p", { className: "hint" }, "Eraser hides, Paint Brush brings back.")] : []),
+    ...(painting ? [h("p", { className: "hint" }, t("Eraser hides, Paint Brush brings back."))] : []),
   );
 }
 
 const WEIGHTS: [string, string][] = [
-  ["100", "Thin"], ["300", "Light"], ["400", "Regular"], ["500", "Medium"],
-  ["600", "Semibold"], ["700", "Bold"], ["900", "Black"],
+  ["100", t("Thin")], ["300", t("Light")], ["400", t("Regular")], ["500", t("Medium")],
+  ["600", t("Semibold")], ["700", t("Bold")], ["900", t("Black")],
 ];
 
 /** Controls for only the characters that were selected while typing. */
 function rangeSection(text: TextSpec, range: TextRange, run: Run, fonts: string[]): HTMLElement {
   const set = (change: Record<string, unknown>) =>
     run({ cmd: "setTextRun", start: range.start, end: range.end, ...change });
-  const families: [string, string][] = [["", "Font…"], ...fonts.map((f) => [f, f] as [string, string])];
+  const families: [string, string][] = [["", t("Font…")], ...fonts.map((f) => [f, f] as [string, string])];
   const chosen = [...text.text].slice(range.start, range.end).join("");
   return h(
     "section",
     {},
-    h("h3", {}, `Only “${chosen.length > 24 ? `${chosen.slice(0, 24)}…` : chosen}”`),
+    h("h3", {}, t("Only “{words}”", { words: chosen.length > 24 ? `${chosen.slice(0, 24)}…` : chosen })),
     select(families, "", (font) => font && set({ font })),
     row(
-      select([["", "Weight…"], ...WEIGHTS], "", (w) => w && set({ weight: Number(w) })),
-      check("Italic", text.italic, (italic) => set({ italic })),
-      check("Underline", text.underline, (underline) => set({ underline })),
+      select([["", t("Weight…")], ...WEIGHTS], "", (w) => w && set({ weight: Number(w) })),
+      check(t("Italic"), text.italic, (italic) => set({ italic })),
+      check(t("Underline"), text.underline, (underline) => set({ underline })),
     ),
     row(
-      number("Size", text.size, (size) => set({ size }), { min: "1" }),
-      number("Kern px", 0, (kern) => set({ kern })),
+      number(t("Size"), text.size, (size) => set({ size }), { min: "1" }),
+      number(t("Kern px"), 0, (kern) => set({ kern })),
     ),
     colorField([0, 0, 0, 255], (color) => set({ color })),
-    row(button("Same as the rest", "Remove these characters' own style", () => set({ clear: true }))),
+    row(button(t("Same as the rest"), t("Remove these characters' own style"), () => set({ clear: true }))),
   );
 }
 
@@ -334,39 +336,39 @@ function textSection(text: TextSpec, run: Run, fonts: string[]) {
   return h(
     "section",
     {},
-    h("h3", {}, "Text"),
+    h("h3", {}, t("Text")),
     select(families, text.font, (font) => set({ font })),
     fonts.length > 0 && !fonts.includes(text.font) &&
-      h("p", { className: "warning" }, `${text.font} is not installed. Another font is shown.`),
+      h("p", { className: "warning" }, t("{font} is not installed. Another font is shown.", { font: text.font })),
     row(
       select(WEIGHTS, String(text.weight), (w) => set({ weight: Number(w) })),
-      check("Italic", text.italic, (italic) => set({ italic })),
-      check("Underline", text.underline, (underline) => set({ underline })),
+      check(t("Italic"), text.italic, (italic) => set({ italic })),
+      check(t("Underline"), text.underline, (underline) => set({ underline })),
     ),
     row(
-      number("Size", text.size, (size) => set({ size }), { min: "1" }),
-      number("Line", text.line_height, (lineHeight) => set({ lineHeight }), { step: "0.1" }),
-      number("Spacing", text.spacing, (spacing) => set({ spacing })),
+      number(t("Size"), text.size, (size) => set({ size }), { min: "1" }),
+      number(t("Line"), text.line_height, (lineHeight) => set({ lineHeight }), { step: "0.1" }),
+      number(t("Spacing"), text.spacing, (spacing) => set({ spacing })),
     ),
     row(
-      number("Leading px", text.options.leading ?? 0, (leading) => set({ leading }), { min: "0", title: "0 follows Line" }),
-      check("Auto kern", !text.options.noKerning, (kerning) => set({ kerning })),
+      number(t("Leading px"), text.options.leading ?? 0, (leading) => set({ leading }), { min: "0", title: t("0 follows Line") }),
+      check(t("Auto kern"), !text.options.noKerning, (kerning) => set({ kerning })),
     ),
     row(
       select(
-        [["off", "Horizontal"], ["rightToLeft", "Vertical, right to left"], ["leftToRight", "Vertical, left to right"]],
+        [["off", t("Horizontal")], ["rightToLeft", t("Vertical, right to left")], ["leftToRight", t("Vertical, left to right")]],
         text.options.vertical,
         (vertical) => set({ vertical }),
       ),
       select(
-        [["smooth", "Smooth edges"], ["crisp", "Crisp"], ["strong", "Strong"], ["none", "No anti-alias"]],
+        [["smooth", t("Smooth edges")], ["crisp", t("Crisp")], ["strong", t("Strong")], ["none", t("No anti-alias")]],
         text.options.smoothing,
         (smoothing) => set({ smoothing }),
       ),
     ),
     row(
       ...(["left", "center", "right", "justify"] as const).map((align) => {
-        const b = button(align[0].toUpperCase() + align.slice(1), `Align ${align}`, () => set({ align }));
+        const b = button(word(align), t("Align {to}", { to: word(align) }), () => set({ align }));
         b.setAttribute("aria-pressed", String(text.align === align));
         return b;
       }),
@@ -381,17 +383,17 @@ function buttonSection(button: { link: string; alt: string; target: string }, pa
     input.addEventListener("change", () => run({ cmd: "setButton", [key]: input.value }));
     return input;
   };
-  const link = text("link", "Link: page name or https://…");
+  const link = text("link", t("Link: page name or https://…"));
   link.setAttribute("list", "button-pages");
   return h(
     "section",
     {},
-    h("h3", {}, "Button"),
+    h("h3", {}, t("Button")),
     link,
-    text("alt", "Alternate text"),
-    text("target", "Target, e.g. _blank"),
+    text("alt", t("Alternate text")),
+    text("target", t("Target, e.g. _blank")),
     h("datalist", { id: "button-pages" }, ...pages.map((p) => h("option", { value: p.replace(/^◇ | ★$/g, "") }))),
-    h("p", { className: "hint" }, "Double-click the button to edit its states: 1 Up, 2 Over, 3 Down."),
+    h("p", { className: "hint" }, t("Double-click the button to edit its states: 1 Up, 2 Over, 3 Down.")),
   );
 }
 
@@ -401,7 +403,7 @@ function autoSection([kind, values]: [string, number[]], run: Run): HTMLElement 
   return h(
     "section",
     {},
-    h("h3", {}, "Auto Shape"),
+    h("h3", {}, t("Auto Shape")),
     select(AUTO_SHAPES.map(([id, name]) => [id, name]), kind, (shape) => run({ cmd: "setAuto", shape })),
     ...fields.map(([label, scale], index) =>
       number(label, values[index] * scale, (v) => run({ cmd: "setAuto", index, value: v / scale })),
@@ -414,10 +416,10 @@ function brushSelect(apply: (brush: string) => void): HTMLElement {
   const element = h(
     "select",
     {},
-    h("option", { value: "?", textContent: "Brush preset…" }),
-    h("option", { value: "", textContent: "Plain line" }),
+    h("option", { value: "?", textContent: t("Brush preset…") }),
+    h("option", { value: "", textContent: t("Plain line") }),
     ...BRUSHES.map(([category, names]) =>
-      h("optgroup", { label: category }, ...names.map((n) => h("option", { value: `${category}/${n}`, textContent: n }))),
+      h("optgroup", { label: t(category) }, ...names.map((n) => h("option", { value: `${category}/${n}`, textContent: t(n) }))),
     ),
   );
   element.addEventListener("change", () => element.value !== "?" && apply(element.value));
@@ -427,7 +429,7 @@ function brushSelect(apply: (brush: string) => void): HTMLElement {
 function lineStyle(line: Line, run: Run): Node[] {
   const set = (change: Record<string, unknown>) => run({ cmd: "setStrokeStyle", ...change });
   const pattern = !line.dash ? "solid" : line.dash[0] === 0 ? "dotted" : "dashed";
-  const options = (values: string[]): [string, string][] => values.map((v) => [v, v[0].toUpperCase() + v.slice(1)]);
+  const options = (values: string[]): [string, string][] => values.map((v) => [v, word(v)]);
   return [
     row(
       select(options(["solid", "dashed", "dotted"]), pattern, (p) => set({ pattern: p })),
@@ -435,21 +437,21 @@ function lineStyle(line: Line, run: Run): Node[] {
       select(options(["round", "miter", "bevel"]), line.join, (join) => set({ join })),
     ),
     row(
-      check("Start arrow", line.start_arrow, (startArrow) => set({ startArrow })),
-      check("End arrow", line.end_arrow, (endArrow) => set({ endArrow })),
+      check(t("Start arrow"), line.start_arrow, (startArrow) => set({ startArrow })),
+      check(t("End arrow"), line.end_arrow, (endArrow) => set({ endArrow })),
     ),
     row(
       select(
-        [["center", "Centred"], ["inside", "Inside"], ["outside", "Outside"]],
+        [["center", t("Centred")], ["inside", t("Inside")], ["outside", t("Outside")]],
         line.align,
         (align) => set({ align }),
       ),
     ),
     row(
       select(options(["none", ...TEXTURES]), line.texture?.kind ?? "none", (texture) => set({ texture })),
-      line.texture && number("Grain %", line.texture.amount * 100, (v) => set({ amount: v / 100 })),
+      line.texture && number(t("Grain %"), line.texture.amount * 100, (v) => set({ amount: v / 100 })),
     ),
-    row(number("Soft edge %", line.soft * 100, (v) => set({ soft: v / 100 }), { min: "0", max: "100" })),
+    row(number(t("Soft edge %"), line.soft * 100, (v) => set({ soft: v / 100 }), { min: "0", max: "100" })),
     brushSelect((brush) => set({ brush })),
   ];
 }
@@ -476,27 +478,27 @@ function effectFields(effect: Effect, change: (part: object) => void): Node[] {
   for (let i = 0; i < fields.length; i += 3) out.push(row(...fields.slice(i, i + 3)));
   if (effect.type === "levels") {
     for (const channel of ["rgb", "red", "green", "blue"] as const) {
-      const t = effect[channel];
-      const set = (label: string, key: keyof typeof t) => number(label, t[key], (v) => change({ [channel]: { ...t, [key]: v } }));
+      const tones = effect[channel];
+      const set = (label: string, key: keyof typeof tones) => number(label, tones[key], (v) => change({ [channel]: { ...tones, [key]: v } }));
       out.push(
-        h("h3", {}, channel === "rgb" ? "All channels" : channel[0].toUpperCase() + channel.slice(1)),
-        row(set("Black", "low"), set("Gamma", "gamma"), set("White", "high")),
-        row(set("Out from", "outLow"), set("to", "outHigh")),
+        h("h3", {}, word(channel)),
+        row(set(t("Black"), "low"), set(t("Gamma"), "gamma"), set(t("White"), "high")),
+        row(set(t("Out from"), "outLow"), set("to", "outHigh")),
       );
     }
   }
   if (effect.type === "curves") {
     for (const channel of ["rgb", "red", "green", "blue"] as const) {
-      out.push(h("h3", {}, channel === "rgb" ? "All channels" : channel[0].toUpperCase() + channel.slice(1)));
+      out.push(h("h3", {}, word(channel)));
       out.push(curveEditor(effect[channel], (points) => change({ [channel]: points })));
     }
   }
   if (effect.type === "outline") {
-    const positions: [string, string][] = [["outside", "Outside"], ["center", "Centred"], ["inside", "Inside"]];
+    const positions: [string, string][] = [["outside", t("Outside")], ["center", t("Centred")], ["inside", t("Inside")]];
     out.push(row(select(positions, effect.position, (position) => change({ position }))));
   }
   if (effect.type === "patternOverlay") {
-    const textures: [string, string][] = TEXTURES.map((t) => [t, t[0].toUpperCase() + t.slice(1)]);
+    const textures: [string, string][] = TEXTURES.map((v) => [v, word(v)]);
     out.push(row(select(textures, effect.texture, (texture) => change({ texture }))));
   }
   if (effect.type === "gradientOverlay") {
@@ -504,7 +506,7 @@ function effectFields(effect: Effect, change: (part: object) => void): Node[] {
   }
   if (effect.type === "colorFill" || effect.type === "gradientOverlay") {
     const modes = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "difference", "additive"];
-    out.push(row(select(modes.map((m) => [m, m]), effect.blend, (blend) => change({ blend }))));
+    out.push(row(select(modes.map((m) => [m, word(m)]), effect.blend, (blend) => change({ blend }))));
   }
   if ("color" in effect && typeof effect.color !== "boolean") {
     out.push(colorField(effect.color, (color) => change({ color })));
@@ -514,13 +516,12 @@ function effectFields(effect: Effect, change: (part: object) => void): Node[] {
 
 /** Blend mode and the list of live effects. */
 function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
-  const label = (v: string) => (v[0].toUpperCase() + v.slice(1)).replace(/([a-z])([A-Z])/g, "$1 $2");
-  const all = (next: Effect[]) => run({ cmd: "setEffects", effects: next });
+    const all = (next: Effect[]) => run({ cmd: "setEffects", effects: next });
   const box = h(
     "section",
     {},
-    h("div", { className: "row" }, h("h3", {}, "Effects"), select(
-      [["", "Add…"], ...Object.entries(EFFECTS).map(([k, e]) => [k, e.label] as [string, string])],
+    h("div", { className: "row" }, h("h3", {}, t("Effects")), select(
+      [["", t("Add…")], ...Object.entries(EFFECTS).map(([k, e]) => [k, e.label] as [string, string])],
       "",
       (kind) => kind && all([...effects, EFFECTS[kind as Effect["type"]].start()]),
     )),
@@ -528,35 +529,35 @@ function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
   effects.forEach((effect, i) => {
     const change = (part: object) => all(effects.map((e, j) => (j === i ? ({ ...e, ...part } as Effect) : e)));
     box.append(
-      row(h("h3", {}, EFFECTS[effect.type].label), button("×", "Remove effect", () => all(effects.filter((_, j) => j !== i)))),
+      row(h("h3", {}, EFFECTS[effect.type].label), button("×", t("Remove effect"), () => all(effects.filter((_, j) => j !== i)))),
       ...effectFields(effect, change),
     );
   });
-  box.append(row(select(BLENDS.map((b) => [b, `Blend: ${label(b)}`]), blend, (b) => run({ cmd: "setBlend", blend: b }))));
+  box.append(row(select(BLENDS.map((b) => [b, t("Blend: {mode}", { mode: word(b) })]), blend, (b) => run({ cmd: "setBlend", blend: b }))));
   return box;
 }
 
 /** Looks saved under names: choose one to apply, or save and redefine from the selection. */
 function savedStyles(state: State, linked: number | null, run: Run): HTMLElement {
-  const name = h("input", { type: "text", placeholder: "New style name" });
+  const name = h("input", { type: "text", placeholder: t("New style name") });
   const save = () => name.value.trim() && run({ cmd: "saveStyle", name: name.value.trim() });
   name.addEventListener("keydown", (e) => e.key === "Enter" && save());
   return h(
     "section",
     {},
-    h("h3", {}, "Saved style"),
+    h("h3", {}, t("Saved style")),
     state.styles.length > 0 &&
       select(
-        [["", "None"], ...state.styles.map(([id, label]) => [String(id), label] as [string, string])],
+        [["", t("None")], ...state.styles.map(([id, label]) => [String(id), label] as [string, string])],
         String(linked ?? ""),
         (id) => id && run({ cmd: "applyStyle", id: Number(id) }),
       ),
     linked !== null &&
       row(
-        button("Update style", "Give every object using it this look", () => run({ cmd: "redefineStyle", id: linked })),
-        button("Delete style", "Objects keep their look", () => run({ cmd: "deleteStyle", id: linked })),
+        button(t("Update style"), t("Give every object using it this look"), () => run({ cmd: "redefineStyle", id: linked })),
+        button(t("Delete style"), t("Objects keep their look"), () => run({ cmd: "deleteStyle", id: linked })),
       ),
-    row(name, button("Save", "Save this look as a style", save)),
+    row(name, button(t("Save"), t("Save this look as a style"), save)),
   );
 }
 
@@ -564,8 +565,8 @@ function reshapeOptions(state: State, run: Run): HTMLElement {
   return h(
     "section",
     {},
-    h("h3", {}, "Reshape"),
-    row(number("Size", state.reshapeSize, (reshape) => run({ cmd: "setPaint", reshape }), { min: "4" })),
+    h("h3", {}, t("Reshape")),
+    row(number(t("Size"), state.reshapeSize, (reshape) => run({ cmd: "setPaint", reshape }), { min: "4" })),
   );
 }
 
@@ -574,27 +575,27 @@ function paintOptions(state: State, run: Run): HTMLElement {
   return h(
     "section",
     {},
-    h("h3", {}, "Bitmap"),
+    h("h3", {}, t("Bitmap")),
     row(
-      number("Size", state.brushSize, (size) => set({ size }), { min: "1" }),
-      number("Hard %", state.hardness * 100, (v) => set({ hardness: v / 100 })),
+      number(t("Size"), state.brushSize, (size) => set({ size }), { min: "1" }),
+      number(t("Hard %"), state.hardness * 100, (v) => set({ hardness: v / 100 })),
     ),
-    state.tool === "clone" && row(check("Heal: keep the colors around", state.heal, (heal) => set({ heal }))),
-    state.tool === "clone" && h("p", { className: "hint" }, "Option-click picks where to copy from."),
+    state.tool === "clone" && row(check(t("Heal: keep the colors around"), state.heal, (heal) => set({ heal }))),
+    state.tool === "clone" && h("p", { className: "hint" }, t("Option-click picks where to copy from.")),
     state.tool === "retouch" &&
       row(
         select(
-          [["dodge", "Dodge (lighten)"], ["burn", "Burn (darken)"], ["sharpen", "Sharpen"], ["blur", "Blur"]],
+          [["dodge", t("Dodge (lighten)")], ["burn", t("Burn (darken)")], ["sharpen", t("Sharpen")], ["blur", t("Blur")]],
           state.retouch,
           (retouch) => set({ retouch }),
         ),
-        number("Strength %", state.strength * 100, (v) => set({ strength: v / 100 })),
+        number(t("Strength %"), state.strength * 100, (v) => set({ strength: v / 100 })),
       ),
-    row(number("Tolerance", state.tolerance, (v) => set({ tolerance: Math.round(Math.min(255, Math.max(0, v))) }))),
+    row(number(t("Tolerance"), state.tolerance, (v) => set({ tolerance: Math.round(Math.min(255, Math.max(0, v))) }))),
     state.pixelSelection &&
       row(
-        number("Feather", 0, (radius) => run({ cmd: "feather", radius })),
-        button("Deselect pixels", "Esc", () => run({ cmd: "clearPixelSelection" })),
+        number(t("Feather"), 0, (radius) => run({ cmd: "feather", radius })),
+        button(t("Deselect pixels"), t("Esc"), () => run({ cmd: "clearPixelSelection" })),
       ),
   );
 }
@@ -606,35 +607,35 @@ function nineSlice(nine: [number, number, number, number], run: Run): HTMLElemen
   return h(
     "section",
     {},
-    h("h3", {}, "Nine-slice borders"),
+    h("h3", {}, t("Nine-slice borders")),
     row(number("L", left, (v) => set({ left: v })), number("T", top, (v) => set({ top: v }))),
     row(number("R", right, (v) => set({ right: v })), number("B", bottom, (v) => set({ bottom: v }))),
   );
 }
 
 function sliceList(state: State, run: Run): HTMLElement {
-  const box = h("section", {}, h("h3", {}, "Slices"));
-  if (!state.slices.length) box.append(h("span", {}, "Drag on the canvas to make one."));
+  const box = h("section", {}, h("h3", {}, t("Slices")));
+  if (!state.slices.length) box.append(h("span", {}, t("Drag on the canvas to make one.")));
   state.slices.forEach(({ name, width, height, link, alt, target: opens, hotspot, over }, index) => {
     const field = h("input", { type: "text", value: name, size: 10 });
     field.addEventListener("change", () => run({ cmd: "renameSlice", index, name: field.value.trim() }));
-    box.append(row(field, h("span", {}, `${width}×${height}`), button("×", "Delete", () => run({ cmd: "deleteSlice", index }))));
+    box.append(row(field, h("span", {}, `${width}×${height}`), button("×", t("Delete"), () => run({ cmd: "deleteSlice", index }))));
     const text = (value: string, placeholder: string, key: "link" | "alt" | "target") => {
       const input = h("input", { type: "text", value, placeholder });
       input.addEventListener("change", () => run({ cmd: "linkSlice", index, [key]: input.value }));
       return input;
     };
     // Page names are offered; any web address can be typed.
-    const to = text(link, "Link: page name or https://…", "link");
+    const to = text(link, t("Link: page name or https://…"), "link");
     to.setAttribute("list", "page-names");
     box.append(
       row(to),
-      row(text(alt, "Alternate text", "alt"), text(opens, "Target, e.g. _blank", "target")),
+      row(text(alt, t("Alternate text"), "alt"), text(opens, t("Target, e.g. _blank"), "target")),
       row(
-        check("Hotspot (no cut)", hotspot, (value) => run({ cmd: "linkSlice", index, hotspot: value })),
-        number("Rollover state", (over ?? -1) + 1, (v) => run({ cmd: "linkSlice", index, over: v >= 1 ? Math.round(v) - 1 : -1 }), {
+        check(t("Hotspot (no cut)"), hotspot, (value) => run({ cmd: "linkSlice", index, hotspot: value })),
+        number(t("Rollover state"), (over ?? -1) + 1, (v) => run({ cmd: "linkSlice", index, over: v >= 1 ? Math.round(v) - 1 : -1 }), {
           min: "0",
-          title: "The state shown under the pointer in HTML export; 0 for none",
+          title: t("The state shown under the pointer in HTML export; 0 for none"),
         }),
       ),
     );

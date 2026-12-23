@@ -1,5 +1,6 @@
 // The menu shortcuts a person has changed, and the dialog that changes them.
 
+import { DICTIONARIES, language, t } from "./i18n.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, choose, type Field } from "./dialogs";
 
@@ -38,9 +39,12 @@ export function clash(items: { text: string; keys: string }[]): [string, string]
   return null;
 }
 
+/** The menu's words in the chosen language. */
+const menuWords = () => (language() === "en" ? {} : DICTIONARIES[language()]);
+
 export async function applyShortcuts() {
   const chosen = saved();
-  if (Object.keys(chosen).length) await invoke("set_shortcuts", { chosen });
+  if (Object.keys(chosen).length || language() !== "en") await invoke("set_shortcuts", { chosen, words: menuWords() });
 }
 
 export async function editShortcuts() {
@@ -49,25 +53,25 @@ export async function editShortcuts() {
   for (;;) {
     const fields: Field[] = all.map((s) => ({
       key: s.id,
-      label: `${s.menu} › ${s.text}`,
+      label: `${t(s.menu)} › ${t(s.text)}`,
       value: current[s.id] ?? s.usual,
       type: "text",
     }));
-    const answer = await ask("Menu shortcuts (for example Cmd+Shift+K; empty for none)", fields, "Save");
+    const answer = await ask(t("Menu shortcuts (for example Cmd+Shift+K; empty for none)"), fields, t("Save"));
     if (!answer) return;
     // Only what differs from the usual is kept, so later defaults still apply.
     current = Object.fromEntries(
       all.filter((s) => normal(answer[s.id]) !== normal(s.usual)).map((s) => [s.id, answer[s.id].trim()]),
     );
-    const twice = clash(all.map((s) => ({ text: `${s.menu} › ${s.text}`, keys: answer[s.id] })));
+    const twice = clash(all.map((s) => ({ text: `${t(s.menu)} › ${t(s.text)}`, keys: answer[s.id] })));
     if (twice) {
-      await choose("Same keys twice", `${twice[0]} and ${twice[1]} have the same shortcut.`, ["Change"]);
+      await choose(t("Same keys twice"), t("{first} and {second} have the same shortcut.", { first: twice[0], second: twice[1] }), [t("Change")]);
       continue;
     }
-    const refused = await invoke<string[]>("set_shortcuts", { chosen: current });
+    const refused = await invoke<string[]>("set_shortcuts", { chosen: current, words: menuWords() });
     if (refused.length) {
       const names = all.filter((s) => refused.includes(s.id)).map((s) => s.text);
-      await choose("Keys not understood", `These kept their usual shortcut: ${names.join(", ")}.`, ["Change"]);
+      await choose(t("Keys not understood"), t("These kept their usual shortcut: {names}.", { names: names.map((n) => t(n)).join(", ") }), [t("Change")]);
       continue;
     }
     localStorage.setItem(STORE, JSON.stringify(current));

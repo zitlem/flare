@@ -7,6 +7,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "erasableSyntaxOnly": true,
     "lib": ["es2022", "dom", "dom.iterable"],
     "types": ["vite/client", "node"]

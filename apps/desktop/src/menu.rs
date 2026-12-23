@@ -119,6 +119,7 @@ const VIEW: &[Line] = &[
     Some(("theme", "Switch Light or Dark", "")),
     Some(("panels", "Panels…", "")),
     Some(("tool-keys", "Tool Keys…", "")),
+    Some(("language", "Language…", "")),
     Some(("menu-keys", "Menu Shortcuts…", "")),
     None,
     Some(("next-tab", "Next Tab", "CmdOrCtrl+Shift+]")),
@@ -169,12 +170,23 @@ pub fn menu_shortcuts() -> Vec<Shortcut> {
         .collect()
 }
 
-/// Rebuilds the menu bar with these shortcuts. Returns the items whose keys made no sense,
-/// which keep their usual ones.
+/// Menu words in the chosen language, by their English.
+pub type Words = HashMap<String, String>;
+
+fn said<'a>(words: &'a Words, english: &'a str) -> &'a str {
+    words.get(english).map_or(english, String::as_str)
+}
+
+/// Rebuilds the menu bar with these shortcuts and words. Returns the items whose keys made no
+/// sense, which keep their usual ones.
 #[tauri::command]
-pub fn set_shortcuts<R: Runtime>(app: AppHandle<R>, chosen: Chosen) -> Result<Vec<String>, String> {
+pub fn set_shortcuts<R: Runtime>(
+    app: AppHandle<R>,
+    chosen: Chosen,
+    words: Words,
+) -> Result<Vec<String>, String> {
     let mut refused = Vec::new();
-    let menu = build_with(&app, &chosen, &mut refused).map_err(|e| e.to_string())?;
+    let menu = build_with(&app, &chosen, &words, &mut refused).map_err(|e| e.to_string())?;
     app.set_menu(menu).map_err(|e| e.to_string())?;
     Ok(refused)
 }
@@ -184,6 +196,7 @@ fn item<R: Runtime>(
     app: &AppHandle<R>,
     (id, text, usual): (&str, &str, &str),
     chosen: &Chosen,
+    words: &Words,
     refused: &mut Vec<String>,
 ) -> tauri::Result<MenuItem<R>> {
     let keys = chosen.get(id).map_or(usual, |k| k.trim());
@@ -196,7 +209,7 @@ fn item<R: Runtime>(
         }
         keys => keys,
     };
-    MenuItem::with_id(app, id, text, true, keys)
+    MenuItem::with_id(app, id, said(words, text), true, keys)
 }
 
 fn readable(keys: &str) -> bool {
@@ -208,11 +221,12 @@ fn items<R: Runtime>(
     menu: &Submenu<R>,
     lines: &[Line],
     chosen: &Chosen,
+    words: &Words,
     refused: &mut Vec<String>,
 ) -> tauri::Result<()> {
     for line in lines {
         match *line {
-            Some(line) => menu.append(&item(app, line, chosen, refused)?)?,
+            Some(line) => menu.append(&item(app, line, chosen, words, refused)?)?,
             None => menu.append(&PredefinedMenuItem::separator(app)?)?,
         }
     }
@@ -224,20 +238,22 @@ fn submenu<R: Runtime>(
     title: &str,
     lines: &[Line],
     chosen: &Chosen,
+    words: &Words,
     refused: &mut Vec<String>,
 ) -> tauri::Result<Submenu<R>> {
-    let menu = Submenu::new(app, title, true)?;
-    items(app, &menu, lines, chosen, refused)?;
+    let menu = Submenu::new(app, said(words, title), true)?;
+    items(app, &menu, lines, chosen, words, refused)?;
     Ok(menu)
 }
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    build_with(app, &Chosen::new(), &mut Vec::new())
+    build_with(app, &Chosen::new(), &Words::new(), &mut Vec::new())
 }
 
 fn build_with<R: Runtime>(
     app: &AppHandle<R>,
     chosen: &Chosen,
+    words: &Words,
     refused: &mut Vec<String>,
 ) -> tauri::Result<Menu<R>> {
     let predefined: [&dyn IsMenuItem<R>; 9] = [
@@ -249,23 +265,29 @@ fn build_with<R: Runtime>(
         &PredefinedMenuItem::hide_others(app, None)?,
         &PredefinedMenuItem::show_all(app, None)?,
         &PredefinedMenuItem::separator(app)?,
-        &item(app, ("quit", "Quit Flare", "CmdOrCtrl+Q"), chosen, refused)?,
+        &item(
+            app,
+            ("quit", "Quit Flare", "CmdOrCtrl+Q"),
+            chosen,
+            words,
+            refused,
+        )?,
     ];
     let flare = Submenu::with_items(app, "Flare", true, &predefined)?;
-    let file = submenu(app, "File", FILE, chosen, refused)?;
-    let edit = submenu(app, "Edit", EDIT, chosen, refused)?;
+    let file = submenu(app, "File", FILE, chosen, words, refused)?;
+    let edit = submenu(app, "Edit", EDIT, chosen, words, refused)?;
     // The standard items, so the usual shortcuts work in text fields too.
     edit.append(&PredefinedMenuItem::cut(app, None)?)?;
     edit.append(&PredefinedMenuItem::copy(app, None)?)?;
     edit.append(&PredefinedMenuItem::paste(app, None)?)?;
-    items(app, &edit, EDIT_MORE, chosen, refused)?;
-    let align = submenu(app, "Align", ALIGN, chosen, refused)?;
-    let modify = submenu(app, "Modify", MODIFY, chosen, refused)?;
+    items(app, &edit, EDIT_MORE, chosen, words, refused)?;
+    let align = submenu(app, "Align", ALIGN, chosen, words, refused)?;
+    let modify = submenu(app, "Modify", MODIFY, chosen, words, refused)?;
     modify.append(&align)?;
-    let view = submenu(app, "View", VIEW, chosen, refused)?;
+    let view = submenu(app, "View", VIEW, chosen, words, refused)?;
     let window = Submenu::with_items(
         app,
-        "Window",
+        said(words, "Window"),
         true,
         &[
             &PredefinedMenuItem::minimize(app, None)?,

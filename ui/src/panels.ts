@@ -1,5 +1,6 @@
 // Where the side panels sit: their order, which are hidden, which side and how wide.
 
+import { t } from "./i18n.ts";
 import { ask, popup, type Field } from "./dialogs";
 import { h } from "./dom";
 import { type Arrangement, move, PANELS, tidy } from "./panel-order";
@@ -39,7 +40,7 @@ function show(a: Arrangement) {
 
 /** A window inside Flare's own, holding one panel. Drag its title to move it. */
 function floatingWindow(id: string, name: string): HTMLElement {
-  const dock = h("button", { textContent: "Dock", title: "Put it back with the other panels" });
+  const dock = h("button", { textContent: t("Dock"), title: t("Put it back with the other panels") });
   const title = h("div", { className: "float-title" }, h("span", {}, name), dock);
   const box = h("div", { id: `float-${id}`, className: "floating-panel" }, title);
   dock.addEventListener("click", () => {
@@ -85,10 +86,10 @@ export function setUpPanels() {
       if (!(e.target instanceof Element) || !e.target.closest("h3, summary")) return;
       e.preventDefault();
       const floating = id in saved().floating;
-      popup(e.clientX, e.clientY, [[floating ? `Dock ${name}` : `Float ${name}`, () => setFloating(id, !floating)]]);
+      popup(e.clientX, e.clientY, [[floating ? t("Dock {name}", { name }) : t("Float {name}", { name }), () => setFloating(id, !floating)]]);
     });
   }
-  const grip = h("div", { id: "panel-grip", title: "Drag to resize the panels" });
+  const grip = h("div", { id: "panel-grip", title: t("Drag to resize the panels") });
   document.getElementById("panel")!.before(grip);
   grip.addEventListener("pointerdown", (down) => {
     const from = saved();
@@ -105,12 +106,12 @@ export function setUpPanels() {
 export async function arrangePanels() {
   const now = saved();
   const places: [string, string][] = [
-    ...PANELS.map((_, i) => [String(i), `Position ${i + 1}`] as [string, string]),
-    ["floating", "Floating"],
-    ["hidden", "Hidden"],
+    ...PANELS.map((_, i) => [String(i), t("Position {number}", { number: i + 1 })] as [string, string]),
+    ["floating", t("Floating")],
+    ["hidden", t("Hidden")],
   ];
   const fields: Field[] = [
-    { key: "side", label: "Side", value: now.side, options: [["right", "Right"], ["left", "Left"]] },
+    { key: "side", label: t("Side"), value: now.side, options: [["right", t("Right")], ["left", t("Left")]] },
     ...PANELS.map(([id, name]) => ({
       key: id,
       label: name,
@@ -118,7 +119,7 @@ export async function arrangePanels() {
       options: places,
     })),
   ];
-  const answer = await ask("Panels", fields, "Apply");
+  const answer = await ask(t("Panels"), fields, t("Apply"));
   if (!answer) return;
   // Panels whose position was changed take it; the rest close up around them.
   let order = now.order;
