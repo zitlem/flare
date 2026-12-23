@@ -338,3 +338,54 @@ fn soft_brush_edges_are_carried_over() {
     assert!(soft.iter().any(|&s| s > 0.0), "{soft:?}");
     assert!(!warnings.iter().any(|w| w.contains("soft brush")));
 }
+
+#[test]
+fn the_fireworks_only_blend_modes_come_over() {
+    let (document, _) = drawing("20-blends");
+    let modes: Vec<Blend> = objects(&document).iter().map(|n| n.blend).collect();
+    for mode in [
+        Blend::Invert,
+        Blend::Erase,
+        Blend::Average,
+        Blend::Negation,
+        Blend::Additive,
+        Blend::Subtractive,
+    ] {
+        assert!(modes.contains(&mode), "{mode:?} in {modes:?}");
+    }
+}
+
+#[test]
+fn every_native_filter_is_read_by_name() {
+    let settings = [tree::Field {
+        tag: *b"DCE",
+        value: tree::Value::List(Vec::new()),
+    }];
+    let values = HashMap::from([("Color", "#ff0000")]);
+    for name in [
+        "Brightness/Contrast...",
+        "Invert",
+        "Hue/Saturation...",
+        "Auto Levels",
+        "Levels...",
+        "Curves...",
+        "Color Fill",
+        "Convert to Alpha",
+        "Find Edges",
+        "Blur",
+        "Blur More",
+        "Gaussian Blur...",
+        "Radial Blur...",
+        "Motion Blur...",
+        "Zoom Blur...",
+        "Sharpen",
+        "Sharpen More",
+        "Unsharp Mask...",
+        "Add Noise...",
+    ] {
+        assert!(
+            adjustment(name, &values, List(&settings)).is_some(),
+            "{name}"
+        );
+    }
+}

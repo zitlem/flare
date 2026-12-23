@@ -323,11 +323,23 @@ pub enum Blend {
     Saturation,
     Color,
     Luminosity,
+    /// Turns what is behind to its negative; the object's own colors are not used.
+    Invert,
+    /// Cuts through to the canvas color.
+    Erase,
+    Average,
+    Negation,
+    Additive,
+    Subtractive,
 }
 
 /// A live effect: drawn from the object every time, so the object stays editable.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase")]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Effect {
     /// A soft copy offset behind the object.
     Shadow {
@@ -353,7 +365,6 @@ pub enum Effect {
         radius: f64,
     },
     /// A soft shade just inside the edge; with no offset, a glow inward.
-    #[serde(rename = "innerShadow")]
     InnerShadow {
         /// Offset to the right.
         dx: f64,
@@ -382,6 +393,147 @@ pub enum Effect {
         /// Grayer or richer.
         saturation: f64,
     },
+    /// A raised edge around the outside, in its own color.
+    OuterBevel {
+        /// How far out it reaches.
+        width: f64,
+        /// From 0 to 1.
+        strength: f64,
+        /// Where the light comes from, in degrees anticlockwise from the right.
+        angle: f64,
+        /// The edge's color.
+        color: Color,
+    },
+    /// Light and shade just outside, as if pressed out of the background or into it.
+    Emboss {
+        /// Depth.
+        width: f64,
+        /// From 0 to 1.
+        strength: f64,
+        /// Where the light comes from.
+        angle: f64,
+        /// Pressed in rather than raised.
+        inset: bool,
+    },
+    /// The outline drawn out in one direction, as a solid side.
+    SolidShadow {
+        /// The direction, in degrees anticlockwise from the right.
+        angle: f64,
+        /// Length.
+        distance: f64,
+        /// Color of the side.
+        color: Color,
+    },
+    /// Every color turned to its negative.
+    Invert,
+    /// Colors turned around the color wheel, made richer or lighter.
+    HueSaturation {
+        /// Degrees around the wheel, -180 to 180. With `colorize`, the hue to use.
+        hue: f64,
+        /// -1 to 1.
+        saturation: f64,
+        /// -1 to 1.
+        lightness: f64,
+        /// One hue for everything.
+        colorize: bool,
+    },
+    /// Stretches and bends brightness, overall and per channel.
+    Levels {
+        /// All channels.
+        rgb: Tones,
+        /// Red alone.
+        red: Tones,
+        /// Green alone.
+        green: Tones,
+        /// Blue alone.
+        blue: Tones,
+    },
+    /// Levels chosen from the picture, so that it uses the whole range.
+    AutoLevels,
+    /// Brightness mapped through curves given as points from 0 to 255.
+    Curves {
+        /// All channels.
+        rgb: Vec<[u8; 2]>,
+        /// Red alone.
+        red: Vec<[u8; 2]>,
+        /// Green alone.
+        green: Vec<[u8; 2]>,
+        /// Blue alone.
+        blue: Vec<[u8; 2]>,
+    },
+    /// The object's shape in one color. The color's alpha says how much.
+    ColorFill {
+        /// The color.
+        color: Color,
+        /// How it mixes with the object's own colors.
+        blend: Blend,
+    },
+    /// Dark parts stay and light parts become see-through.
+    ConvertToAlpha,
+    /// Only the edges, dark on light.
+    FindEdges,
+    /// Streaks in one direction.
+    MotionBlur {
+        /// Length.
+        distance: f64,
+        /// Direction in degrees.
+        angle: f64,
+    },
+    /// Spun around the middle.
+    RadialBlur {
+        /// Degrees of spin.
+        amount: f64,
+    },
+    /// Streaks out from the middle.
+    ZoomBlur {
+        /// Percent of the distance from the middle.
+        amount: f64,
+    },
+    /// Edges made crisper (unsharp mask).
+    Sharpen {
+        /// Strength; 1 is 100%.
+        amount: f64,
+        /// How wide an edge.
+        radius: f64,
+        /// Differences smaller than this, 0 to 255, are left alone.
+        threshold: f64,
+    },
+    /// Random specks.
+    Noise {
+        /// 0 to 1.
+        amount: f64,
+        /// Colored specks rather than gray ones.
+        color: bool,
+    },
+}
+
+/// One channel's levels: input from `low` to `high` is stretched, bent by `gamma`, and put
+/// into the range `out_low` to `out_high`. All but `gamma` are from 0 to 255.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Tones {
+    /// Input black.
+    pub low: f64,
+    /// Input white.
+    pub high: f64,
+    /// Middle tones: above 1 lightens.
+    pub gamma: f64,
+    /// Output black.
+    pub out_low: f64,
+    /// Output white.
+    pub out_high: f64,
+}
+
+impl Default for Tones {
+    fn default() -> Self {
+        Tones {
+            low: 0.0,
+            high: 255.0,
+            gamma: 1.0,
+            out_low: 0.0,
+            out_high: 255.0,
+        }
+    }
 }
 
 impl Effect {
@@ -391,8 +543,27 @@ impl Effect {
             Effect::Shadow { dx, dy, blur, .. } => dx.abs().max(dy.abs()) + blur.abs() * 3.0,
             Effect::Glow { blur, .. } => blur.abs() * 3.0,
             Effect::Blur { radius } => radius.abs() * 3.0,
-            Effect::InnerShadow { .. } | Effect::Adjust { .. } | Effect::Bevel { .. } => 0.0,
+            Effect::OuterBevel { width, .. } | Effect::Emboss { width, .. } => width.abs() * 2.0,
+            Effect::SolidShadow { distance, .. } => distance.abs(),
+            Effect::MotionBlur { distance, .. } => distance.abs(),
+            Effect::RadialBlur { .. } => 64.0,
+            Effect::ZoomBlur { .. } => 64.0,
+            _ => 0.0,
         }
+    }
+
+    /// Whether the effect can only be worked out on the object's own pixels, as opposed to
+    /// being painted while the object is drawn.
+    pub fn needs_pixels(&self) -> bool {
+        !matches!(
+            self,
+            Effect::Shadow { .. }
+                | Effect::Glow { .. }
+                | Effect::Blur { .. }
+                | Effect::InnerShadow { .. }
+                | Effect::Bevel { .. }
+                | Effect::Adjust { .. }
+        )
     }
 
     /// How to paint an effect that lies on the inside of the object.

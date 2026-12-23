@@ -2,6 +2,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod filters;
 mod marks;
 #[cfg(test)]
 mod tests;
@@ -408,7 +409,11 @@ fn paint_path(
 
 fn blend_mode(blend: Blend) -> Option<BlendMode> {
     let mix = match blend {
-        Blend::Normal => return None,
+        // Average is half opacity; the last three are made from several of the others.
+        Blend::Normal | Blend::Average | Blend::Negation | Blend::Subtractive => return None,
+        Blend::Invert => Mix::Difference,
+        Blend::Erase => return Some(BlendMode::new(Mix::Normal, Compose::DestOut)),
+        Blend::Additive => return Some(BlendMode::new(Mix::Normal, Compose::Plus)),
         Blend::Multiply => Mix::Multiply,
         Blend::Screen => Mix::Screen,
         Blend::Overlay => Mix::Overlay,
@@ -457,9 +462,7 @@ fn filter(effect: &Effect, scale: f64) -> Option<Filter> {
             std_deviation_y: soft(radius),
             edge_mode: EdgeMode::None,
         },
-        Effect::InnerShadow { .. } | Effect::Adjust { .. } | Effect::Bevel { .. } => {
-            return None;
-        }
+        _ => return None,
     };
     Some(Filter::from_primitive(primitive))
 }
@@ -490,6 +493,7 @@ fn pixmap(width: u32, height: u32, rgba: &[u8], adjust: &[[f64; 3]]) -> Option<A
 /// Everything needed while walking the document.
 struct Walk<'a> {
     context: &'a mut RenderContext,
+    resources: &'a mut Resources,
     pictures: &'a mut Pictures,
     bitmaps: &'a mut Bitmaps,
     document: &'a Document,
@@ -524,8 +528,13 @@ impl Walk<'_> {
             self.context.push_blend_layer(mode);
             layers += 1;
         }
-        if node.opacity < 1.0 {
-            self.context.push_opacity_layer(node.opacity as f32);
+        let opacity = if node.blend == Blend::Average {
+            node.opacity / 2.0
+        } else {
+            node.opacity
+        };
+        if opacity < 1.0 {
+            self.context.push_opacity_layer(opacity as f32);
             layers += 1;
         }
         // The last effect goes outermost, so effects apply in their listed order.
@@ -612,6 +621,17 @@ impl Walk<'_> {
         if !node.visible || node.opacity <= 0.0 || self.hide == Some(node.id) {
             return;
         }
+        if matches!(
+            node.blend,
+            Blend::Invert | Blend::Negation | Blend::Subtractive
+        ) {
+            self.composed_blend(node, parent);
+            return;
+        }
+        if node.effects.iter().any(Effect::needs_pixels) {
+            self.filtered(node, parent);
+            return;
+        }
         let to = parent * node.transform;
         let scale = parent.determinant().abs().sqrt();
         let adjustments = self.adjust.len();
@@ -647,6 +667,161 @@ impl Walk<'_> {
             self.leaf(node, to, scale);
         }
         self.adjust.truncate(adjustments);
+    }
+
+    /// Turns what is behind the object's shape to its negative.
+    fn invert_behind(&mut self, shape: &Node, parent: Affine) {
+        self.context
+            .push_blend_layer(BlendMode::new(Mix::Difference, Compose::SrcOver));
+        self.context.push_opacity_layer(1.0);
+        self.node(shape, parent);
+        self.fill_screen(Compose::SrcIn, Color::WHITE);
+        self.context.pop_layer();
+        self.context.pop_layer();
+    }
+
+    fn fill_screen(&mut self, compose: Compose, with: Color) {
+        self.context
+            .push_blend_layer(BlendMode::new(Mix::Normal, compose));
+        self.context.set_transform(Affine::IDENTITY);
+        self.context.set_paint(color(with));
+        self.context.fill_rect(&self.screen);
+        self.context.pop_layer();
+    }
+
+    /// Blend modes the drawing engine lacks, built from those it has.
+    fn composed_blend(&mut self, node: &Node, parent: Affine) {
+        let mut plain = node.clone();
+        plain.blend = Blend::Normal;
+        match node.blend {
+            Blend::Invert => self.invert_behind(&plain, parent),
+            // 1 - |1 - back - front|
+            Blend::Negation => {
+                self.invert_behind(&plain, parent);
+                self.context
+                    .push_blend_layer(BlendMode::new(Mix::Difference, Compose::SrcOver));
+                self.node(&plain, parent);
+                self.context.pop_layer();
+                self.invert_behind(&plain, parent);
+            }
+            // back + front - 1, as 1 - min(1, (1 - back) + (1 - front))
+            _ => {
+                self.invert_behind(&plain, parent);
+                self.context
+                    .push_blend_layer(BlendMode::new(Mix::Normal, Compose::Plus));
+                self.node(&plain, parent);
+                self.context
+                    .push_blend_layer(BlendMode::new(Mix::Difference, Compose::SrcAtop));
+                self.context.set_transform(Affine::IDENTITY);
+                self.context.set_paint(color(Color::WHITE));
+                self.context.fill_rect(&self.screen);
+                self.context.pop_layer();
+                self.context.pop_layer();
+                self.invert_behind(&plain, parent);
+            }
+        }
+    }
+
+    /// Draws the object alone, works its effects out on those pixels, and puts them back.
+    fn filtered(&mut self, node: &Node, parent: Affine) {
+        /// Larger sides are cut off.
+        const MOST: f64 = 8192.0;
+        let to = parent * node.transform;
+        let scale = to.determinant().abs().sqrt();
+        let Some(bounds) = node.bounds(parent) else {
+            return;
+        };
+        let line = node
+            .style()
+            .and_then(|s| s.stroke.as_ref())
+            .map_or(0.0, Stroke::reach);
+        let spill = match &node.content {
+            Content::Text { text, .. } => text.size,
+            _ => 0.0,
+        };
+        let reach = (node.effects.iter().map(Effect::reach).sum::<f64>() * scale).min(1000.0) + 2.0;
+        let whole = bounds.inflate(
+            (line + spill) * scale + reach,
+            (line + spill) * scale + reach,
+        );
+        // Only what can show on screen, with room for what reaches in from outside it.
+        let area = whole.intersect(self.screen.inflate(reach, reach)).expand();
+        let width = area.width().clamp(0.0, MOST) as u16;
+        let height = area.height().clamp(0.0, MOST) as u16;
+        if width == 0 || height == 0 {
+            return;
+        }
+        let mut alone = node.clone();
+        alone.effects.clear();
+        alone.opacity = 1.0;
+        alone.blend = Blend::Normal;
+        let mut context = RenderContext::new(width, height);
+        let mut walk = Walk {
+            context: &mut context,
+            resources: self.resources,
+            pictures: self.pictures,
+            bitmaps: self.bitmaps,
+            document: self.document,
+            text: self.text,
+            screen: Rect::new(0.0, 0.0, width.into(), height.into()),
+            drawn: 0,
+            hide: self.hide,
+            onion: false,
+            adjust: self.adjust.clone(),
+        };
+        walk.node(&alone, Affine::translate(-area.origin().to_vec2()) * parent);
+        self.drawn += walk.drawn;
+        context.flush();
+        let mut pixmap = Pixmap::new(width, height);
+        context.render(&mut pixmap, self.resources);
+        let mut canvas = filters::Canvas {
+            width: width.into(),
+            height: height.into(),
+            pixels: pixmap
+                .data()
+                .iter()
+                .map(|p| {
+                    let a = f32::from(p.a);
+                    if p.a == 0 {
+                        [0.0; 4]
+                    } else {
+                        [
+                            (f32::from(p.r) / a).min(1.0),
+                            (f32::from(p.g) / a).min(1.0),
+                            (f32::from(p.b) / a).min(1.0),
+                            a / 255.0,
+                        ]
+                    }
+                })
+                .collect(),
+        };
+        let middle = bounds.center() - area.origin().to_vec2();
+        for effect in &node.effects {
+            canvas.apply(effect, scale, middle);
+        }
+        let rgba: Vec<u8> = canvas
+            .pixels
+            .iter()
+            .flat_map(|p| p.map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8))
+            .collect();
+        let Some(ready) = crate::pixmap(width.into(), height.into(), &rgba, &[]) else {
+            return;
+        };
+        let mut layered = node.clone();
+        layered.effects.clear();
+        let layers = self.push(&layered, scale);
+        self.context
+            .set_transform(Affine::translate(area.origin().to_vec2()));
+        self.context.set_paint(Image {
+            image: ImageSource::Pixmap(ready),
+            sampler: ImageSampler {
+                quality: ImageQuality::Low,
+                ..Default::default()
+            },
+        });
+        self.context
+            .fill_rect(&Rect::new(0.0, 0.0, width.into(), height.into()));
+        self.pop(layers);
     }
 
     fn leaf(&mut self, node: &Node, to: Affine, scale: f64) {
@@ -846,6 +1021,20 @@ impl Walk<'_> {
             self.context.pop_layer();
         }
         document.layers.iter().for_each(|l| self.node(l, view));
+        fn erases(nodes: &[Arc<Node>]) -> bool {
+            nodes
+                .iter()
+                .any(|n| n.blend == Blend::Erase || erases(n.children()))
+        }
+        if erases(&document.layers) {
+            // What was cut through shows the canvas again.
+            self.context
+                .push_blend_layer(BlendMode::new(Mix::Normal, Compose::DestOver));
+            self.context.set_transform(view);
+            self.context.set_paint(color(document.background));
+            self.context.fill_rect(&canvas);
+            self.context.pop_layer();
+        }
         self.context.pop_clip();
     }
 }
@@ -954,6 +1143,7 @@ impl Renderer {
                 } else {
                     let mut walk = Walk {
                         context: &mut self.context,
+                        resources: &mut self.resources,
                         pictures: &mut self.pictures,
                         bitmaps: &mut self.bitmaps,
                         document,
@@ -989,6 +1179,7 @@ impl Renderer {
         let mut context = RenderContext::new(width, height);
         let mut walk = Walk {
             context: &mut context,
+            resources: &mut self.resources,
             pictures: &mut self.pictures,
             bitmaps: &mut self.bitmaps,
             document,

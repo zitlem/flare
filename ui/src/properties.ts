@@ -2,6 +2,7 @@
 
 import { convert, css, hex, parse, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
+import { EFFECTS, parsePoints, pointsText } from "./effects";
 import { inUnit, pixelsPer, type Unit } from "./units";
 import type { TextRange } from "./text-editor";
 import type { TextSpec, Color, Command, Effect, Line, Paint, State } from "./types";
@@ -337,16 +338,50 @@ function lineStyle(line: Line, run: Run): Node[] {
 const BLENDS = [
   "normal", "multiply", "screen", "overlay", "darken", "lighten", "colorDodge", "colorBurn",
   "hardLight", "softLight", "difference", "exclusion", "hue", "saturation", "color", "luminosity",
+  "average", "additive", "subtractive", "negation", "invert", "erase",
 ];
 
-const NEW_EFFECTS: Record<string, Effect> = {
-  shadow: { type: "shadow", dx: 6, dy: 6, blur: 4, color: [0, 0, 0, 128] },
-  glow: { type: "glow", blur: 8, color: [255, 200, 40, 255] },
-  blur: { type: "blur", radius: 4 },
-  innerShadow: { type: "innerShadow", dx: 4, dy: 4, blur: 3, color: [0, 0, 0, 128] },
-  bevel: { type: "bevel", width: 6, strength: 0.6, angle: 135 },
-  adjust: { type: "adjust", brightness: 0, contrast: 0, saturation: 0 },
-};
+/** The settings of one effect. */
+function effectFields(effect: Effect, change: (part: object) => void): Node[] {
+  const values = effect as unknown as Record<string, unknown>;
+  const out: Node[] = [];
+  const fields = EFFECTS[effect.type].fields.map((f) => {
+    if ("check" in f) return check(f.label, values[f.key] as boolean, (v) => change({ [f.key]: v }));
+    const scale = f.scale ?? 1;
+    return number(f.label, (values[f.key] as number) * scale, (v) => change({ [f.key]: v / scale }));
+  });
+  for (let i = 0; i < fields.length; i += 3) out.push(row(...fields.slice(i, i + 3)));
+  if (effect.type === "levels") {
+    for (const channel of ["rgb", "red", "green", "blue"] as const) {
+      const t = effect[channel];
+      const set = (label: string, key: keyof typeof t) => number(label, t[key], (v) => change({ [channel]: { ...t, [key]: v } }));
+      out.push(
+        h("h3", {}, channel === "rgb" ? "All channels" : channel[0].toUpperCase() + channel.slice(1)),
+        row(set("Black", "low"), set("Gamma", "gamma"), set("White", "high")),
+        row(set("Out from", "outLow"), set("to", "outHigh")),
+      );
+    }
+  }
+  if (effect.type === "curves") {
+    for (const channel of ["rgb", "red", "green", "blue"] as const) {
+      const input = h("input", { type: "text", value: pointsText(effect[channel]), title: "Points as in,out from 0 to 255" });
+      input.addEventListener("change", () => {
+        const points = parsePoints(input.value);
+        if (points) change({ [channel]: points });
+        else input.value = pointsText(effect[channel]);
+      });
+      out.push(h("label", { className: "field" }, h("span", {}, channel.toUpperCase()), input));
+    }
+  }
+  if (effect.type === "colorFill") {
+    const modes = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "difference", "additive"];
+    out.push(row(select(modes.map((m) => [m, m]), effect.blend, (blend) => change({ blend }))));
+  }
+  if ("color" in effect && typeof effect.color !== "boolean") {
+    out.push(colorField(effect.color, (color) => change({ color })));
+  }
+  return out;
+}
 
 /** Blend mode and the list of live effects. */
 function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
@@ -356,36 +391,17 @@ function appearance(blend: string, effects: Effect[], run: Run): HTMLElement {
     "section",
     {},
     h("div", { className: "row" }, h("h3", {}, "Effects"), select(
-      [["", "Add…"], ...Object.keys(NEW_EFFECTS).map((k) => [k, label(k)] as [string, string])],
+      [["", "Add…"], ...Object.entries(EFFECTS).map(([k, e]) => [k, e.label] as [string, string])],
       "",
-      (kind) => kind && all([...effects, NEW_EFFECTS[kind]]),
+      (kind) => kind && all([...effects, EFFECTS[kind as Effect["type"]].start()]),
     )),
   );
   effects.forEach((effect, i) => {
     const change = (part: object) => all(effects.map((e, j) => (j === i ? ({ ...e, ...part } as Effect) : e)));
-    const field = (name: string, value: number, key: string, scale = 1) =>
-      number(name, value * scale, (v) => change({ [key]: v / scale }));
-    box.append(row(h("h3", {}, label(effect.type)), button("×", "Remove effect", () => all(effects.filter((_, j) => j !== i)))));
-    if (effect.type === "shadow" || effect.type === "innerShadow") {
-      box.append(row(field("X", effect.dx, "dx"), field("Y", effect.dy, "dy"), field("Blur", effect.blur, "blur")));
-    } else if (effect.type === "glow") {
-      box.append(row(field("Blur", effect.blur, "blur")));
-    } else if (effect.type === "blur") {
-      box.append(row(field("Radius", effect.radius, "radius")));
-    } else if (effect.type === "bevel") {
-      box.append(
-        row(field("Width", effect.width, "width"), field("Strength %", effect.strength, "strength", 100)),
-        row(field("Light angle", effect.angle, "angle")),
-      );
-    } else {
-      box.append(
-        row(field("Bright %", effect.brightness, "brightness", 100), field("Contrast %", effect.contrast, "contrast", 100)),
-        row(field("Saturation %", effect.saturation, "saturation", 100)),
-      );
-    }
-    if (effect.type === "shadow" || effect.type === "innerShadow" || effect.type === "glow") {
-      box.append(colorField(effect.color, (color) => change({ color })));
-    }
+    box.append(
+      row(h("h3", {}, EFFECTS[effect.type].label), button("×", "Remove effect", () => all(effects.filter((_, j) => j !== i)))),
+      ...effectFields(effect, change),
+    );
   });
   box.append(row(select(BLENDS.map((b) => [b, `Blend: ${label(b)}`]), blend, (b) => run({ cmd: "setBlend", blend: b }))));
   return box;

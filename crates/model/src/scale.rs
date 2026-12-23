@@ -136,6 +136,11 @@ fn scale_effect(effect: &mut Effect, k: f64) {
         Effect::Glow { blur, .. } => *blur *= k,
         Effect::Blur { radius } => *radius *= k,
         Effect::Bevel { width, .. } => *width *= k,
-        Effect::Adjust { .. } => {}
+        Effect::OuterBevel { width, .. } | Effect::Emboss { width, .. } => *width *= k,
+        Effect::SolidShadow { distance, .. } | Effect::MotionBlur { distance, .. } => {
+            *distance *= k
+        }
+        Effect::Sharpen { radius, .. } => *radius *= k,
+        _ => {}
     }
 }

@@ -50,6 +50,10 @@ fn blend_name(blend: Blend) -> Option<&'static str> {
         Blend::Saturation => "saturation",
         Blend::Color => "color",
         Blend::Luminosity => "luminosity",
+        Blend::Additive => "plus-lighter",
+        // The web has no such modes.
+        Blend::Invert => "difference",
+        Blend::Erase | Blend::Average | Blend::Negation | Blend::Subtractive => return None,
     })
 }
 
@@ -342,7 +346,7 @@ impl Svg<'_> {
             Effect::Blur { radius } => {
                 format!("<feGaussianBlur stdDeviation=\"{}\"/>", n(radius.abs()))
             }
-            Effect::InnerShadow { .. } | Effect::Adjust { .. } | Effect::Bevel { .. } => {
+            _ => {
                 return None;
             }
         };

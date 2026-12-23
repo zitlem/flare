@@ -571,3 +571,62 @@ fn a_soft_line_fades_at_its_edges() {
     assert!(edge > 0 && edge < 128, "{edge}");
     assert!(middle > 200, "{middle}");
 }
+
+#[test]
+fn the_added_blend_modes_match_their_arithmetic() {
+    let back = Color([60, 120, 200, 255]);
+    let front = Color([100, 200, 50, 255]);
+    let mixed = |blend: Blend| {
+        let mut d = Document::new(10.0, 10.0);
+        d.background = back;
+        let style = Style {
+            fill: Some(Paint::solid(front)),
+            stroke: None,
+        };
+        let shape = Geometry::Rect {
+            width: 8.0,
+            height: 8.0,
+            radius: 0.0,
+        };
+        let mut node = d.new_node("Box", Content::shape(shape, style));
+        node.blend = blend;
+        let layer = d.layers[0].id;
+        d.insert(Some(layer), None, Arc::new(node));
+        let (w, _, rgba) = Renderer::new().export(&d, &mut NoText, 1.0, None).unwrap();
+        let at = |x: usize, y: usize| {
+            let i = (y * w as usize + x) * 4;
+            [rgba[i], rgba[i + 1], rgba[i + 2]]
+        };
+        assert_eq!(at(9, 9), [60, 120, 200], "{blend:?} stays inside the shape");
+        at(4, 4)
+    };
+    let near = |got: [u8; 3], want: [u8; 3]| {
+        assert!(
+            got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 3),
+            "{got:?} {want:?}"
+        );
+    };
+    near(mixed(Blend::Invert), [195, 135, 55]);
+    near(mixed(Blend::Erase), [60, 120, 200]);
+    near(mixed(Blend::Average), [80, 160, 125]);
+    near(mixed(Blend::Additive), [160, 255, 250]);
+    near(mixed(Blend::Subtractive), [0, 65, 0]);
+    near(mixed(Blend::Negation), [160, 190, 250]);
+}
+
+#[test]
+fn a_pixel_effect_changes_only_its_object() {
+    let mut d = Document::new(30.0, 30.0);
+    add(&mut d, red_box(10.0, 10.0), 2.0, 2.0);
+    add(&mut d, red_box(10.0, 10.0), 16.0, 16.0);
+    let first = d.layers[0].children()[0].id;
+    d.update(first, |n| n.effects = vec![Effect::Invert]);
+    let (w, _, rgba) = Renderer::new().export(&d, &mut NoText, 1.0, None).unwrap();
+    let at = |x: usize, y: usize| {
+        let i = (y * w as usize + x) * 4;
+        [rgba[i], rgba[i + 1], rgba[i + 2]]
+    };
+    assert_eq!(at(5, 5), [0, 255, 255]);
+    assert_eq!(at(20, 20), [255, 0, 0]);
+    assert_eq!(at(13, 5), [255, 255, 255]);
+}

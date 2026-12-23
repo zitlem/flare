@@ -23,7 +23,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   distribute, order, layers and sublayers, unlimited undo with a history list and undo and redo
   buttons.
 - **Paint:** solid, linear and radial fills and strokes, opacity, eyedropper, swatches, dashes,
-  caps, joins, arrowheads, blend modes, live shadow, glow, blur and color adjust, saved styles.
+  caps, joins, arrowheads, blend modes, live shadow, glow, blur, color adjust, bevels, emboss, solid shadow, levels, curves,
+  hue and saturation, color fill, sharpen, noise and motion, radial and zoom blur, saved styles.
 - **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages
   with a shared master page, outline stroke, soft brush edges, convert to path, text on a path, pattern fills,
   bevel, and masks you paint on any object.
@@ -72,8 +73,8 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
   scripted in Fireworks CS6 (`crates/format/tests/fireworks`) and a small set of hand-made
   one-page documents, which were mostly pictures, lines and text.
   The links of hotspots and slices are
-  not read, brush-tip shapes are not reproduced, and some effects
-  and blend modes are left out. The original file is never written over.
+  not read, brush-tip shapes are not reproduced. Third-party filters,
+  Photoshop Live Effects inside Fireworks files, and the Tint blend mode are left out. The original file is never written over.
 - Text needs the fonts it was made with. Without them another font stands in, which can move
   line breaks; Flare says which are missing when it opens a file.
 - When a font lacks a script, a system font for that script is used. Emoji are not drawn.

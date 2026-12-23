@@ -47,7 +47,21 @@ export type Effect =
   | { type: "blur"; radius: number }
   | { type: "innerShadow"; dx: number; dy: number; blur: number; color: Color }
   | { type: "bevel"; width: number; strength: number; angle: number }
-  | { type: "adjust"; brightness: number; contrast: number; saturation: number };
+  | { type: "adjust"; brightness: number; contrast: number; saturation: number }
+  | { type: "outerBevel"; width: number; strength: number; angle: number; color: Color }
+  | { type: "emboss"; width: number; strength: number; angle: number; inset: boolean }
+  | { type: "solidShadow"; angle: number; distance: number; color: Color }
+  | { type: "invert" | "autoLevels" | "convertToAlpha" | "findEdges" }
+  | { type: "hueSaturation"; hue: number; saturation: number; lightness: number; colorize: boolean }
+  | { type: "levels"; rgb: Tones; red: Tones; green: Tones; blue: Tones }
+  | { type: "curves"; rgb: [number, number][]; red: [number, number][]; green: [number, number][]; blue: [number, number][] }
+  | { type: "colorFill"; color: Color; blend: string }
+  | { type: "motionBlur"; distance: number; angle: number }
+  | { type: "radialBlur" | "zoomBlur"; amount: number }
+  | { type: "sharpen"; amount: number; radius: number; threshold: number }
+  | { type: "noise"; amount: number; color: boolean };
+
+export type Tones = { low: number; high: number; gamma: number; outLow: number; outHigh: number };
 
 export type Selection = {
   count: number;

@@ -8,7 +8,7 @@ use flare_model::kurbo::{Affine, Point, Rect, Shape as _, Vec2};
 use flare_model::{
     Anchor, Blend, Color, Content, Document, Effect, Geometry, GradientStop, Mask, Node, Paint,
     Path, Raster, RunStyle, Shown, Slice, Stroke, StrokeAlign, Style, SubPath, TextAlign, TextRun,
-    TextSpec,
+    TextSpec, Tones,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read as _;
@@ -522,24 +522,10 @@ impl<'a> Import<'a> {
             node.opacity = (f64::from(opacity.saturating_sub(1)) / 1000.0).clamp(0.0, 1.0);
         }
         if let Some(mode) = element.whole("BLD") {
-            node.blend = match mode {
-                0 => Blend::Normal,
-                0x2 => Blend::Multiply,
-                0x3 => Blend::Difference,
-                0x4 => Blend::Overlay,
-                0x5 => Blend::Screen,
-                0x9 => Blend::Darken,
-                0xa => Blend::Lighten,
-                0xb => Blend::Hue,
-                0xc => Blend::Saturation,
-                0xd => Blend::Color,
-                0xe => Blend::Luminosity,
-                0x20 => Blend::Exclusion,
-                _ => {
-                    self.warn("some blend modes (shown as Normal)");
-                    Blend::Normal
-                }
-            };
+            node.blend = blend_of(mode).unwrap_or_else(|| {
+                self.warn("some blend modes (shown as Normal)");
+                Blend::Normal
+            });
         }
         node.effects = self.effects(element);
         Some(node)
@@ -747,16 +733,48 @@ impl<'a> Import<'a> {
                     blur: (number("GlowWidth") + number("ShadowBlur")) / 3.0,
                     color,
                 }),
-                Some(other) => {
-                    let message = format!("the {other} effect");
-                    self.warn(message);
-                }
+                Some("Inner Bevel") => effects.push(Effect::Bevel {
+                    width: number("BevelWidth"),
+                    strength: number("BevelContrast") / 100.0,
+                    angle: number("LightAngle"),
+                }),
+                Some("Outer Bevel") => effects.push(Effect::OuterBevel {
+                    width: number("BevelWidth"),
+                    strength: number("BevelContrast") / 100.0,
+                    angle: number("LightAngle"),
+                    color: values
+                        .get("OuterBevelColor")
+                        .and_then(|c| hex_color(c))
+                        .unwrap_or(Color([223, 0, 0, 255])),
+                }),
+                Some(kind @ ("Raised Emboss" | "Inset Emboss")) => effects.push(Effect::Emboss {
+                    width: number("BevelWidth"),
+                    strength: number("BevelContrast") / 100.0,
+                    angle: number("LightAngle"),
+                    inset: kind == "Inset Emboss",
+                }),
+                Some("Solid Shadow..." | "Solid Shadow") => effects.push(Effect::SolidShadow {
+                    // The angle is measured clockwise from the right.
+                    angle: -number("angle"),
+                    distance: number("distance"),
+                    color: values
+                        .get("color")
+                        .and_then(|c| hex_color(c))
+                        .filter(|c| c.0[3] > 0)
+                        .unwrap_or(Color([128, 128, 128, 255])),
+                }),
+                Some(other) => match adjustment(other, &values, settings) {
+                    Some(effect) => effects.push(effect),
+                    None => {
+                        let message = format!("the {other} effect");
+                        self.warn(message);
+                    }
+                },
                 None => {}
             }
         }
         effects
     }
-
     fn text(&mut self, element: List) -> Option<Node> {
         let base_family = element.text("FON").unwrap_or("Arial").to_owned();
         let base_postscript = element.text("CFT").unwrap_or("");
@@ -937,6 +955,140 @@ impl<'a> Import<'a> {
             .ok()?;
         (pixels.len() as u64 == length).then_some(pixels)
     }
+}
+
+/// The blend modes by the numbers Fireworks saves them as.
+fn blend_of(mode: u32) -> Option<Blend> {
+    Some(match mode {
+        0 => Blend::Normal,
+        0x2 => Blend::Multiply,
+        0x3 => Blend::Difference,
+        0x4 => Blend::Overlay,
+        0x5 => Blend::Screen,
+        0x9 => Blend::Darken,
+        0xa => Blend::Lighten,
+        0xb => Blend::Hue,
+        0xc => Blend::Saturation,
+        0xd => Blend::Color,
+        0xe => Blend::Luminosity,
+        0x11 => Blend::Invert,
+        0x19 => Blend::Erase,
+        0x1e => Blend::Average,
+        0x1f => Blend::Negation,
+        0x20 => Blend::Exclusion,
+        0x2e => Blend::Additive,
+        0x2f => Blend::Subtractive,
+        _ => return None,
+    })
+}
+
+/// The color and filter effects of Fireworks, by the names it saves.
+fn adjustment(name: &str, values: &HashMap<&str, &str>, settings: List) -> Option<Effect> {
+    let number = |key: &str, or: f64| {
+        values
+            .get(key)
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|n| n.is_finite())
+            .unwrap_or(or)
+    };
+    let tones = |channel: &str| Tones {
+        low: number(&format!("source_low_{channel}"), 0.0),
+        high: number(&format!("source_high_{channel}"), 255.0),
+        gamma: number(&format!("gamma_{channel}"), 1.0),
+        out_low: number(&format!("dest_low_{channel}"), 0.0),
+        out_high: number(&format!("dest_high_{channel}"), 255.0),
+    };
+    // A curve's points follow its name, in a list of their own.
+    let curve = |key: &str| -> Vec<[u8; 2]> {
+        settings
+            .lists("DCE")
+            .find(|p| p.text("DCK") == Some(key))
+            .and_then(|p| p.list("GPL"))
+            .map(|l| {
+                l.lists("GPT")
+                    .take(32)
+                    .filter_map(|p| {
+                        let at = |tag| Some(p.number(tag)?.clamp(0.0, 255.0).round() as u8);
+                        Some([at("XLC")?, at("YLC")?])
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let sharpen = |amount, radius, threshold| Effect::Sharpen {
+        amount,
+        radius,
+        threshold,
+    };
+    Some(match name {
+        "Brightness/Contrast..." => Effect::Adjust {
+            brightness: number("brightness_amount", 0.0) / 100.0,
+            contrast: number("contrast_amount", 0.0) / 100.0,
+            saturation: 0.0,
+        },
+        "Invert" => Effect::Invert,
+        "Hue/Saturation..." => Effect::HueSaturation {
+            hue: number("hue_amount", 0.0),
+            saturation: number("saturation_amount", 0.0) / 100.0,
+            lightness: number("lightness_amount", 0.0) / 100.0,
+            colorize: values.get("hls_colorize") == Some(&"true"),
+        },
+        "Auto Levels" => Effect::AutoLevels,
+        "Levels..." => Effect::Levels {
+            rgb: tones("rgb"),
+            red: tones("red"),
+            green: tones("green"),
+            blue: tones("blue"),
+        },
+        "Curves..." => Effect::Curves {
+            rgb: curve("rgb_points"),
+            red: curve("red_points"),
+            green: curve("green_points"),
+            blue: curve("blue_points"),
+        },
+        "Color Fill" => {
+            let color = values.get("Color").and_then(|c| hex_color(c))?;
+            let [r, g, b, _] = color.0;
+            let opacity = number("Opacity", 100.0).clamp(0.0, 100.0);
+            Effect::ColorFill {
+                color: Color([r, g, b, (opacity * 2.55).round() as u8]),
+                blend: values
+                    .get("Blendmode")
+                    .and_then(|v| v.parse().ok())
+                    .and_then(blend_of)
+                    .unwrap_or(Blend::Normal),
+            }
+        }
+        "Convert to Alpha" => Effect::ConvertToAlpha,
+        "Find Edges" => Effect::FindEdges,
+        "Blur" => Effect::Blur { radius: 0.8 },
+        "Blur More" => Effect::Blur { radius: 1.6 },
+        "Gaussian Blur..." => Effect::Blur {
+            radius: number("gaussian_blur_radius", 0.0) / 2.0,
+        },
+        "Radial Blur..." => Effect::RadialBlur {
+            amount: number("radial_blur_amount", 0.0),
+        },
+        "Motion Blur..." => Effect::MotionBlur {
+            distance: number("motion_blur_distance", 0.0),
+            angle: number("motion_blur_angle", 0.0),
+        },
+        "Zoom Blur..." => Effect::ZoomBlur {
+            amount: number("zoom_blur_amount", 0.0),
+        },
+        "Sharpen" => sharpen(0.5, 1.0, 0.0),
+        "Sharpen More" => sharpen(1.2, 1.0, 0.0),
+        "Unsharp Mask..." => sharpen(
+            number("unsharp_mask_amount", 50.0) / 100.0,
+            number("unsharp_mask_radius", 1.0),
+            number("unsharp_mask_threshold", 0.0),
+        ),
+        "Add Noise..." => Effect::Noise {
+            amount: number("add_noise_amount", 0.0) / 400.0,
+            color: values.get("add_noise_use_color") == Some(&"true"),
+        },
+        _ => return None,
+    })
 }
 
 /// Gradient colors with the see-through ramp worked into them.
