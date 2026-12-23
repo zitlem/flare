@@ -289,6 +289,28 @@ impl Geometry {
         }
     }
 
+    /// Stretches the outline about the node's origin, corner radius included.
+    pub fn scale(&mut self, kx: f64, ky: f64) {
+        match self {
+            Geometry::Rect {
+                width,
+                height,
+                radius,
+            } => {
+                *width *= kx;
+                *height *= ky;
+                *radius *= (kx * ky).sqrt();
+            }
+            Geometry::Ellipse { width, height }
+            | Geometry::Polygon { width, height, .. }
+            | Geometry::Star { width, height, .. } => {
+                *width *= kx;
+                *height *= ky;
+            }
+            Geometry::Path { path } => path.map(|p| Point::new(p.x * kx, p.y * ky)),
+        }
+    }
+
     /// Gives the box a new size, keeping its top left corner. Corner radius stays as it is.
     pub fn resize(&mut self, size: Size) {
         let old = self.local_box();

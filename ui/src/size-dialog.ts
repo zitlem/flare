@@ -1,5 +1,5 @@
-// The dialog for a new drawing and for Canvas size: a size in any unit, and for an existing
-// drawing the nine places it can be anchored.
+// The dialog for New drawing, Canvas size and Image size: a size in any unit, with the nine
+// places a canvas can be anchored or the choice to keep an image's proportions.
 
 import { h, select } from "./dom";
 import { inUnit, NAMES, pixelsPer, type Unit } from "./units";
@@ -22,7 +22,9 @@ export type Options = {
   unit: Unit;
   /** Shows the anchor grid. */
   anchored?: boolean;
-  /** Offers to resize every page. */
+  /** Offers percentages and keeping the proportions. */
+  scaling?: boolean;
+  /** Offers to change every page. */
   pages?: boolean;
 };
 
@@ -32,7 +34,8 @@ const pixels = (v: number) => Math.round(Math.min(100_000, Math.max(1, v)));
 
 /** Resolves to the chosen size in pixels, or null when cancelled. */
 export function sizeDialog(options: Options): Promise<Size | null> {
-  let { unit, ppi } = options;
+  let { ppi } = options;
+  let unit: Unit | "%" = options.unit;
   // Unrounded, so that changing the unit back and forth does not creep.
   let width = options.width;
   let height = options.height;
@@ -44,39 +47,59 @@ export function sizeDialog(options: Options): Promise<Size | null> {
   const ppiBox = input(ppi);
   const result = h("p", { className: "message" });
   const only = h("input", { type: "checkbox", checked: true });
+  const constrain = h("input", { type: "checkbox", checked: true });
 
+  /** Pixels in one of the unit, for a side that was `whole` pixels. */
+  const per = (whole: number, at = ppi) => (unit === "%" ? whole / 100 : pixelsPer(unit, at));
+  const shown = (value: number, whole: number) =>
+    String(unit === "%" ? Math.round((value / whole) * 10_000) / 100 : inUnit(value, unit, ppi));
   const summary = () => {
     result.textContent = `${pixels(width)} × ${pixels(height)} pixels`;
   };
   const show = () => {
-    widthBox.value = String(inUnit(width, unit, ppi));
-    heightBox.value = String(inUnit(height, unit, ppi));
+    widthBox.value = shown(width, options.width);
+    heightBox.value = shown(height, options.height);
     summary();
   };
-  const typed = (box: HTMLInputElement) => {
+  const typed = (box: HTMLInputElement, whole: number) => {
     const v = Number(box.value);
-    return box.value !== "" && Number.isFinite(v) && v > 0 ? v * pixelsPer(unit, ppi) : null;
+    return box.value !== "" && Number.isFinite(v) && v > 0 ? v * per(whole) : null;
   };
+  const keeps = () => Boolean(options.scaling) && constrain.checked;
   widthBox.addEventListener("input", () => {
-    width = typed(widthBox) ?? width;
+    width = typed(widthBox, options.width) ?? width;
+    if (keeps()) {
+      height = (width * options.height) / options.width;
+      heightBox.value = shown(height, options.height);
+    }
     summary();
   });
   heightBox.addEventListener("input", () => {
-    height = typed(heightBox) ?? height;
+    height = typed(heightBox, options.height) ?? height;
+    if (keeps()) {
+      width = (height * options.width) / options.height;
+      widthBox.value = shown(width, options.width);
+    }
     summary();
+  });
+  constrain.addEventListener("change", () => {
+    if (!constrain.checked) return;
+    height = (width * options.height) / options.width;
+    show();
   });
   ppiBox.addEventListener("input", () => {
     const next = Number(ppiBox.value);
     if (!(next >= 1 && next <= 10_000)) return;
     // In a physical unit the typed size is meant, so the pixels follow.
-    const scale = pixelsPer(unit, next) / pixelsPer(unit, ppi);
+    const scale = per(1, next) / per(1);
     width *= scale;
     height *= scale;
     ppi = next;
     summary();
   });
-  const units = select(NAMES, unit, (value) => {
-    unit = value as Unit;
+  const choices: [string, string][] = options.scaling ? [...NAMES, ["%", "Percent"]] : NAMES;
+  const units = select(choices, unit, (value) => {
+    unit = value as Unit | "%";
     show();
   });
 
@@ -109,6 +132,7 @@ export function sizeDialog(options: Options): Promise<Size | null> {
       result,
       options.anchored &&
         h("div", { className: "field" }, h("span", {}, "Anchor"), h("div", { className: "anchor" }, ...spots)),
+      options.scaling && h("label", { className: "check" }, constrain, "Constrain proportions"),
       options.pages && h("label", { className: "check" }, only, "Current page only"),
       h(
         "div",
@@ -132,7 +156,8 @@ export function sizeDialog(options: Options): Promise<Size | null> {
       dialog.remove();
       if (dialog.returnValue !== "ok") return resolve(null);
       resolve({
-        width: pixels(width), height: pixels(height), ppi, unit, anchor,
+        width: pixels(width), height: pixels(height), ppi, anchor,
+        unit: unit === "%" ? options.unit : unit,
         allPages: Boolean(options.pages) && !only.checked,
       });
     });

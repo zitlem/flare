@@ -52,6 +52,7 @@ const ALIGN: &[Line] = &[
     Some(("distribute-down", "Distribute Down", "CmdOrCtrl+Alt+9")),
 ];
 const MODIFY: &[Line] = &[
+    Some(("image-size", "Image Size…", "")),
     Some(("canvas-size", "Canvas Size…", "")),
     Some(("trim-canvas", "Trim Canvas", "CmdOrCtrl+Alt+T")),
     None,

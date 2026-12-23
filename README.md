@@ -34,7 +34,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   dragging, and things snap to equal spacing.
 - **Slices:** mark parts of the canvas and export them all at once, with a preview and file size.
 - **Canvas:** rulers, guides, grid, snapping, pixel preview, trim, dark and light theme.
-  Canvas size anchors the drawing to any of nine places. Sizes show in pixels, inches,
+  Canvas size anchors the drawing to any of nine places; Image size scales the whole drawing,
+  line widths, type and effects included, and everything stays editable. Sizes show in pixels, inches,
   centimeters, millimeters, points or picas, at a resolution saved in the file.
 - **Files:** `.fl.png` (a normal PNG that keeps the editable drawing), PNG, JPEG, WebP and GIF
   export at any scale, SVG export, copy as SVG or CSS, autosave and recovery, recent files, drag and drop, paste from other apps.

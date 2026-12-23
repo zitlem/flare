@@ -726,3 +726,53 @@ fn canvas_size_can_reach_every_page_and_sets_the_resolution() {
     assert_eq!(s.document().width, 300.0);
     assert_eq!(bounds(&s, id).origin(), Point::new(-90.0, 20.0));
 }
+
+#[test]
+fn image_size_stretches_everything_and_rewrites_line_widths() {
+    let mut s = session();
+    let ids = [
+        draw(&mut s, Tool::Rect, (10.0, 20.0), (60.0, 50.0)),
+        draw(&mut s, Tool::Ellipse, (100.0, 40.0), (180.0, 90.0)),
+        draw(&mut s, Tool::Star, (200.0, 100.0), (300.0, 200.0)),
+        draw(&mut s, Tool::Line, (20.0, 200.0), (120.0, 260.0)),
+    ];
+    s.set_tool(Tool::Select);
+    s.run(Command::SelectAll);
+    s.run(Command::SetStrokeWidth { value: 4.0 });
+    s.run(Command::Group);
+    s.run(Command::Rotate { degrees: 30.0 });
+    s.run(Command::AddGuide {
+        vertical: false,
+        position: 30.0,
+    });
+    let before = ids.map(|id| bounds(&s, id));
+    for (width, height) in [(800.0, 600.0), (800.0, 300.0)] {
+        s.run(Command::ImageSize {
+            width,
+            height,
+            all_pages: false,
+            ppi: None,
+        });
+        let (kx, ky) = (width / 400.0, height / 300.0);
+        for (id, was) in ids.iter().zip(before) {
+            let now = bounds(&s, *id);
+            let want = Rect::new(was.x0 * kx, was.y0 * ky, was.x1 * kx, was.y1 * ky);
+            // The box of a turned curve is not exactly the stretched box.
+            if kx == ky {
+                for (a, b) in [(now.x0, want.x0), (now.y0, want.y0), (now.x1, want.x1)] {
+                    assert!((a - b).abs() < 1e-6, "{now:?} {want:?}");
+                }
+            } else {
+                assert!((now.center() - want.center()).hypot() < 5.0, "{now:?}");
+            }
+        }
+        assert_eq!(s.document().guides[0].position, 30.0 * ky);
+        let stroke = s
+            .document()
+            .node(ids[3])
+            .and_then(|n| n.style()?.stroke.clone());
+        assert!((stroke.unwrap().width - 4.0 * (kx * ky).sqrt()).abs() < 1e-9);
+        s.run(Command::Undo);
+        assert_eq!(s.document().width, 400.0);
+    }
+}

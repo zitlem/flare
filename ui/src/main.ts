@@ -196,7 +196,10 @@ function showState(doc: Doc, lists: boolean) {
     state.tolerance, picked, state.reshapeSize, state.retouch, state.strength, state.heal, state.pixelSelection, state.slices, state.ppi, unit]);
   if (key !== shownPanel && !(state.dragging && !state.selection)) {
     shownPanel = key;
-    element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked, unit));
+    element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked, unit, {
+      imageSize: () => void imageSize(),
+      canvasSize: () => void canvasSize(),
+    }));
   }
   if (lists) {
     showPages(state);
@@ -687,6 +690,19 @@ async function canvasSize() {
   run({ cmd: "setCanvas", width, height, ppi, anchor, allPages });
 }
 
+async function imageSize() {
+  const state = current()?.state;
+  if (!state) return;
+  const size = await sizeDialog({
+    title: "Image size", confirm: "OK", width: state.width, height: state.height, ppi: state.ppi, unit,
+    scaling: true, pages: state.pages.length > 1,
+  });
+  if (!size) return;
+  setUnit(size.unit);
+  const { width, height, ppi, allPages } = size;
+  run({ cmd: "imageSize", width, height, ppi, allPages });
+}
+
 /** Places picture files in the front drawing, making one if none is open. */
 async function placeFiles(files: Iterable<File>) {
   for (const file of files) {
@@ -801,6 +817,7 @@ const commands: Record<string, () => void> = {
   "rotate-right": command({ cmd: "rotate", degrees: 90 }),
   "rotate-left": command({ cmd: "rotate", degrees: -90 }),
   "canvas-size": () => void canvasSize(),
+  "image-size": () => void imageSize(),
   "place-image": chooseImage,
   "trim-canvas": command({ cmd: "trimCanvas" }),
   "add-layer": command({ cmd: "addLayer" }),
@@ -931,7 +948,7 @@ stage.addEventListener("contextmenu", (event) => {
           ["Send to back", commands["to-back"]],
           s.count > 1 ? ["Group", commands.group] : ["Ungroup", commands.ungroup],
         ] as ([string, () => void] | null)[])
-      : ([["Select all", commands["select-all"]], ["Canvas size…", commands["canvas-size"]]] as [string, () => void][])),
+      : ([["Select all", commands["select-all"]], ["Canvas size…", commands["canvas-size"]], ["Image size…", commands["image-size"]]] as [string, () => void][])),
   ]);
 });
 commands.paste = command({ cmd: "paste" });

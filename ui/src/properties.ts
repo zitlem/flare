@@ -107,7 +107,8 @@ export function properties(
   fonts: string[],
   pattern: () => void,
   picked: TextRange | null = null,
-  unit: Unit = "px",
+  unit: Unit,
+  sizes: { imageSize: () => void; canvasSize: () => void },
 ): Node[] {
   /** A number box for a length, shown and typed in the chosen unit. */
   const length = (label: string, pixels: number, apply: (pixels: number) => void) => {
@@ -125,14 +126,15 @@ export function properties(
       h(
         "section",
         {},
-        h("h3", {}, `Canvas (${unit})`),
+        h("h3", {}, "Canvas"),
+        h("p", { className: "size" }, `${inUnit(state.width, unit, state.ppi)} × ${inUnit(state.height, unit, state.ppi)} ${unit}`),
         row(
-          length("W", state.width, (width) => run({ cmd: "setCanvas", width, height: state.height })),
-          length("H", state.height, (height) => run({ cmd: "setCanvas", width: state.width, height })),
+          button("Image size…", "Make the whole drawing larger or smaller", sizes.imageSize),
+          button("Canvas size…", "Add or take away room around the drawing", sizes.canvasSize),
         ),
         colorField(state.background, (color) => run({ cmd: "setBackground", color })),
         row(
-          button("Trim", "Fit the canvas to what is on it", () => run({ cmd: "trimCanvas" })),
+          button("Fit canvas", "Fit the canvas to what is on it", () => run({ cmd: "trimCanvas" })),
           button("Clear guides", "Remove all guides", () => run({ cmd: "clearGuides" })),
         ),
       ),

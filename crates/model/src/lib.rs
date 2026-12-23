@@ -14,6 +14,7 @@ mod pages;
 mod raster;
 mod runs;
 pub mod sample;
+mod scale;
 mod states;
 mod style;
 

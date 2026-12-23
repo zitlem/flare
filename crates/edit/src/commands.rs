@@ -321,6 +321,15 @@ pub enum Command {
         /// Pixels to an inch.
         ppi: Option<f64>,
     },
+    /// Makes the whole drawing larger or smaller.
+    ImageSize {
+        width: f64,
+        height: f64,
+        #[serde(default)]
+        all_pages: bool,
+        /// Pixels to an inch.
+        ppi: Option<f64>,
+    },
     SetBackground {
         color: Color,
     },
@@ -958,6 +967,21 @@ impl Session {
                 let resized = s.document.resize_canvas(width, height, (x, y), all_pages);
                 if resized {
                     // It was marked out on the old canvas.
+                    s.pixels = None;
+                }
+                let ppi = ppi.map_or(s.document.ppi, usable_ppi);
+                let changed = resized || ppi != s.document.ppi;
+                s.document.ppi = ppi;
+                changed
+            }),
+            Command::ImageSize {
+                width,
+                height,
+                all_pages,
+                ppi,
+            } => self.edit("Image size", |s| {
+                let resized = s.document.scale_image(width, height, all_pages);
+                if resized {
                     s.pixels = None;
                 }
                 let ppi = ppi.map_or(s.document.ppi, usable_ppi);
