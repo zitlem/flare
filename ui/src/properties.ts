@@ -2,6 +2,7 @@
 
 import { convert, css, hex, parse, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
+import { inUnit, pixelsPer, type Unit } from "./units";
 import type { TextRange } from "./text-editor";
 import type { TextSpec, Color, Command, Effect, Line, Paint, State } from "./types";
 
@@ -106,7 +107,14 @@ export function properties(
   fonts: string[],
   pattern: () => void,
   picked: TextRange | null = null,
+  unit: Unit = "px",
 ): Node[] {
+  /** A number box for a length, shown and typed in the chosen unit. */
+  const length = (label: string, pixels: number, apply: (pixels: number) => void) => {
+    const field = number(label, 0, (v) => apply(v * pixelsPer(unit, state.ppi)));
+    field.querySelector("input")!.value = String(inUnit(pixels, unit, state.ppi));
+    return field;
+  };
   const out: Node[] = [];
   const s = state.selection;
   if (state.tool === "slice" || state.slices.length) out.push(sliceList(state, run));
@@ -117,10 +125,10 @@ export function properties(
       h(
         "section",
         {},
-        h("h3", {}, "Canvas"),
+        h("h3", {}, `Canvas (${unit})`),
         row(
-          number("W", state.width, (width) => run({ cmd: "setCanvas", width, height: state.height })),
-          number("H", state.height, (height) => run({ cmd: "setCanvas", width: state.width, height })),
+          length("W", state.width, (width) => run({ cmd: "setCanvas", width, height: state.height })),
+          length("H", state.height, (height) => run({ cmd: "setCanvas", width: state.width, height })),
         ),
         colorField(state.background, (color) => run({ cmd: "setBackground", color })),
         row(
@@ -144,10 +152,10 @@ export function properties(
         "section",
         {},
         h("h3", {}, s.count > 1 ? `${s.count} objects` : s.name || s.kind),
-        row(number("X", s.x, (value) => run({ cmd: "setX", value })), number("Y", s.y, (value) => run({ cmd: "setY", value }))),
+        row(length("X", s.x, (value) => run({ cmd: "setX", value })), length("Y", s.y, (value) => run({ cmd: "setY", value }))),
         row(
-          number("W", s.width, (value) => run({ cmd: "setWidth", value })),
-          number("H", s.height, (value) => run({ cmd: "setHeight", value })),
+          length("W", s.width, (value) => run({ cmd: "setWidth", value })),
+          length("H", s.height, (value) => run({ cmd: "setHeight", value })),
         ),
         row(
           s.count === 1 && number("Angle", s.angle, (value) => run({ cmd: "setAngle", value })),

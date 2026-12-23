@@ -97,6 +97,7 @@ export type State = {
   width: number;
   height: number;
   background: Color;
+  ppi: number;
   pages: string[];
   page: number;
   master: boolean;

@@ -5,7 +5,7 @@ use crate::{Clipboard, MAX_DEPTH, Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect, Vec2};
 use flare_model::{
     Blend, BoolOp, Cap, Color, Content, Document, Effect, Geometry, Guide, Join, Node, NodeId,
-    Paint, Slice, Stroke, StrokeAlign, Style, TextAlign, usable_size,
+    Paint, Slice, Stroke, StrokeAlign, Style, TextAlign, usable_ppi, usable_size,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -313,6 +313,13 @@ pub enum Command {
     SetCanvas {
         width: f64,
         height: f64,
+        /// The part of the drawing that stays put, each 0, 0.5 or 1; the top left if absent.
+        #[serde(default)]
+        anchor: Option<[f64; 2]>,
+        #[serde(default)]
+        all_pages: bool,
+        /// Pixels to an inch.
+        ppi: Option<f64>,
     },
     SetBackground {
         color: Color,
@@ -940,10 +947,22 @@ impl Session {
                 s.prune();
                 removed
             }),
-            Command::SetCanvas { width, height } => self.edit("Canvas size", |s| {
-                let size = (usable_size(width).round(), usable_size(height).round());
-                let changed = size != (s.document.width, s.document.height);
-                (s.document.width, s.document.height) = size;
+            Command::SetCanvas {
+                width,
+                height,
+                anchor,
+                all_pages,
+                ppi,
+            } => self.edit("Canvas size", |s| {
+                let [x, y] = anchor.unwrap_or_default();
+                let resized = s.document.resize_canvas(width, height, (x, y), all_pages);
+                if resized {
+                    // It was marked out on the old canvas.
+                    s.pixels = None;
+                }
+                let ppi = ppi.map_or(s.document.ppi, usable_ppi);
+                let changed = resized || ppi != s.document.ppi;
+                s.document.ppi = ppi;
                 changed
             }),
             Command::SetBackground { color } => self.edit("Canvas color", |s| {
@@ -1850,14 +1869,7 @@ impl Session {
         if content == self.document.canvas() {
             return false;
         }
-        let by = Affine::translate(-content.origin().to_vec2());
-        for layer in &mut self.document.layers {
-            let layer = Arc::make_mut(layer);
-            layer.transform = by * layer.transform;
-        }
-        for g in &mut self.document.guides {
-            g.position -= if g.vertical { content.x0 } else { content.y0 };
-        }
+        self.document.move_content(-content.origin().to_vec2());
         self.document.width = usable_size(content.width());
         self.document.height = usable_size(content.height());
         true

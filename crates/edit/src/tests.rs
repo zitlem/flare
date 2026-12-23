@@ -664,3 +664,65 @@ fn clone_copies_from_the_picked_point_and_tone_brushes_change_brightness() {
     s.run(Command::Undo);
     assert_eq!(at(&s, 150, 50), painted);
 }
+
+#[test]
+fn canvas_size_keeps_the_anchored_part_in_place() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (10.0, 20.0), (60.0, 50.0));
+    s.run(Command::AddGuide {
+        vertical: true,
+        position: 10.0,
+    });
+    s.run(Command::AddState);
+    let resize = |s: &mut Session, width, height, anchor| {
+        s.run(Command::SetCanvas {
+            width,
+            height,
+            anchor: Some(anchor),
+            all_pages: false,
+            ppi: None,
+        });
+    };
+    let at = |s: &Session| s.document().layers[0].bounds(flare_model::kurbo::Affine::IDENTITY);
+    let before = at(&s).unwrap();
+    for (anchor, by) in [
+        ([0.0, 0.0], (0.0, 0.0)),
+        ([0.5, 0.5], (50.0, 20.0)),
+        ([1.0, 1.0], (100.0, 40.0)),
+    ] {
+        resize(&mut s, 500.0, 340.0, anchor);
+        assert_eq!(
+            at(&s).unwrap(),
+            before + flare_model::kurbo::Vec2::from(by),
+            "{anchor:?}"
+        );
+        assert_eq!(s.document().guides[0].position, 10.0 + by.0);
+        // The state that is not showing moves too.
+        s.run(Command::GoToState { index: 0 });
+        assert_eq!(
+            bounds(&s, id).origin(),
+            Point::new(10.0 + by.0, 20.0 + by.1)
+        );
+        // Looking at another state is not a step, so one undo takes the resize back.
+        s.run(Command::Undo);
+        assert_eq!((s.document().width, at(&s).unwrap()), (400.0, before));
+    }
+}
+
+#[test]
+fn canvas_size_can_reach_every_page_and_sets_the_resolution() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (10.0, 20.0), (60.0, 50.0));
+    s.run(Command::AddPage);
+    s.run(Command::SetCanvas {
+        width: 300.0,
+        height: 300.0,
+        anchor: Some([1.0, 0.0]),
+        all_pages: true,
+        ppi: Some(300.0),
+    });
+    assert_eq!(s.state().ppi, 300.0);
+    s.run(Command::GoToPage { index: 0 });
+    assert_eq!(s.document().width, 300.0);
+    assert_eq!(bounds(&s, id).origin(), Point::new(-90.0, 20.0));
+}

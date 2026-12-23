@@ -8,6 +8,8 @@ import { families, listFonts, loadFont } from "./fonts";
 import { Layers } from "./layers";
 import { properties } from "./properties";
 import { drawRuler, RULER } from "./rulers";
+import { sizeDialog } from "./size-dialog";
+import { asUnit, inUnit, NAMES, pixelsPer, type Unit } from "./units";
 import * as Tabs from "./tabs";
 import { editText, type Editor, type TextRange } from "./text-editor";
 import { arrangePanels, setUpPanels } from "./panels";
@@ -77,11 +79,13 @@ const core = new Core(canvas, {
   drawn: (objects, ms) => {
     const doc = current();
     if (doc) editor?.place(doc.view);
+    const ppi = doc?.state?.ppi ?? 96;
     status.textContent = doc
-      ? `${Math.round(doc.width)} × ${Math.round(doc.height)} px · ${objects} objects drawn in ${ms.toFixed(0)} ms`
+      ? `${inUnit(doc.width, unit, ppi)} × ${inUnit(doc.height, unit, ppi)} ${unit} · ${objects} objects drawn in ${ms.toFixed(0)} ms`
       : "";
-    drawRuler(element<HTMLCanvasElement>("ruler-x"), false, doc?.view ?? null);
-    drawRuler(element<HTMLCanvasElement>("ruler-y"), true, doc?.view ?? null);
+    const per = pixelsPer(unit, ppi);
+    drawRuler(element<HTMLCanvasElement>("ruler-x"), false, doc?.view ?? null, per);
+    drawRuler(element<HTMLCanvasElement>("ruler-y"), true, doc?.view ?? null, per);
   },
   state: (id, json) => receive(id, JSON.parse(json) as State | null),
   failed: (message) => (status.textContent = `Drawing stopped: ${message}`),
@@ -166,6 +170,22 @@ function showMeasures(doc: Doc, state: State) {
 
 let shownPanel = "";
 
+/** The unit sizes are shown in, kept between runs. */
+let unit: Unit = asUnit(localStorage.getItem("unit"));
+const units = element<HTMLSelectElement>("units");
+units.replaceChildren(...NAMES.map(([value, name]) => h("option", { value, textContent: name })));
+units.value = unit;
+units.addEventListener("change", () => setUnit(asUnit(units.value)));
+
+function setUnit(next: Unit) {
+  unit = next;
+  units.value = unit;
+  localStorage.setItem("unit", unit);
+  const doc = current();
+  if (doc) showState(doc, false);
+  core.redraw();
+}
+
 function showState(doc: Doc, lists: boolean) {
   const state = doc.state;
   if (!state) return;
@@ -173,10 +193,10 @@ function showState(doc: Doc, lists: boolean) {
   // Rebuilding the panel would take the keyboard away, so only do it when it differs.
   const key = JSON.stringify([doc.id, state.selection, state.fill, state.stroke, state.strokeWidth, state.width,
     state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, families.length, state.tool, state.brushSize, state.hardness,
-    state.tolerance, picked, state.reshapeSize, state.retouch, state.strength, state.heal, state.pixelSelection, state.slices]);
+    state.tolerance, picked, state.reshapeSize, state.retouch, state.strength, state.heal, state.pixelSelection, state.slices, state.ppi, unit]);
   if (key !== shownPanel && !(state.dragging && !state.selection)) {
     shownPanel = key;
-    element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked));
+    element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked, unit));
   }
   if (lists) {
     showPages(state);
@@ -376,9 +396,9 @@ function makeDoc(name: string, width: number, height: number): Doc {
   };
 }
 
-async function open(name: string, width: number, height: number, sampleObjects: number) {
+async function open(name: string, width: number, height: number, sampleObjects: number, ppi = 96) {
   const doc = makeDoc(name, width, height);
-  core.call("open", [doc.id, width, height, sampleObjects]).catch(report);
+  core.call("open", [doc.id, width, height, sampleObjects, ppi]).catch(report);
   show(Tabs.add(tabs, doc));
 }
 
@@ -648,23 +668,23 @@ function setTheme(next: boolean) {
 }
 
 async function newDocument() {
-  const answer = await ask("New drawing", [
-    { key: "width", label: "Width", value: "1920" },
-    { key: "height", label: "Height", value: "1080" },
-  ], "Create");
-  if (!answer) return;
-  const size = (v: string, or: number) => Math.round(Math.min(100_000, Math.max(1, Number(v) || or)));
-  open(`Untitled ${untitled++}`, size(answer.width, 1920), size(answer.height, 1080), 0);
+  const size = await sizeDialog({ title: "New drawing", confirm: "Create", width: 1920, height: 1080, ppi: 96, unit });
+  if (!size) return;
+  setUnit(size.unit);
+  await open(`Untitled ${untitled++}`, size.width, size.height, 0, size.ppi);
 }
 
 async function canvasSize() {
-  const doc = current();
-  if (!doc) return;
-  const answer = await ask("Canvas size", [
-    { key: "width", label: "Width", value: String(doc.width) },
-    { key: "height", label: "Height", value: String(doc.height) },
-  ]);
-  if (answer) run({ cmd: "setCanvas", width: Number(answer.width), height: Number(answer.height) });
+  const state = current()?.state;
+  if (!state) return;
+  const size = await sizeDialog({
+    title: "Canvas size", confirm: "OK", width: state.width, height: state.height, ppi: state.ppi, unit,
+    anchored: true, pages: state.pages.length > 1,
+  });
+  if (!size) return;
+  setUnit(size.unit);
+  const { width, height, ppi, anchor, allPages } = size;
+  run({ cmd: "setCanvas", width, height, ppi, anchor, allPages });
 }
 
 /** Places picture files in the front drawing, making one if none is open. */

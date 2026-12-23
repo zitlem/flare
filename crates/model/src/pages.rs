@@ -2,6 +2,7 @@
 //! everything that edits a document edits the current page; the others wait in `others`.
 
 use crate::{Color, Content, Document, Guide, Node, Slice};
+use kurbo::{Affine, Vec2};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -95,6 +96,59 @@ impl Document {
         self.states = page.states;
         self.state = page.state;
         self.delay = page.delay;
+    }
+
+    /// Gives the canvas a new size. `anchor` is the part of the drawing that stays put: 0 the
+    /// left or top edge, 0.5 the middle, 1 the right or bottom. With `all_pages` the other
+    /// pages take the size too, except the insides of symbols. Returns false if nothing changes.
+    pub fn resize_canvas(
+        &mut self,
+        width: f64,
+        height: f64,
+        anchor: (f64, f64),
+        all_pages: bool,
+    ) -> bool {
+        let size = (
+            crate::usable_size(width).round(),
+            crate::usable_size(height).round(),
+        );
+        let shift = |from: (f64, f64)| {
+            Vec2::new(
+                ((size.0 - from.0) * anchor.0.clamp(0.0, 1.0)).round(),
+                ((size.1 - from.1) * anchor.1.clamp(0.0, 1.0)).round(),
+            )
+        };
+        let mut changed = false;
+        if size != (self.width, self.height) {
+            self.move_content(shift((self.width, self.height)));
+            (self.width, self.height) = size;
+            changed = true;
+        }
+        if all_pages && self.symbol.is_none() {
+            for page in &mut self.others {
+                if page.symbol.is_some() || size == (page.width, page.height) {
+                    continue;
+                }
+                let by = shift((page.width, page.height));
+                let states = page.states.iter_mut().map(|f| &mut f.layers);
+                for layers in std::iter::once(&mut page.layers).chain(states) {
+                    move_layers(layers, by);
+                }
+                move_marks(&mut page.guides, &mut page.slices, by);
+                (page.width, page.height) = size;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Moves everything on the current page: every state, the guides and the slices.
+    pub fn move_content(&mut self, by: Vec2) {
+        let states = self.states.iter_mut().map(|f| &mut f.layers);
+        for layers in std::iter::once(&mut self.layers).chain(states) {
+            move_layers(layers, by);
+        }
+        move_marks(&mut self.guides, &mut self.slices, by);
     }
 
     /// Makes another page the current one. Returns false if nothing changes.
@@ -207,6 +261,24 @@ impl Document {
         copy.go_to_page(0);
         copy.go_to_state(0);
         copy
+    }
+}
+
+fn move_layers(layers: &mut [Arc<Node>], by: Vec2) {
+    if by != Vec2::ZERO {
+        for layer in layers {
+            let layer = Arc::make_mut(layer);
+            layer.transform = Affine::translate(by) * layer.transform;
+        }
+    }
+}
+
+fn move_marks(guides: &mut [Guide], slices: &mut [Slice], by: Vec2) {
+    for guide in guides {
+        guide.position += if guide.vertical { by.x } else { by.y };
+    }
+    for slice in slices {
+        slice.area = slice.area + by;
     }
 }
 

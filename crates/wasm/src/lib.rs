@@ -41,12 +41,13 @@ impl Engine {
     }
 
     /// Opens a new document, empty or filled with `sample_objects` test shapes.
-    pub fn open(&mut self, id: u32, width: f64, height: f64, sample_objects: usize) {
-        let document = if sample_objects == 0 {
+    pub fn open(&mut self, id: u32, width: f64, height: f64, sample_objects: usize, ppi: f64) {
+        let mut document = if sample_objects == 0 {
             Document::new(width, height)
         } else {
             sample::scene(width, height, sample_objects)
         };
+        document.ppi = flare_model::usable_ppi(ppi);
         self.sessions.insert(id, Session::new(document));
     }
 

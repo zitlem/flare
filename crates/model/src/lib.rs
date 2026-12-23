@@ -90,6 +90,9 @@ pub struct Document {
     /// Ruler guides.
     #[serde(default)]
     pub guides: Vec<Guide>,
+    /// Pixels to an inch, for showing sizes in physical units.
+    #[serde(default = "default_ppi")]
+    pub ppi: f64,
     next_id: NodeId,
     /// Name of the current page.
     #[serde(default = "first_name")]
@@ -126,6 +129,20 @@ pub struct Document {
     pub images: BTreeMap<u32, Arc<ImageAsset>>,
 }
 
+/// The resolution of screen drawings.
+pub fn default_ppi() -> f64 {
+    96.0
+}
+
+/// Keeps a resolution in a range that can be divided by.
+pub fn usable_ppi(value: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(1.0, 10_000.0)
+    } else {
+        default_ppi()
+    }
+}
+
 fn first_name() -> String {
     "Page 1".into()
 }
@@ -148,6 +165,7 @@ impl Document {
             background: Color::WHITE,
             layers: Vec::new(),
             guides: Vec::new(),
+            ppi: default_ppi(),
             next_id: 1,
             page_name: first_name(),
             master: false,

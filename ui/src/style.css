@@ -96,6 +96,10 @@ dialog .field span { min-width: 80px; }
 .popup { position: fixed; z-index: 10; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px; display: flex; flex-direction: column; min-width: 160px; box-shadow: 0 4px 16px rgb(0 0 0 / 40%); }
 .popup button { text-align: left; }
 .popup hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 3px 0; }
+.anchor { display: grid; grid-template-columns: repeat(3, 22px); gap: 2px; }
+.anchor button { width: 22px; height: 22px; padding: 0; }
+.anchor button[aria-pressed="true"] { background: var(--accent); }
+.anchor button[aria-pressed="true"]::after { content: "●"; color: #fff; }
 dialog .message { margin: 0 0 4px; max-width: 360px; white-space: pre-line; }
 dialog .recent { text-align: left; }
 #pages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
