@@ -288,15 +288,33 @@ impl Engine {
             scale,
         )
         .map_err(error)?;
-        let mut out = Vec::new();
-        for (name, bytes) in files {
-            for part in [name.as_bytes(), &bytes] {
-                let length = u32::try_from(part.len()).map_err(|_| JsError::new("too large"))?;
-                out.extend(length.to_le_bytes());
-                out.extend_from_slice(part);
-            }
-        }
-        Ok(out)
+        pack(files)
+    }
+
+    /// The slices as an HTML table ("table") or a sprite sheet ("sprites"), packed like the
+    /// prototype's files. `settings` is an `Optimize` for slices without their own.
+    pub fn export_web_slices(
+        &mut self,
+        id: u32,
+        kind: &str,
+        settings: &str,
+        scale: f64,
+    ) -> Result<Vec<u8>, JsError> {
+        let options: Optimize = serde_json::from_str(settings).map_err(error)?;
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let files = flare_format::web_slices(
+            &mut self.renderer,
+            &mut self.text,
+            session.document(),
+            kind,
+            &options,
+            scale,
+        )
+        .map_err(error)?;
+        pack(files)
     }
 
     /// One slice of the current page. Without settings, its own are used, or else the usual.
@@ -495,6 +513,20 @@ impl Engine {
             None => Vec::new(),
         }
     }
+}
+
+/// For each file, the length of its name, the name, the length of its contents and the
+/// contents, lengths as four little-endian bytes.
+fn pack(files: Vec<flare_format::File>) -> Result<Vec<u8>, JsError> {
+    let mut out = Vec::new();
+    for (name, bytes) in files {
+        for part in [name.as_bytes(), &bytes] {
+            let length = u32::try_from(part.len()).map_err(|_| JsError::new("too large"))?;
+            out.extend(length.to_le_bytes());
+            out.extend_from_slice(part);
+        }
+    }
+    Ok(out)
 }
 
 fn visit(nodes: &[std::sync::Arc<Node>], each: &mut impl FnMut(&Node)) {

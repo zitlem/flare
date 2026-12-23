@@ -20,6 +20,8 @@ const FILE: &[Line] = &[
     Some(("save-as", "Save As…", "CmdOrCtrl+Shift+S")),
     Some(("export", "Export…", "CmdOrCtrl+Shift+R")),
     Some(("export-slices", "Export Slices…", "")),
+    Some(("export-table", "Export HTML Table…", "")),
+    Some(("export-sprites", "Export CSS Sprites…", "")),
     Some(("export-html", "Export HTML Prototype…", "")),
     None,
     Some(("place-image", "Place Picture…", "CmdOrCtrl+R")),

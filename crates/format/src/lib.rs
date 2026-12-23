@@ -11,13 +11,14 @@ mod export;
 mod fireworks;
 mod prototype;
 mod quantize;
+mod slices;
 #[cfg(test)]
 mod stress;
 #[cfg(test)]
 mod tests;
 mod web;
 
-pub use export::{cropped, export, export_optimized, web_prototype};
+pub use export::{cropped, export, export_optimized, web_prototype, web_slices};
 pub use prototype::{File, prototype};
 pub use web::{css, svg};
 

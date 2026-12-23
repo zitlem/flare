@@ -29,7 +29,7 @@ fn slug(name: &str) -> String {
     if out.is_empty() { "page".into() } else { out }
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -38,7 +38,7 @@ fn escape(text: &str) -> String {
 
 /// Where a link leads: a page by name, or a web or mail address. Anything that could run code
 /// is left out.
-fn target(link: &str, pages: &[(usize, String, String)]) -> Option<String> {
+pub(crate) fn target(link: &str, pages: &[(usize, String, String)]) -> Option<String> {
     let link = link.trim();
     if link.is_empty() {
         return None;
@@ -56,7 +56,7 @@ fn target(link: &str, pages: &[(usize, String, String)]) -> Option<String> {
 
 /// The pages that become files: number, name and file name without ending. Symbols and the
 /// master page are not pages of the prototype.
-fn pages(document: &Document) -> Vec<(usize, String, String)> {
+pub(crate) fn pages(document: &Document) -> Vec<(usize, String, String)> {
     let mut used = std::collections::BTreeSet::new();
     let mut out = Vec::new();
     for (i, (name, master, symbol)) in document.page_list().into_iter().enumerate() {

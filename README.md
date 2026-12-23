@@ -36,7 +36,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Edit paths:** knife, join, reshape, skew, distort; distances to neighbours show while
   dragging, and things snap to equal spacing.
 - **Slices:** mark parts of the canvas and export them all at once. A slice can keep its own
-  export settings.
+  export settings. They also export as an HTML table that puts the page back together, or as
+  one sprite sheet with its CSS.
 - **Optimize:** PNG-8 and GIF with a chosen number of colors, dithering and on-off or partial
   transparency over a matte color; compare one, two or four settings side by side with their
   file sizes.

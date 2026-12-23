@@ -98,3 +98,25 @@ pub fn web_prototype(
 ) -> Result<Vec<crate::File>, Error> {
     prototype(document, |page| draw(renderer, text, page, scale, None))
 }
+
+/// The current page's slices for the web: "table" for an HTML table or "sprites" for one sheet
+/// with its CSS. `usual` is used for slices without settings of their own.
+pub fn web_slices(
+    renderer: &mut Renderer,
+    text: &mut dyn Outlines,
+    document: &Document,
+    kind: &str,
+    usual: &Optimize,
+    scale: f64,
+) -> Result<Vec<crate::File>, Error> {
+    match kind {
+        // The pictures stay at the page's size; `scale` makes them sharper.
+        "table" => crate::slices::html_table(document, usual, |area, options| {
+            export_optimized(renderer, text, &cropped(document, area), options, scale)
+        }),
+        "sprites" => crate::slices::sprites(document, |area| {
+            draw(renderer, text, &cropped(document, area), 1.0, None)
+        }),
+        _ => Err(Error(format!("Unknown kind of export: {kind}"))),
+    }
+}

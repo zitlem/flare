@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { Core } from "./core";
 import { ask, choose, popup } from "./dialogs";
-import { askExport, extensionOf } from "./export";
+import { askExport, defaults, extensionOf } from "./export";
 import { button, check, h, number, select } from "./dom";
 import * as Files from "./files";
 import { families, listFonts, loadFont } from "./fonts";
@@ -578,20 +578,43 @@ async function exportHtml() {
   const folder = await Files.pickFolder();
   if (!folder) return;
   try {
-    const packed = await core.call<Uint8Array>("export_prototype", [doc.id, 1]);
-    const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
-    let at = 0;
-    const part = () => {
-      const length = view.getUint32(at, true);
-      at += 4 + length;
-      return packed.slice(at - length, at);
-    };
-    let count = 0;
-    while (at < packed.byteLength) {
-      const name = new TextDecoder().decode(part());
-      await Files.writeInFolder(folder.path, name, part());
-      count++;
-    }
+    const count = await writePacked(folder, await core.call<Uint8Array>("export_prototype", [doc.id, 1]));
+    status.textContent = `Exported ${count} files to ${folder.name}`;
+  } catch (error) {
+    await choose("Could not export", String(error), ["OK"]);
+  }
+}
+
+/** Writes the files of a packed export into a folder and returns how many there were. */
+async function writePacked(folder: Files.Chosen, packed: Uint8Array): Promise<number> {
+  const view = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
+  let at = 0;
+  const part = () => {
+    const length = view.getUint32(at, true);
+    at += 4 + length;
+    return packed.slice(at - length, at);
+  };
+  let count = 0;
+  while (at < packed.byteLength) {
+    const name = new TextDecoder().decode(part());
+    await Files.writeInFolder(folder.path, name, part());
+    count++;
+  }
+  return count;
+}
+
+/** The slices as an HTML table or as a sprite sheet with its CSS. */
+async function exportWebSlices(kind: "table" | "sprites") {
+  const doc = current();
+  if (!doc) return;
+  if (!doc.state?.slices.length) return void choose("Export slices", "Mark out parts of the canvas with the Slice tool first.", ["OK"]);
+  editor?.finish();
+  await needFonts(doc);
+  const folder = await Files.pickFolder();
+  if (!folder) return;
+  try {
+    const packed = await core.call<Uint8Array>("export_web_slices", [doc.id, kind, JSON.stringify(defaults()), 1]);
+    const count = await writePacked(folder, packed);
     status.textContent = `Exported ${count} files to ${folder.name}`;
   } catch (error) {
     await choose("Could not export", String(error), ["OK"]);
@@ -794,6 +817,8 @@ const commands: Record<string, () => void> = {
   },
   export: () => void exportPicture().catch(report),
   "export-slices": () => void exportSlices().catch(report),
+  "export-table": () => void exportWebSlices("table").catch(report),
+  "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),
   "copy-svg": () => void copyAs("selection_svg", "SVG").catch(report),
   "copy-css": () => void copyAs("selection_css", "CSS").catch(report),
