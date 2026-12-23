@@ -6,7 +6,11 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="tabs" role="tablist"></div>
+    <div id="topbar">
+      <button data-command="undo" id="undo" title="Undo (⌘Z)" disabled>↶</button>
+      <button data-command="redo" id="redo" title="Redo (⇧⌘Z)" disabled>↷</button>
+      <div id="tabs" role="tablist"></div>
+    </div>
     <div id="middle">
       <nav id="toolbar"></nav>
       <div id="work">
@@ -15,6 +19,7 @@
         <canvas id="ruler-y" class="ruler"></canvas>
         <main id="stage">
           <canvas id="canvas"></canvas>
+          <svg id="ants" aria-hidden="true"><path class="under" /><path class="over" /></svg>
           <p id="empty" hidden>No open drawing. Press ⌘N for a new one.</p>
         </main>
       </div>

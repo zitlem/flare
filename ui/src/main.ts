@@ -7,6 +7,7 @@ import * as Files from "./files";
 import { families, listFonts, loadFont } from "./fonts";
 import { Layers } from "./layers";
 import { properties } from "./properties";
+import * as Ants from "./ants";
 import { drawRuler, RULER } from "./rulers";
 import { sizeDialog } from "./size-dialog";
 import { asUnit, inUnit, NAMES, pixelsPer, type Unit } from "./units";
@@ -83,6 +84,8 @@ const core = new Core(canvas, {
     status.textContent = doc
       ? `${inUnit(doc.width, unit, ppi)} × ${inUnit(doc.height, unit, ppi)} ${unit} · ${objects} objects drawn in ${ms.toFixed(0)} ms`
       : "";
+    const ants = doc?.state?.ants.length ? Ants.path(doc.state.ants, doc.view) : "";
+    for (const line of document.querySelectorAll("#ants path")) line.setAttribute("d", ants);
     const per = pixelsPer(unit, ppi);
     drawRuler(element<HTMLCanvasElement>("ruler-x"), false, doc?.view ?? null, per);
     drawRuler(element<HTMLCanvasElement>("ruler-y"), true, doc?.view ?? null, per);
@@ -325,6 +328,8 @@ function showHistory(doc: Doc) {
     if (index === at) b.setAttribute("aria-pressed", "true");
     return b;
   };
+  element<HTMLButtonElement>("undo").disabled = at === 0;
+  element<HTMLButtonElement>("redo").disabled = at >= doc.history.length;
   element("history").replaceChildren(entry("Start", 0), ...doc.history.map((label, i) => entry(label, i + 1)));
 }
 

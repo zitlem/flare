@@ -127,6 +127,8 @@ pub struct State {
     pub strength: f64,
     pub heal: bool,
     pub pixel_selection: bool,
+    /// Lines around the selected pixels, in document coordinates.
+    pub ants: Vec<Vec<f64>>,
     /// Name, width and height of each slice.
     pub slices: Vec<(String, f64, f64, String)>,
     pub measures: Vec<Measure>,
@@ -374,6 +376,7 @@ impl Session {
             strength: set.strength,
             heal: set.heal,
             pixel_selection: self.pixels.is_some(),
+            ants: self.ants(),
             slices: self
                 .document
                 .slices

@@ -776,3 +776,72 @@ fn image_size_stretches_everything_and_rewrites_line_widths() {
         assert_eq!(s.document().width, 400.0);
     }
 }
+
+#[test]
+fn the_wand_selects_in_a_placed_picture_and_delete_only_masks_it() {
+    let mut s = session();
+    // Left half red, right half blue.
+    let (w, h) = (40u32, 20u32);
+    let rgba: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            if i % w < 20 {
+                [255, 0, 0, 255]
+            } else {
+                [0, 0, 255, 255]
+            }
+        })
+        .collect();
+    let mut document = s.document().clone();
+    document.images.insert(
+        1,
+        std::sync::Arc::new(flare_model::ImageAsset {
+            bytes: Vec::new(),
+            width: w,
+            height: h,
+            rgba,
+        }),
+    );
+    let mut node = document.new_node(
+        "Picture",
+        Content::Image {
+            image: flare_model::ImageSpec {
+                image: 1,
+                width: 80.0,
+                height: 40.0,
+                crop: Rect::new(0.0, 0.0, 40.0, 20.0),
+                nine: None,
+            },
+        },
+    );
+    node.transform = flare_model::kurbo::Affine::translate((100.0, 100.0));
+    let id = node.id;
+    let layer = document.layers[0].id;
+    document.insert(Some(layer), None, std::sync::Arc::new(node));
+    s = Session::new(document);
+    s.set_tool(Tool::Wand);
+    s.pointer_down((110.0, 110.0).into(), NONE, 1.0);
+    s.pointer_up((110.0, 110.0).into(), NONE, 1.0);
+    let ants = s.state().ants;
+    assert_eq!(ants.len(), 1, "one closed line");
+    let xs: Vec<f64> = ants[0].iter().step_by(2).copied().collect();
+    assert_eq!(
+        (
+            xs.iter().copied().fold(f64::MAX, f64::min),
+            xs.iter().copied().fold(f64::MIN, f64::max)
+        ),
+        (100.0, 140.0)
+    );
+    s.run(Command::Delete);
+    let node = s.document().node(id).unwrap();
+    assert!(
+        matches!(node.content, Content::Image { .. }),
+        "still the picture"
+    );
+    let mask = node.mask.as_ref().unwrap();
+    assert_eq!(
+        (mask.pixels.get(10, 10)[3], mask.pixels.get(70, 10)[3]),
+        (255, 0)
+    );
+    s.run(Command::Undo);
+    assert!(s.document().node(id).unwrap().mask.is_none());
+}

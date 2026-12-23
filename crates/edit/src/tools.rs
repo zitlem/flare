@@ -363,13 +363,13 @@ impl Session {
                 None
             }
             Tool::Wand => {
-                if let Some(id) = self.paint_target(p, false) {
+                if let Some(id) = self.select_target(p) {
                     self.wand(id, p, mods.shift);
                 }
                 None
             }
-            Tool::Marquee => self.paint_target(p, false).map(|id| Kind::PixelBox { id }),
-            Tool::Lasso => self.paint_target(p, false).map(|id| Kind::Lasso {
+            Tool::Marquee => self.select_target(p).map(|id| Kind::PixelBox { id }),
+            Tool::Lasso => self.select_target(p).map(|id| Kind::Lasso {
                 id,
                 points: vec![p],
             }),
@@ -1406,6 +1406,32 @@ impl Session {
         }
     }
 
+    /// The box or lasso being dragged out to select pixels, closed up.
+    pub(crate) fn dragged_area(&self) -> Option<Vec<Point>> {
+        match &self.drag {
+            Some(Drag {
+                kind: Kind::PixelBox { .. },
+                start,
+                now,
+                ..
+            }) => {
+                let r = Rect::from_points(*start, *now);
+                Some(vec![
+                    r.origin(),
+                    Point::new(r.x1, r.y0),
+                    Point::new(r.x1, r.y1),
+                    Point::new(r.x0, r.y1),
+                    r.origin(),
+                ])
+            }
+            Some(Drag {
+                kind: Kind::Lasso { points, .. },
+                ..
+            }) => Some(points.clone()),
+            _ => None,
+        }
+    }
+
     /// Outlines and handles to draw over the document.
     pub fn marks(&self, zoom: f64) -> Vec<Mark> {
         let mut marks = Vec::new();
@@ -1458,32 +1484,6 @@ impl Session {
         }) = &self.drag
         {
             marks.push(Mark::Line(*start, *now));
-        }
-        if let Some(s) = self.pixels.as_ref().filter(|s| self.selection == [s.node]) {
-            let to_world = self.document.world_transform(s.node);
-            let mut outline = BezPath::new();
-            for (a, b) in s.edges() {
-                outline.move_to(to_world * a);
-                outline.line_to(to_world * b);
-            }
-            marks.push(Mark::Outline(outline));
-        }
-        match &self.drag {
-            Some(Drag {
-                kind: Kind::PixelBox { .. },
-                start,
-                now,
-                ..
-            }) => {
-                marks.push(Mark::Marquee(Rect::from_points(*start, *now)));
-            }
-            Some(Drag {
-                kind: Kind::Lasso { points, .. },
-                ..
-            }) => {
-                marks.extend(points.windows(2).map(|w| Mark::Line(w[0], w[1])));
-            }
-            _ => {}
         }
         for m in self.measures() {
             marks.push(Mark::Line(m.from.into(), m.to.into()));

@@ -4,6 +4,8 @@ use crate::retouch::{self, Retouch};
 use crate::{Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect};
 use flare_model::{Content, Mask, Node, NodeId, Raster};
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Largest bitmap that can be painted on.
@@ -24,6 +26,11 @@ impl PixelSelection {
             .get((y * self.width + x) as usize)
             .copied()
             .unwrap_or(0)
+    }
+
+    /// The outline as unbroken lines, so that dashes run along it.
+    pub(crate) fn loops(&self) -> Vec<Vec<Point>> {
+        chain(&self.edges())
     }
 
     /// The outline of the selected pixels, as lines in pixel coordinates.
@@ -74,6 +81,36 @@ impl PixelSelection {
         }
         edges
     }
+}
+
+/// Joins lines that share ends. Ends are whole numbers of pixels.
+fn chain(edges: &[(Point, Point)]) -> Vec<Vec<Point>> {
+    let key = |p: Point| (p.x as i64, p.y as i64);
+    let mut at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, &(a, b)) in edges.iter().enumerate() {
+        at.entry(key(a)).or_default().push(i);
+        at.entry(key(b)).or_default().push(i);
+    }
+    let mut used = vec![false; edges.len()];
+    let mut loops = Vec::new();
+    for (first, &(a, b)) in edges.iter().enumerate() {
+        if std::mem::replace(&mut used[first], true) {
+            continue;
+        }
+        let mut line = vec![a, b];
+        let mut end = b;
+        while let Some(next) = at
+            .get_mut(&key(end))
+            .and_then(|found| std::iter::from_fn(|| found.pop()).find(|&i| !used[i]))
+        {
+            used[next] = true;
+            let (a, b) = edges[next];
+            end = if key(a) == key(end) { b } else { a };
+            line.push(end);
+        }
+        loops.push(line);
+    }
+    loops
 }
 
 /// What a stroke does to the pixels it covers.
@@ -207,9 +244,54 @@ impl Session {
         }
     }
 
-    /// From document coordinates into a bitmap's pixels.
+    /// The size of the grid pixels are selected on: a bitmap's own, or for a placed picture
+    /// one pixel to each unit of the size it is shown at.
+    fn grid(&self, id: NodeId) -> Option<(u32, u32)> {
+        if let Some(raster) = self.raster(id) {
+            return Some((raster.width(), raster.height()));
+        }
+        let Content::Image { image } = &self.document.node(id)?.content else {
+            return None;
+        };
+        let (w, h) = (image.width.round().max(1.0), image.height.round().max(1.0));
+        (w * h <= MAX_PAINT as f64).then_some((w as u32, h as u32))
+    }
+
+    /// The pixels the selection tools look at. A placed picture is sampled as it is shown.
+    fn seen(&self, id: NodeId) -> Option<Cow<'_, Raster>> {
+        if let Some(raster) = self.raster(id) {
+            return Some(Cow::Borrowed(raster));
+        }
+        let (width, height) = self.grid(id)?;
+        let Content::Image { image } = &self.document.node(id)?.content else {
+            return None;
+        };
+        let asset = self.document.images.get(&image.image)?;
+        let mut raster = Raster::new(width, height);
+        let crop = image.crop;
+        raster.update(0, 0, width, height, |x, y, pixel| {
+            let sx = crop.x0 + (f64::from(x) + 0.5) / f64::from(width) * crop.width();
+            let sy = crop.y0 + (f64::from(y) + 0.5) / f64::from(height) * crop.height();
+            let sx = (sx.max(0.0) as u32).min(asset.width.saturating_sub(1));
+            let sy = (sy.max(0.0) as u32).min(asset.height.saturating_sub(1));
+            let at = (sy as usize * asset.width as usize + sx as usize) * 4;
+            if let Some(from) = asset.rgba.get(at..at + 4) {
+                pixel.copy_from_slice(from);
+            }
+        });
+        Some(Cow::Owned(raster))
+    }
+
+    /// From document coordinates into a bitmap's pixels, or a picture's selection grid.
     fn to_pixels(&self, id: NodeId) -> Option<Affine> {
         let mut to_world = self.document.world_transform(id);
+        if self.raster(id).is_none()
+            && let Some((w, h)) = self.grid(id)
+            && let Content::Image { image } = &self.document.node(id)?.content
+        {
+            to_world *=
+                Affine::scale_non_uniform(image.width / f64::from(w), image.height / f64::from(h));
+        }
         if self.painting_mask(id) {
             to_world *= self.document.node(id)?.mask_placement()?;
         }
@@ -243,6 +325,41 @@ impl Session {
             return Some(id);
         }
         create.then(|| self.add_bitmap()).flatten()
+    }
+
+    /// What the selection tools work on: the selected bitmap or picture, or the one under
+    /// the pointer.
+    pub(crate) fn select_target(&mut self, p: Point) -> Option<NodeId> {
+        if let [id] = self.selection[..]
+            && self.grid(id).is_some()
+            && self.document.is_editable(id)
+        {
+            return Some(id);
+        }
+        let id = self.hit(p, 0.0).filter(|&id| self.grid(id).is_some())?;
+        self.selection = vec![id];
+        Some(id)
+    }
+
+    /// The outline of the pixel selection, or of one being dragged out, in document
+    /// coordinates: each line as x, y, x, y and so on.
+    pub(crate) fn ants(&self) -> Vec<Vec<f64>> {
+        let flat = |points: &mut dyn Iterator<Item = Point>| -> Vec<f64> {
+            points.flat_map(|p| [p.x, p.y]).collect()
+        };
+        let mut lines = Vec::new();
+        if let Some(s) = self.pixels.as_ref().filter(|s| self.selection == [s.node])
+            && let Some(to_pixels) = self.to_pixels(s.node)
+        {
+            let to_world = to_pixels.inverse();
+            for line in s.loops() {
+                lines.push(flat(&mut line.into_iter().map(|p| to_world * p)));
+            }
+        }
+        if let Some(dragged) = self.dragged_area() {
+            lines.push(flat(&mut dragged.into_iter()));
+        }
+        lines
     }
 
     /// Adds a clear bitmap covering the canvas and selects it.
@@ -366,12 +483,9 @@ impl Session {
 
     /// The pixel selection, if it belongs to this bitmap.
     fn selected_in(&self, id: NodeId) -> Option<&PixelSelection> {
-        self.pixels.as_ref().filter(|s| {
-            s.node == id
-                && self
-                    .raster(id)
-                    .is_some_and(|r| (r.width(), r.height()) == (s.width, s.height))
-        })
+        self.pixels
+            .as_ref()
+            .filter(|s| s.node == id && self.grid(id) == Some((s.width, s.height)))
     }
 
     pub(crate) fn begin_stroke(&mut self, id: NodeId, p: Point, erase: bool) {
@@ -529,10 +643,9 @@ impl Session {
 
     /// Selects pixels of a bitmap; with `add`, on top of what is selected already.
     fn select_pixels(&mut self, id: NodeId, mut mask: Vec<u8>, add: bool) {
-        let Some(raster) = self.raster(id) else {
+        let Some((width, height)) = self.grid(id) else {
             return;
         };
-        let (width, height) = (raster.width(), raster.height());
         if let Some(old) = self.selected_in(id).filter(|_| add) {
             mask.iter_mut()
                 .zip(&old.mask)
@@ -549,10 +662,9 @@ impl Session {
 
     /// Selects the area inside a polygon given in document coordinates.
     pub(crate) fn select_area(&mut self, id: NodeId, outline: &[Point], add: bool) {
-        let (Some(raster), Some(to_pixels)) = (self.raster(id), self.to_pixels(id)) else {
+        let (Some((w, h)), Some(to_pixels)) = (self.grid(id), self.to_pixels(id)) else {
             return;
         };
-        let (w, h) = (raster.width(), raster.height());
         let points: Vec<Point> = outline.iter().map(|&p| to_pixels * p).collect();
         let mut mask = vec![0u8; (w * h) as usize];
         for y in 0..h {
@@ -578,7 +690,7 @@ impl Session {
 
     /// Selects the connected area of like color at a point.
     pub(crate) fn wand(&mut self, id: NodeId, p: Point, add: bool) {
-        let (Some(raster), Some(to_pixels)) = (self.raster(id), self.to_pixels(id)) else {
+        let (Some(raster), Some(to_pixels)) = (self.seen(id), self.to_pixels(id)) else {
             return;
         };
         let at = to_pixels * p;
@@ -586,7 +698,7 @@ impl Session {
             return;
         }
         let mask = flood(
-            raster,
+            &raster,
             at.x as u32,
             at.y as u32,
             self.settings.tolerance,
@@ -616,6 +728,10 @@ impl Session {
         if self.selected_in(id).is_none() {
             return false;
         }
+        if self.raster(id).is_none() {
+            self.hide_pixels(id);
+            return true;
+        }
         self.edit("Clear pixels", |s| {
             let Some(mut raster) = s.raster(id).cloned() else {
                 return false;
@@ -631,5 +747,44 @@ impl Session {
             true
         });
         true
+    }
+
+    /// Hides the selected part of a placed picture with its mask; the picture is not altered.
+    fn hide_pixels(&mut self, id: NodeId) {
+        let Some(selection) = self.selected_in(id) else {
+            return;
+        };
+        let (grid_w, grid_h, hidden) = (selection.width, selection.height, selection.mask.clone());
+        self.edit("Clear pixels", |s| {
+            let mut changed = false;
+            s.document.update(id, |node| {
+                let Some(own) = node.own_box() else {
+                    return;
+                };
+                let Content::Image { image } = &node.content else {
+                    return;
+                };
+                let (width, height) = (image.width, image.height);
+                let Some(mut mask) = node.mask.clone().or_else(|| Mask::new(own, 0.0)) else {
+                    return;
+                };
+                let placed = mask.placement(own);
+                let (w, h) = (mask.pixels.width(), mask.pixels.height());
+                mask.pixels.update(0, 0, w, h, |x, y, pixel| {
+                    let local = placed * Point::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                    let gx = local.x / width * f64::from(grid_w);
+                    let gy = local.y / height * f64::from(grid_h);
+                    if gx < 0.0 || gy < 0.0 || gx >= f64::from(grid_w) || gy >= f64::from(grid_h) {
+                        return;
+                    }
+                    let add = u32::from(hidden[(gy as u32 * grid_w + gx as u32) as usize]);
+                    let old = u32::from(pixel[3]);
+                    pixel[3] = (old + add - old * add / 255) as u8;
+                });
+                node.mask = Some(mask);
+                changed = true;
+            });
+            changed
+        });
     }
 }

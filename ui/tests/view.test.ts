@@ -44,3 +44,9 @@ test("the canvas cannot be scrolled away", () => {
   const fitted = fit(big, stage);
   assert.deepEqual(keep(fitted, big, stage), fitted);
 });
+
+test("selection lines follow the view", async () => {
+  const { path } = await import("../src/ants.ts");
+  assert.equal(path([[0, 0, 10, 0], [1, 1, 1, 2]], { zoom: 2, x: 5, y: 5 }), "M5.5 5.5L25.5 5.5M7.5 7.5L7.5 9.5");
+  assert.equal(path([], { zoom: 1, x: 0, y: 0 }), "");
+});
