@@ -12,8 +12,8 @@ One-time setup, then start:
 
 - `npm run app` builds packages for the system it runs on into `target/release/bundle/`:
   `Flare.app` and a disk image on a Mac, NSIS and MSI installers on Windows, deb, rpm and
-  AppImage on Linux. The "build packages" workflow builds the Windows and Linux ones when run
-  by hand on GitHub. Those have never been built or run.
+  AppImage on Linux. The "build packages" workflow builds all three when run by hand on
+  GitHub, the Mac one for Apple Silicon. The Windows and Linux ones have never been run.
 - `npm run check` runs the build, format, lint, tests and the licence check.
 
 The app is signed only ad hoc and is not notarized, so another Mac will warn before opening it.
