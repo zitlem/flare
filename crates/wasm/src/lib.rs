@@ -207,8 +207,16 @@ impl Engine {
         let Some(session) = self.sessions.get_mut(&id) else {
             return Ok(());
         };
-        if flare_format::is_svg(&bytes) {
-            let (drawing, _) = flare_format::import_svg(&bytes).map_err(error)?;
+        let drawing = if flare_format::is_svg(&bytes) {
+            Some(flare_format::import_svg(&bytes).map_err(error)?.0)
+        } else if bytes.starts_with(b"8BPS") {
+            Some(flare_format::import_psd(&bytes).map_err(error)?.0)
+        } else if bytes.starts_with(b"%PDF") {
+            Some(flare_format::import_pdf(&bytes).map_err(error)?.0)
+        } else {
+            None
+        };
+        if let Some(drawing) = drawing {
             place_drawing(session, &drawing, name);
             measure(session, &mut self.text);
             return Ok(());

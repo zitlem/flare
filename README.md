@@ -61,6 +61,10 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   Canvas size anchors the drawing to any of nine places; Image size scales the whole drawing,
   line widths, type and effects included, and everything stays editable. Sizes show in pixels, inches,
   centimeters, millimeters, points or picas, at a resolution saved in the file.
+- **Photoshop and PDF:** PSD files open with layers, groups, masks, blend modes and editable
+  text; PDF and PDF-based Illustrator files open with pages, layers, paths, text, gradients,
+  clipping and pictures. Export writes a layered PSD, or a PDF that keeps shapes and text as
+  vectors.
 - **Import:** SVG files open, or are placed, as editable shapes, paths, text, gradients,
   groups and pictures.
 - **Files:** `.fl.png` (a normal PNG that keeps the editable drawing), PNG, JPEG, WebP and GIF

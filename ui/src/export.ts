@@ -69,7 +69,7 @@ export function askExport(
   async function update(pane: Pane) {
     const options = { ...pane.options };
     // SVG has no pixels to multiply.
-    const k = options.format === "svg" ? 1 : scaleNow();
+    const k = ["svg", "pdf"].includes(options.format) ? 1 : scaleNow();
     const mine = ++pane.turn;
     pane.size.textContent = "…";
     pane.latest = null;
@@ -79,7 +79,7 @@ export function askExport(
       if (mine !== pane.turn) return;
       pane.latest = { options, scale: k, bytes };
       pane.size.textContent = `${name} · ${fileSize(bytes.length)}`;
-      pane.canvas.hidden = options.format === "svg";
+      pane.canvas.hidden = ["svg", "pdf", "psd"].includes(options.format);
       if (pane.canvas.hidden) return;
       const picture = await createImageBitmap(new Blob([bytes as BlobPart]));
       if (mine !== pane.turn) return;
@@ -125,7 +125,7 @@ export function askExport(
             (v) => set({ transparency: v as Optimize["transparency"] }),
           ),
         ),
-      o.format !== "svg" && field("Matte", matte),
+      !["svg", "pdf", "psd"].includes(o.format) && field("Matte", matte),
     ];
     controls.replaceChildren(...(children.filter(Boolean) as Node[]));
   }

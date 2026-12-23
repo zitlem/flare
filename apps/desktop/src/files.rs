@@ -112,7 +112,9 @@ pub async fn pick_open(app: AppHandle, allowed: State<'_, Allowed>) -> Result<Ve
         .file()
         .add_filter(
             "Drawings and pictures",
-            &["png", "jpg", "jpeg", "gif", "webp", "svg"],
+            &[
+                "png", "jpg", "jpeg", "gif", "webp", "svg", "psd", "pdf", "ai",
+            ],
         )
         .blocking_pick_files()
         .unwrap_or_default();

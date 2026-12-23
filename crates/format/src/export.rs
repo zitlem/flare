@@ -1,8 +1,9 @@
 //! Exporting a drawing to a file format. The app and the command line both come here.
 
+use crate::psd::Written;
 use crate::{Error, Pixels, animation, gif, jpeg, png, png8, prototype, svg, webp};
 use flare_model::kurbo::{Affine, Rect};
-use flare_model::{Color, Document, Optimize, Transparency};
+use flare_model::{Blend, Color, Content, Document, Effect, Node, Optimize, Stroke, Transparency};
 use flare_render::{Outlines, Renderer};
 use std::sync::Arc;
 
@@ -50,6 +51,12 @@ pub fn export_optimized(
     scale: f64,
 ) -> Result<Vec<u8>, Error> {
     let format = options.format.as_str();
+    if format == "pdf" {
+        return crate::pdf::write_pdf(renderer, text, document);
+    }
+    if format == "psd" {
+        return psd_file(renderer, text, document, scale);
+    }
     if format == "svg" {
         return Ok(svg(document, text)?.into_bytes());
     }
@@ -119,4 +126,117 @@ pub fn web_slices(
         }),
         _ => Err(Error(format!("Unknown kind of export: {kind}"))),
     }
+}
+
+/// One object as a PSD layer: drawn alone at full strength and cut to where it paints.
+#[allow(clippy::too_many_arguments)]
+fn psd_layer(
+    renderer: &mut Renderer,
+    text: &mut dyn Outlines,
+    document: &Document,
+    node: &Node,
+    parent: Affine,
+    scale: f64,
+    out: &mut Vec<Written>,
+    depth: usize,
+) -> Result<(), Error> {
+    let written = |section, pixels, at, name: &str| Written {
+        name: name.into(),
+        at,
+        pixels,
+        blend: node.blend,
+        opacity: node.opacity,
+        visible: node.visible,
+        section,
+    };
+    // A plain group stays a group.
+    let plain = matches!(node.content, Content::Group { .. })
+        && !node.clip
+        && node.mask.is_none()
+        && node.effects.is_empty();
+    if plain && depth < 8 {
+        out.push(written(3, None, (0, 0), "</Layer group>"));
+        for child in node.children() {
+            let to = parent * node.transform;
+            psd_layer(renderer, text, document, child, to, scale, out, depth + 1)?;
+        }
+        out.push(written(1, None, (0, 0), &node.name));
+        return Ok(());
+    }
+    let mut alone = node.clone();
+    alone.transform = parent * node.transform;
+    (alone.opacity, alone.blend, alone.visible) = (1.0, Blend::Normal, true);
+    let reach = alone
+        .style()
+        .and_then(|s| s.stroke.as_ref())
+        .map_or(0.0, Stroke::reach)
+        + alone.effects.iter().map(Effect::reach).sum::<f64>()
+        + 2.0;
+    let area = alone
+        .bounds(Affine::IDENTITY)
+        .map(|b| {
+            b.inflate(reach, reach)
+                .intersect(document.canvas())
+                .expand()
+        })
+        .filter(|a| a.width() >= 1.0 && a.height() >= 1.0);
+    let (pixels, at) = match area {
+        Some(area) => {
+            let mut page = document.clone();
+            page.background = Color::CLEAR;
+            page.set_master(false);
+            let layer = Node::new(u64::MAX, "Alone", Content::layer(vec![Arc::new(alone)]));
+            page.layers = vec![Arc::new(layer)];
+            let drawn = draw(renderer, text, &cropped(&page, area), scale, None)?;
+            let at = (
+                (area.x0 * scale).round() as i32,
+                (area.y0 * scale).round() as i32,
+            );
+            (Some(drawn), at)
+        }
+        None => (None, (0, 0)),
+    };
+    out.push(written(0, pixels, at, &node.name));
+    Ok(())
+}
+
+/// A Photoshop file with a layer for each object, grouped by Flare's layers.
+fn psd_file(
+    renderer: &mut Renderer,
+    text: &mut dyn Outlines,
+    document: &Document,
+    scale: f64,
+) -> Result<Vec<u8>, Error> {
+    let flat = draw(renderer, text, document, scale, None)?;
+    let mut layers = Vec::new();
+    if document.background.0[3] > 0 {
+        let mut empty = document.clone();
+        empty.layers.clear();
+        empty.set_master(false);
+        layers.push(Written {
+            name: "Canvas".into(),
+            at: (0, 0),
+            pixels: Some(draw(renderer, text, &empty, scale, None)?),
+            blend: Blend::Normal,
+            opacity: 1.0,
+            visible: true,
+            section: 0,
+        });
+    }
+    for node in document.master_layers().iter().chain(&document.layers) {
+        psd_layer(
+            renderer,
+            text,
+            document,
+            node,
+            Affine::IDENTITY,
+            scale,
+            &mut layers,
+            0,
+        )?;
+        if layers.len() > 1900 {
+            return Err(Error("There are too many objects for a PSD.".into()));
+        }
+    }
+    Ok(crate::psd::write(&layers, &flat))
 }

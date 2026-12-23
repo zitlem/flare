@@ -9,7 +9,9 @@
 
 mod export;
 mod fireworks;
+mod pdf;
 mod prototype;
+mod psd;
 mod quantize;
 mod slices;
 #[cfg(test)]
@@ -20,7 +22,9 @@ mod tests;
 mod web;
 
 pub use export::{cropped, export, export_optimized, web_prototype, web_slices};
+pub use pdf::{import_pdf, write_pdf};
 pub use prototype::{File, prototype};
+pub use psd::import_psd;
 pub use svg_import::{import_svg, is_svg};
 pub use web::{css, svg};
 
@@ -540,6 +544,32 @@ fn flat(asset: ImageAsset, name: &str) -> Document {
 pub fn open(bytes: Vec<u8>, file_name: &str) -> Result<Opened, Error> {
     let mut warnings = Vec::new();
     let lower = file_name.to_lowercase();
+    // Photoshop, and PDF or PDF-based Illustrator files.
+    let foreign = if bytes.starts_with(b"8BPS") {
+        Some(("Photoshop", import_psd(&bytes)?))
+    } else if bytes.starts_with(b"%PDF") {
+        Some(("PDF", import_pdf(&bytes)?))
+    } else if bytes.starts_with(b"%!PS") && lower.ends_with(".ai") {
+        return Err(Error(
+            "This Illustrator file has no PDF inside. Save it with “Create PDF Compatible File”."
+                .into(),
+        ));
+    } else {
+        None
+    };
+    if let Some((from, (document, missing))) = foreign {
+        if !missing.is_empty() {
+            warnings.push(format!(
+                "Imported from {from}. Not carried over, or only roughly: {}.",
+                missing.join("; ")
+            ));
+        }
+        return Ok(Opened {
+            document,
+            kind: Kind::Picture,
+            warnings,
+        });
+    }
     if is_svg(&bytes) {
         let (document, missing) = import_svg(&bytes)?;
         if !missing.is_empty() {

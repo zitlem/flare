@@ -517,7 +517,7 @@ async function save(doc: Doc, as = false): Promise<boolean> {
 }
 
 const FORMATS: [string, string][] = [
-  ["png", "PNG-24"], ["png8", "PNG-8"], ["jpg", "JPEG"], ["webp", "WebP (lossless)"], ["gif", "GIF"], ["svg", "SVG"],
+  ["png", "PNG-24"], ["png8", "PNG-8"], ["jpg", "JPEG"], ["webp", "WebP (lossless)"], ["gif", "GIF"], ["svg", "SVG"], ["pdf", "PDF"], ["psd", "Photoshop (PSD)"],
 ];
 
 async function exportPicture() {
@@ -555,7 +555,7 @@ async function exportSlices() {
   const stored = rows.map((s) => s.optimize);
   let shown = 0;
   const answer = await askExport(
-    FORMATS.filter(([f]) => f !== "svg"),
+    FORMATS.filter(([f]) => !["svg", "pdf", "psd"].includes(f)),
     (options, scale) => core.call<Uint8Array>("export_slice", [doc.id, rows[shown].index, JSON.stringify(options), scale]),
     stored[0] ?? undefined,
     {
@@ -837,7 +837,7 @@ function choosePattern() {
 }
 
 function chooseImage() {
-  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp,image/svg+xml", multiple: true });
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.psd,.pdf,.ai", multiple: true });
   input.onchange = () => void placeFiles(input.files ?? []);
   input.click();
 }
