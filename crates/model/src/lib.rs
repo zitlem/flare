@@ -255,18 +255,21 @@ impl Document {
 
     /// The numbers from a layer down to the node, ending with the node itself.
     pub fn path_to(&self, id: NodeId) -> Option<Vec<NodeId>> {
+        // The trail is written on the way back, so that the search itself allocates nothing.
         fn find(nodes: &[Arc<Node>], id: NodeId, trail: &mut Vec<NodeId>) -> bool {
-            for node in nodes {
-                trail.push(node.id);
-                if node.id == id || find(node.children(), id, trail) {
-                    return true;
+            nodes.iter().any(|node| {
+                let found = node.id == id || find(node.children(), id, trail);
+                if found {
+                    trail.push(node.id);
                 }
-                trail.pop();
-            }
-            false
+                found
+            })
         }
         let mut trail = Vec::new();
-        find(&self.layers, id, &mut trail).then_some(trail)
+        find(&self.layers, id, &mut trail).then(|| {
+            trail.reverse();
+            trail
+        })
     }
 
     /// The group holding a node; `None` for a layer at the top or an unknown node.
@@ -277,12 +280,24 @@ impl Document {
 
     /// The transform from a node's parent into the document.
     pub fn parent_transform(&self, id: NodeId) -> Affine {
-        let Some(path) = self.path_to(id) else {
-            return Affine::IDENTITY;
-        };
-        path[..path.len() - 1]
+        // One search, multiplying from the top down once the node is found.
+        fn find<'a>(nodes: &'a [Arc<Node>], id: NodeId, above: &mut Vec<&'a Node>) -> bool {
+            nodes.iter().any(|node| {
+                if node.id == id {
+                    return true;
+                }
+                let found = find(node.children(), id, above);
+                if found {
+                    above.push(node);
+                }
+                found
+            })
+        }
+        let mut above = Vec::new();
+        find(&self.layers, id, &mut above);
+        above
             .iter()
-            .filter_map(|&p| self.node(p))
+            .rev()
             .fold(Affine::IDENTITY, |t, n| t * n.transform)
     }
 

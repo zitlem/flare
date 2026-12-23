@@ -1057,3 +1057,27 @@ fn tweening_fills_states_with_the_steps_between() {
     s.undo();
     assert_eq!(s.document().state_count(), 1);
 }
+
+#[test]
+fn the_selection_box_covers_things_inside_groups() {
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (10.0, 10.0), (30.0, 30.0));
+    let b = draw(&mut s, Tool::Rect, (100.0, 50.0), (140.0, 70.0));
+    let c = draw(&mut s, Tool::Rect, (200.0, 200.0), (210.0, 230.0));
+    s.run(Command::Select { id: a, add: false });
+    s.run(Command::Select { id: b, add: true });
+    s.run(Command::Group);
+    let group = s.selection()[0];
+    s.run(Command::Nudge { dx: 5.0, dy: 7.0 });
+    assert_eq!(bounds(&s, a), Rect::new(15.0, 17.0, 35.0, 37.0));
+    assert_eq!(bounds(&s, group), Rect::new(15.0, 17.0, 145.0, 77.0));
+    // One thing inside a group, and one outside it.
+    s.run(Command::Select { id: a, add: false });
+    s.run(Command::Select { id: c, add: true });
+    assert_eq!(s.selection().len(), 2);
+    assert_eq!(
+        s.selection_bounds(),
+        Some(Rect::new(15.0, 17.0, 210.0, 230.0))
+    );
+    assert_eq!(s.document().path_to(a).unwrap().len(), 3);
+}

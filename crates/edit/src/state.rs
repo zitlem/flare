@@ -4,6 +4,8 @@ use crate::{Session, Tool};
 use flare_model::kurbo::Shape as _;
 use flare_model::{Blend, Color, Content, Effect, Geometry, Node, NodeId, Paint, Stroke, TextSpec};
 use serde::Serialize;
+use std::collections::HashSet;
+use std::sync::Arc;
 
 /// The selected objects. Settings that differ between them show the first one's.
 #[derive(Debug, Serialize)]
@@ -279,8 +281,17 @@ impl Session {
     }
 
     fn rows(&self) -> Vec<LayerRow> {
-        fn walk(s: &Session, parent: Option<NodeId>, depth: usize, rows: &mut Vec<LayerRow>) {
-            for (index, node) in s.document.children(parent).iter().enumerate().rev() {
+        // The children are handed down: looking them up by number would search the whole
+        // document once for every row.
+        fn walk(
+            s: &Session,
+            selected: &HashSet<NodeId>,
+            nodes: &[Arc<Node>],
+            parent: Option<NodeId>,
+            depth: usize,
+            rows: &mut Vec<LayerRow>,
+        ) {
+            for (index, node) in nodes.iter().enumerate().rev() {
                 let shape = match &node.content {
                     Content::Shape { style, .. } | Content::Boolean { style, .. } => {
                         node.outline().map(|o| (o, style))
@@ -307,17 +318,18 @@ impl Session {
                     kind: kind(node).into(),
                     visible: node.visible,
                     locked: node.locked,
-                    selected: s.selection.contains(&node.id),
+                    selected: selected.contains(&node.id),
                     active: s.layer == node.id,
                     outline: shape.map(|(o, _)| o.to_svg()),
                     view_box,
                     color,
                 });
-                walk(s, Some(node.id), depth + 1, rows);
+                walk(s, selected, node.children(), Some(node.id), depth + 1, rows);
             }
         }
         let mut rows = Vec::new();
-        walk(self, None, 0, &mut rows);
+        let selected = self.selection.iter().copied().collect();
+        walk(self, &selected, &self.document.layers, None, 0, &mut rows);
         rows
     }
 

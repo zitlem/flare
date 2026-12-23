@@ -120,6 +120,14 @@ async function scene(name) {
   time("export PNG", 3, () => (out = engine.export(1, settings, 1)));
   pictures.exported = hash(out);
   memory.peak = megabytes();
+  // Last, so that the pictures above do not depend on it.
+  time("nudge all selected", 3, () => {
+    engine.command(1, '{"cmd":"selectAll"}');
+    engine.command(1, '{"cmd":"nudge","dx":1,"dy":0}');
+    engine.state(1);
+  });
+  render(fit, 48, 48);
+  pictures.nudgedAll = hash(frame());
   return { times, pictures, memory };
 }
 

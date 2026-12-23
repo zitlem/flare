@@ -25,8 +25,10 @@ pub use retouch::Retouch;
 pub use state::{EditText, LayerRow, Measure, SelectionInfo, State};
 pub use tools::{Modifiers, Tool};
 
-use flare_model::kurbo::{Point, Rect};
-use flare_model::{Color, Document, NodeId, Paint, Stroke, Style};
+use flare_model::kurbo::{Affine, Point, Rect};
+use flare_model::{Color, Document, Node, NodeId, Paint, Stroke, Style};
+use std::collections::HashSet;
+use std::sync::Arc;
 
 /// Copied objects, placed in document coordinates, with the pictures they show.
 #[derive(Debug, Clone, Default)]
@@ -222,10 +224,34 @@ impl Session {
 
     /// Box around the whole selection.
     pub fn selection_bounds(&self) -> Option<Rect> {
-        self.selection
-            .iter()
-            .filter_map(|&id| self.document.world_bounds(id))
-            .reduce(|a, b| a.union(b))
+        // One walk for the whole selection, not a search for each thing in it.
+        fn walk(
+            nodes: &[Arc<Node>],
+            above: Affine,
+            selected: &HashSet<NodeId>,
+            found: &mut Option<Rect>,
+        ) {
+            for node in nodes {
+                if selected.contains(&node.id)
+                    && let Some(b) = node.bounds(above)
+                {
+                    *found = Some(found.map_or(b, |a| a.union(b)));
+                }
+                walk(node.children(), above * node.transform, selected, found);
+            }
+        }
+        if let &[only] = self.selection.as_slice() {
+            return self.document.world_bounds(only);
+        }
+        let selected = self.selection.iter().copied().collect();
+        let mut found = None;
+        walk(
+            &self.document.layers,
+            Affine::IDENTITY,
+            &selected,
+            &mut found,
+        );
+        found
     }
 
     /// The front-most selectable node at a point.

@@ -1807,7 +1807,7 @@ impl Session {
                 ..
             })
         );
-        let (true, Some(a)) = (moving, self.selection_bounds()) else {
+        let Some(a) = moving.then(|| self.selection_bounds()).flatten() else {
             return Vec::new();
         };
         let others: Vec<Rect> = self
