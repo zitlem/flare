@@ -3,6 +3,7 @@
 mod arrange;
 mod change;
 mod convert;
+mod recolor;
 mod selection;
 mod structure;
 
@@ -98,6 +99,19 @@ pub enum Command {
         radius: f64,
     },
     ClearPixelSelection,
+    /// Changes one of the selection's parent colors and all its shades.
+    Recolor {
+        from: Color,
+        to: Color,
+    },
+    /// Colors the one item of the selection at a point.
+    RecolorAt {
+        x: f64,
+        y: f64,
+        to: Color,
+    },
+    RemoveColors,
+    ResetColors,
     /// Turns the page into black outlines on white, to print and colour in.
     ColoringPage {
         width: f64,
@@ -718,6 +732,10 @@ impl Session {
             Command::Feather { radius } => self.feather(sane(radius)),
             Command::ClearPixelSelection => self.pixels = None,
             Command::ColoringPage { width } => self.coloring_page(sane(width)),
+            Command::Recolor { from, to } => self.recolor(from, to),
+            Command::RecolorAt { x, y, to } => self.recolor_at(Point::new(sane(x), sane(y)), to),
+            Command::RemoveColors => self.remove_colors(),
+            Command::ResetColors => self.reset_colors(),
             Command::FlattenToBitmap => {}
             Command::Skew { x, y } => self.skew(sane(x), sane(y)),
             Command::ConvertToPath => {}

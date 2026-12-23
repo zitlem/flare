@@ -187,7 +187,20 @@ section > :first-child h3::before, section > h3:first-child::before { content: "
 section.collapsed > :first-child h3::before, section.collapsed > h3:first-child::before { content: "▸ "; }
 section.collapsed > :not(:first-child) { display: none; }
 
-#library { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; margin-top: 4px; }
-#library .art { height: 72px; padding: 4px; background: #d9d9de; touch-action: none; }
-#library .art:hover { background: #fff; }
-#library img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+#library { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+#library input { flex: 1; }
+#art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
+.art { height: 72px; padding: 4px; background: #d9d9de; touch-action: none; }
+.art:hover { background: #fff; }
+.art img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+
+#customize .families input { width: 30px; height: 26px; }
+#customize .picks { display: grid; grid-template-columns: repeat(11, 1fr); gap: 2px; }
+#customize .pick { height: 18px; padding: 0; border: 1px solid var(--line); }
+.art.several { position: relative; }
+.art.several::after { content: "\25E2"; position: absolute; right: 2px; bottom: 0; font-size: 9px; color: #555; }
+.views-popup { position: fixed; z-index: 30; display: flex; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 40%); }
+.views-popup .art { width: 84px; flex: none; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.chips button { font-size: 11px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; }

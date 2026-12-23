@@ -17,6 +17,7 @@ mod node;
 mod optimize;
 mod pages;
 mod raster;
+mod recolor;
 mod runs;
 pub mod sample;
 mod scale;
@@ -33,11 +34,12 @@ pub use kurbo;
 pub use library::{SavedStyle, Shown};
 pub use mask::{Mask, PaintLayer};
 pub use node::{
-    Content, ImageSpec, Link, Node, Smoothing, TextAlign, TextOptions, TextSpec, Vertical,
+    Content, ImageSpec, Link, Node, Original, Smoothing, TextAlign, TextOptions, TextSpec, Vertical,
 };
 pub use optimize::{Optimize, Transparency};
 pub use pages::Page;
 pub use raster::{Raster, TILE};
+pub use recolor::{Hsl, MOST_FAMILIES, families, hsl, same_family, shade};
 pub use runs::{RunStyle, TextRun};
 pub use states::{Frame, MAX_STATES};
 pub use style::{

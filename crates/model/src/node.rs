@@ -254,8 +254,22 @@ pub struct Node {
     /// The saved style this look came from.
     #[serde(default)]
     pub style_id: Option<u32>,
+    /// How it looked before it was recolored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<Box<Original>>,
     /// What it is.
     pub content: Content,
+}
+
+/// The look a recolored node had, to go back to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Original {
+    /// Its paint.
+    pub style: Style,
+    /// Whether it was drawn.
+    pub visible: bool,
+    /// Its opacity.
+    pub opacity: f64,
 }
 
 impl Node {
@@ -275,6 +289,7 @@ impl Node {
             paint: None,
             button: None,
             style_id: None,
+            original: None,
             content,
         }
     }

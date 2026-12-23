@@ -20,10 +20,11 @@ import * as Tabs from "./tabs";
 import { editText, type Editor, type TextRange } from "./text-editor";
 import { arrangePanels, setUpPanels } from "./panels";
 import { applyShortcuts, editShortcuts, menuItem } from "./shortcuts";
-import { setUpLibrary } from "./library";
-import { PAPERS, PPI, template, TEMPLATES } from "./templates";
+import { artText, setUpLibrary } from "./library";
+import { customize, painting, stopPainting } from "./customize";
+import { DECOR, PAPERS, PPI, template, TEMPLATES } from "./templates";
 import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
-import type { Command, State } from "./types";
+import type { Command, State, Color } from "./types";
 import * as View from "./view";
 
 type Doc = View.Size & {
@@ -197,6 +198,28 @@ function setUnit(next: Unit) {
   core.redraw();
 }
 
+let shownColors = "";
+/** The swatches, for a group or an item of one: clipart, traced pictures and the like. */
+async function showCustomize(doc: Doc) {
+  const state = doc.state;
+  const wanted = state?.selection?.kind === "group" && !state.dragging;
+  const key = wanted ? JSON.stringify([doc.id, state.selection, state.revision]) : "";
+  if (!wanted) {
+    if (!state?.dragging) {
+      document.getElementById("customize")?.remove();
+      stopPainting();
+      shownColors = "";
+    }
+    return;
+  }
+  if (key === shownColors) return;
+  shownColors = key;
+  const colors = JSON.parse(await core.call<string>("colors", [doc.id])) as Color[];
+  if (key !== shownColors) return;
+  document.getElementById("customize")?.remove();
+  element("properties").prepend(customize(colors, run));
+}
+
 function showState(doc: Doc, lists: boolean) {
   const state = doc.state;
   if (!state) return;
@@ -211,7 +234,9 @@ function showState(doc: Doc, lists: boolean) {
       imageSize: () => void imageSize(),
       canvasSize: () => void canvasSize(),
     }, chooseHose));
+    shownColors = "";
   }
+  void showCustomize(doc).catch(report);
   if (lists) {
     showPages(state);
     layers.show(doc.layers ?? []);
@@ -1083,22 +1108,27 @@ async function newFromTemplate() {
   ]);
   if (!answer) return;
   const name = TEMPLATES.find(([id]) => id === answer.kind)![1];
-  const bytes = new TextEncoder().encode(template(answer.kind, answer.paper));
+  const decor = await Promise.all((DECOR[answer.kind] ?? []).map(async (id) => [id, await artText(id)]));
+  const bytes = new TextEncoder().encode(template(answer.kind, answer.paper, Object.fromEntries(decor)));
   await openBytes(bytes, `${name}.svg`);
   const [width, height] = PAPERS[answer.paper];
   run({ cmd: "setCanvas", width, height, ppi: PPI });
 }
 
 /** Puts an SVG piece on the drawing and turns to the pointer tool, ready to move it. */
-function placeArt(svg: string, name: string, at?: { x: number; y: number }) {
+function placeArt(svg: string, name: string, at?: { x: number; y: number }, scene?: boolean) {
   const doc = current();
   if (!doc) return;
   const [x, y] = at ? inDocument({ clientX: at.x, clientY: at.y }, doc.view) : [NaN, NaN];
   setTool("select");
-  void call("place_art", [new TextEncoder().encode(svg), name, x, y]);
+  const [cx, cy] = scene ? [doc.width / 2, doc.height / 2] : [x, y];
+  void call("place_art", [new TextEncoder().encode(svg), name, cx, cy]).then(() => (scene ? run({ cmd: "arrange", to: "back" }) : undefined));
 }
 
-const addToLibrary = setUpLibrary(element("library"), stage, placeArt);
+const addToLibrary = setUpLibrary(element("library"), stage, placeArt, () => {
+  const state = current()?.state;
+  return state ? { width: state.width, height: state.height } : undefined;
+});
 element<HTMLButtonElement>("library-add").onclick = () => void addSelectionToLibrary().catch(report);
 async function addSelectionToLibrary() {
   const doc = current();
@@ -1212,6 +1242,12 @@ stage.addEventListener("pointerdown", (event) => {
   if (!pan && tool === "zoom") {
     return look((view) => View.zoomTo(view, View.step(view.zoom, event.altKey ? -1 : 1), ...local(event)));
   }
+  if (!pan && painting && tool === "select") {
+    const doc = current();
+    if (!doc) return;
+    const [x, y] = inDocument(event, doc.view);
+    return void run({ cmd: "recolorAt", x, y, to: painting });
+  }
   dragging = { pointer: event.pointerId, pan };
   stage.setPointerCapture(event.pointerId);
   if (!pan) pointer(0, event);
@@ -1299,6 +1335,7 @@ addEventListener("keydown", (event) => {
   };
   const chosen = TOOLS.find((t) => t.keys.includes(event.key.toLowerCase()));
   if (event.key === "Backspace" || event.key === "Delete") run({ cmd: "delete" });
+  else if (event.key === "Escape" && painting) stopPainting();
   else if (event.key === "Escape") run({ cmd: "escape" });
   else if (event.key === "Enter") run({ cmd: "enter" });
   else if (nudge[event.key]) run({ cmd: "nudge", dx: nudge[event.key][0], dy: nudge[event.key][1] });

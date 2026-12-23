@@ -1,53 +1,202 @@
-// The Library panel: clipart to click or drag onto the drawing.
+// The Library panel: clipart to tap or drag onto the drawing. Holding a piece that has
+// several views offers them.
 
-import { ART, keepArt, savedArt, svgOf } from "./clipart.ts";
+import { CATEGORIES, covering, keepArt, type Piece, pieces, savedArt } from "./clipart.ts";
 import { popup } from "./dialogs";
+import { download, downloaded, drawing } from "./store";
 import { h } from "./dom";
 import { t } from "./i18n.ts";
 
 /** `at` is where it was dropped in the window; without it, the middle of the view. */
-type Place = (svg: string, name: string, at?: { x: number; y: number }) => void;
+type Place = (svg: string, name: string, at?: { x: number; y: number }, scene?: boolean) => void;
 
-export function setUpLibrary(list: HTMLElement, stage: HTMLElement, place: Place) {
-  function item(name: string, svg: string, remove?: () => void) {
-    const picture = h("img", { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, alt: name, draggable: false });
-    const button = h("button", { className: "art", title: name }, picture);
+// A few pieces come with Flare, for the templates; the rest are downloaded.
+const STARTER = import.meta.glob("./starter/*/*.svg", { query: "?url", import: "default", eager: true }) as Record<string, string>;
+
+let PIECES: Piece[] = pieces(STARTER);
+
+/** Takes in what has been downloaded. A source is a file's address or a stored key. */
+async function refresh() {
+  const files: Record<string, string> = { ...STARTER };
+  for (const key of await downloaded()) files[`./starter/${key}.svg`] = `store:${key}`;
+  PIECES = pieces(files);
+}
+
+/** How long a press must last to count as holding. */
+const HOLD = 450;
+
+const read = async (source: string) =>
+  source.startsWith("store:") ? drawing(source.slice(6)) : (await fetch(source)).text();
+
+/** Puts a drawing in a picture, once it is near enough to be seen. */
+function picture(source: string, alt: string): HTMLImageElement {
+  const image = h("img", { alt, draggable: false });
+  const load = async () => {
+    image.src = source.startsWith("store:")
+      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await read(source))}`
+      : source;
+  };
+  const watch = new IntersectionObserver((seen) => {
+    if (!seen.some((entry) => entry.isIntersecting)) return;
+    watch.disconnect();
+    void load();
+  });
+  watch.observe(image);
+  return image;
+}
+
+/** The text of a piece's front view, by its file name. */
+export async function artText(id: string): Promise<string> {
+  const piece = PIECES.find((p) => p.id === id);
+  return piece ? read(piece.views[0][1]) : "";
+}
+
+export function setUpLibrary(
+  list: HTMLElement,
+  stage: HTMLElement,
+  place: Place,
+  canvas: () => { width: number; height: number } | undefined,
+) {
+  const search = h("input", { type: "text", placeholder: t("Search clipart") });
+  const all: [string, string][] = [["", t("All")], ["mine", t("Mine")], ...CATEGORIES.map(([id, name]) => [id, t(name)] as [string, string])];
+  let chosen = "";
+  const chips = h("div", { className: "chips" });
+  const choose = (id: string) => {
+    chosen = id;
+    show();
+  };
+  const grid = h("div", { id: "art-grid" });
+  const fetching = h("button", { id: "art-download", textContent: t("Download clipart") });
+  const said = h("span", { className: "hint" });
+  fetching.onclick = async () => {
+    fetching.disabled = true;
+    try {
+      const count = await download((at, of) => (said.textContent = t("Downloading {at} of {of}…", { at: at + 1, of })));
+      await refresh();
+      show();
+      said.textContent = count ? t("Clipart downloaded.") : t("Your clipart is up to date.");
+    } catch {
+      said.textContent = t("Could not download. Check the internet connection and try again.");
+    }
+    fetching.disabled = false;
+  };
+  list.replaceChildren(h("div", { className: "row" }, search), h("div", { className: "row" }, fetching, said), chips, grid);
+  search.addEventListener("input", () => show());
+
+  let views: HTMLElement | null = null;
+  const closeViews = () => {
+    views?.remove();
+    views = null;
+  };
+  addEventListener("pointerdown", (e) => {
+    if (views && e.target instanceof Node && !views.contains(e.target)) closeViews();
+  });
+
+  async function put(name: string, source: () => Promise<string>, at?: { x: number; y: number }, scene = false) {
+    const size = canvas();
+    const svg = await source();
+    // A scene is a background: it covers the canvas and goes behind.
+    if (scene && size) place(covering(svg, size.width, size.height), name, undefined, true);
+    else place(svg, name, at);
+  }
+
+  /** The row of a piece's views, beside the one held. */
+  function offer(piece: Piece, button: HTMLElement) {
+    closeViews();
+    views = h(
+      "div",
+      { className: "views-popup" },
+      ...piece.views.map(([view, url]) => {
+        const image = picture(url, view);
+        return h("button", {
+          className: "art",
+          onclick: () => {
+            closeViews();
+            void put(t(piece.name), () => read(url));
+          },
+        }, image);
+      }),
+    );
+    document.body.append(views);
+    const box = button.getBoundingClientRect();
+    views.style.left = `${Math.max(4, Math.min(box.left, innerWidth - views.offsetWidth - 8))}px`;
+    views.style.top = `${Math.max(4, box.top - views.offsetHeight - 4)}px`;
+  }
+
+  function item(name: string, url: string, source: () => Promise<string>, more?: { piece?: Piece; remove?: () => void }) {
+    const scene = more?.piece?.category === "scenes";
+    const button = h("button", { className: "art", title: name }, picture(url, name));
+    const several = (more?.piece?.views.length ?? 0) > 1;
+    button.classList.toggle("several", several);
     // Pointer events rather than drag and drop, which the Windows web view keeps for files.
     button.addEventListener("pointerdown", (down) => {
       if (down.button !== 0) return;
       button.setPointerCapture(down.pointerId);
+      let held = false;
+      const timer = several
+        ? setTimeout(() => {
+            held = true;
+            offer(more!.piece!, button);
+          }, HOLD)
+        : undefined;
       button.addEventListener(
         "pointerup",
         (up) => {
+          clearTimeout(timer);
+          if (held) return;
           const over = document.elementFromPoint(up.clientX, up.clientY);
-          if (over && button.contains(over)) place(svg, name);
-          else if (over && stage.contains(over)) place(svg, name, { x: up.clientX, y: up.clientY });
+          if (over && button.contains(over)) void put(name, source, undefined, scene);
+          else if (over && stage.contains(over)) void put(name, source, { x: up.clientX, y: up.clientY }, scene);
         },
         { once: true },
       );
+      button.addEventListener("pointercancel", () => clearTimeout(timer), { once: true });
     });
-    if (remove) {
+    const remove = more?.remove;
+    if (remove || several) {
       button.addEventListener("contextmenu", (e) => {
         e.preventDefault();
-        popup(e.clientX, e.clientY, [[t("Remove from library"), remove]]);
+        if (remove) popup(e.clientX, e.clientY, [[t("Remove from library"), remove]]);
+        else offer(more!.piece!, button);
       });
     }
     return button;
   }
 
   function show() {
+    // Only categories that have something in them.
+    chips.replaceChildren(
+      ...all
+        .filter(([id]) => id === "" || id === "mine" || PIECES.some((p) => p.category === id))
+        .map(([id, name]) => {
+          const b = h("button", { textContent: name, onclick: () => choose(id) });
+          b.setAttribute("aria-pressed", String(id === chosen));
+          return b;
+        }),
+    );
+    const words = search.value.trim().toLowerCase();
+    const matches = (name: string) => name.toLowerCase().includes(words);
     const mine = savedArt();
-    list.replaceChildren(
-      ...mine.map((art, i) =>
-        item(art.name, art.svg, () => {
-          keepArt(mine.filter((_, j) => j !== i));
-          show();
+    const own = chosen === "" || chosen === "mine" ? mine.filter((art) => matches(art.name)) : [];
+    grid.replaceChildren(
+      ...own.map((art) =>
+        item(art.name, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(art.svg)}`, () => Promise.resolve(art.svg), {
+          remove: () => {
+            keepArt(mine.filter((other) => other !== art));
+            show();
+          },
         }),
       ),
-      ...ART.map((art) => item(t(art.name), svgOf(art))),
+      ...PIECES.filter((p) => (chosen === "" || chosen === p.category) && matches(t(p.name))).map((p) =>
+        item(t(p.name), p.views[0][1], () => read(p.views[0][1]), { piece: p }),
+      ),
     );
   }
   show();
+  void refresh().then(() => {
+    if (PIECES.length > Object.keys(STARTER).length) fetching.textContent = t("Update clipart");
+    show();
+  });
   /** Adds a piece of the person's own. */
   return (name: string, svg: string) => {
     keepArt([{ name, svg }, ...savedArt()]);

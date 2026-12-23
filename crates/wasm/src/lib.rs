@@ -604,6 +604,15 @@ impl Engine {
         }
     }
 
+    /// The parent colors of what is selected, as JSON, for the recoloring swatches.
+    pub fn colors(&self, id: u32) -> Result<String, JsError> {
+        let colors = self
+            .sessions
+            .get(&id)
+            .map_or_else(Vec::new, Session::colors);
+        serde_json::to_string(&colors).map_err(error)
+    }
+
     /// CSS for the first selected object.
     pub fn selection_css(&self, id: u32) -> String {
         self.sessions

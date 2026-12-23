@@ -1108,3 +1108,53 @@ fn a_colouring_page_is_black_outlines_on_white() {
     let style = s.document().node(body).and_then(|n| n.style()).unwrap();
     assert_ne!(style.fill, white);
 }
+
+#[test]
+fn recoloring_keeps_shades_and_can_be_reset() {
+    use flare_model::{Color, Paint, hsl};
+    let mut s = session();
+    let fill = |s: &mut Session, color: [u8; 4]| {
+        s.run(Command::SetFill {
+            paint: Some(Paint::solid(Color(color))),
+        });
+    };
+    let pink = [255, 111, 168, 255];
+    let dress = draw(&mut s, Tool::Rect, (10.0, 10.0), (100.0, 100.0));
+    fill(&mut s, pink);
+    let fold = draw(&mut s, Tool::Rect, (40.0, 40.0), (60.0, 90.0));
+    fill(&mut s, [200, 60, 120, 255]);
+    let bow = draw(&mut s, Tool::Rect, (200.0, 200.0), (230.0, 220.0));
+    fill(&mut s, pink);
+    let color = |s: &Session, id| match s.document().node(id).and_then(|n| n.style()) {
+        Some(style) => match style.fill {
+            Some(Paint::Solid { color }) => color,
+            _ => Color::CLEAR,
+        },
+        None => Color::CLEAR,
+    };
+    s.run(Command::SelectAll);
+    assert_eq!(s.colors(), vec![Color(pink)]);
+    let blue = Color([60, 130, 230, 255]);
+
+    // One item only: the dress and the fold on it, not the bow elsewhere.
+    s.run(Command::RecolorAt {
+        x: 20.0,
+        y: 20.0,
+        to: blue,
+    });
+    assert_eq!(color(&s, dress), blue);
+    assert!(hsl(color(&s, fold)).l < hsl(blue).l);
+    assert_eq!(color(&s, bow), Color(pink));
+
+    s.run(Command::ResetColors);
+    assert_eq!(color(&s, dress), Color(pink));
+    s.run(Command::Recolor {
+        from: Color(pink),
+        to: blue,
+    });
+    assert_eq!(color(&s, bow), blue);
+    s.run(Command::RemoveColors);
+    assert_eq!(color(&s, dress), Color::WHITE);
+    s.run(Command::ResetColors);
+    assert_eq!(color(&s, dress), Color(pink));
+}
