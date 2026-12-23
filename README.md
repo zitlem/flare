@@ -92,7 +92,10 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 | Nudge | Arrow keys, with Shift for 10 pixels |
 
 Other shortcuts are shown in the menus and can be changed in View > Menu Shortcuts. View > Panels
-reorders, hides and moves the side panels; drag their edge to resize them. 100% means one drawing pixel is one screen point.
+reorders, hides and moves the side panels; drag their edge to resize them. The buttons above them float
+the panels over the drawing or show them as tabs, and clicking a heading closes its section.
+File > Save As saves the editable drawing or a picture copy, and Modify > Make Colouring Page makes
+an outline copy to colour in. 100% means one drawing pixel is one screen point.
 
 ## Limits
 
