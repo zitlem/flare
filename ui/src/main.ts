@@ -435,6 +435,19 @@ async function openPath(file: Files.Chosen) {
   }
 }
 
+/** Opens dropped files, each in its own tab. A drop says only their names, not where they
+ * are, so saving one asks where to put it. */
+async function openDropped(files: File[]) {
+  for (const file of files) {
+    try {
+      const { warnings } = await openBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+      if (warnings.length) await choose(file.name, warnings.join("\n\n"), ["OK"]);
+    } catch (error) {
+      await choose("Could not open", `${file.name}\n${String(error)}`, ["OK"]);
+    }
+  }
+}
+
 async function openFiles() {
   for (const file of await Files.pickOpen()) await openPath(file);
 }
@@ -1011,14 +1024,26 @@ for (const type of ["copy", "cut", "paste"] as const) {
   });
 }
 
+// A file dropped on the tabs, or with nothing open, is opened; on a drawing it is placed in it.
+const tabStrip = element("tabs");
+const opens = (event: DragEvent) => !current() || (event.target instanceof Node && tabStrip.contains(event.target));
+const marksTabs = (event: DragEvent | null) =>
+  tabStrip.classList.toggle("dropping", event !== null && tabStrip.contains(event.target as Node));
+
 addEventListener("dragover", (event) => {
-  if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+  if (!event.dataTransfer?.types.includes("Files")) return;
+  event.preventDefault();
+  marksTabs(event);
+});
+addEventListener("dragleave", (event) => {
+  if (!event.relatedTarget) marksTabs(null);
 });
 addEventListener("drop", (event) => {
+  marksTabs(null);
   const files = [...(event.dataTransfer?.files ?? [])];
   if (!files.length) return;
   event.preventDefault();
-  void placeFiles(files);
+  void (opens(event) ? openDropped(files) : placeFiles(files)).catch(report);
 });
 
 new ResizeObserver(() => {
