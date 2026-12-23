@@ -307,18 +307,22 @@ impl<'a> Import<'a> {
                     break;
                 }
                 // Only a slice has a number of its own.
-                let name = if element.text("MSN").is_some() {
-                    slices += 1;
-                    format!("Slice {slices}")
-                } else {
+                let hotspot = element.text("MSN").is_none();
+                let name = if hotspot {
                     hotspots += 1;
                     format!("Hotspot {hotspots}")
+                } else {
+                    slices += 1;
+                    format!("Slice {slices}")
                 };
                 self.document.slices.push(Slice {
                     name,
                     area: Rect::new(left, top, right, bottom).abs(),
                     link: String::new(),
                     optimize: None,
+                    hotspot,
+                    alt: String::new(),
+                    target: String::new(),
                 });
                 self.warn("links of hotspots and slices (set them again)");
             }

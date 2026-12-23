@@ -37,6 +37,27 @@ pub struct SelectionInfo {
     pub painting_mask: bool,
 }
 
+/// A slice or hotspot as the panel lists it.
+#[derive(Debug, Clone, Serialize)]
+pub struct SliceRow {
+    /// Its name.
+    pub name: String,
+    /// Width in pixels.
+    pub width: f64,
+    /// Height in pixels.
+    pub height: f64,
+    /// Where it leads.
+    pub link: String,
+    /// Words for those who cannot see it.
+    pub alt: String,
+    /// Where the link opens.
+    pub target: String,
+    /// Clicked only, not cut.
+    pub hotspot: bool,
+    /// Its own export settings.
+    pub optimize: Option<flare_model::Optimize>,
+}
+
 /// A line of the layer list.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,7 +153,7 @@ pub struct State {
     /// Lines around the selected pixels, in document coordinates.
     pub ants: Vec<Vec<f64>>,
     /// Name, width and height of each slice.
-    pub slices: Vec<(String, f64, f64, String, Option<flare_model::Optimize>)>,
+    pub slices: Vec<SliceRow>,
     pub measures: Vec<Measure>,
 }
 
@@ -384,14 +405,15 @@ impl Session {
                 .document
                 .slices
                 .iter()
-                .map(|s| {
-                    (
-                        s.name.clone(),
-                        s.area.width(),
-                        s.area.height(),
-                        s.link.clone(),
-                        s.optimize.clone(),
-                    )
+                .map(|s| SliceRow {
+                    name: s.name.clone(),
+                    width: s.area.width(),
+                    height: s.area.height(),
+                    link: s.link.clone(),
+                    alt: s.alt.clone(),
+                    target: s.target.clone(),
+                    hotspot: s.hotspot,
+                    optimize: s.optimize.clone(),
                 })
                 .collect(),
             measures: self.measures(),

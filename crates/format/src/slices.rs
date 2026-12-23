@@ -1,7 +1,7 @@
 //! Slices as a web page: an HTML table that puts the whole page back together, or one sprite
 //! sheet with the CSS that shows each slice from it.
 
-use crate::prototype::{escape, pages, target};
+use crate::prototype::{area_link, escape, pages, target};
 use crate::{Error, File, Pixels};
 use flare_model::kurbo::Rect;
 use flare_model::{Document, Optimize, Slice};
@@ -52,6 +52,7 @@ fn areas(document: &Document) -> Vec<(usize, Rect)> {
         .slices
         .iter()
         .enumerate()
+        .filter(|(_, s)| !s.hotspot)
         .filter_map(|(i, s)| {
             let a = s.area.intersect(canvas).round();
             (a.width() >= 1.0 && a.height() >= 1.0).then_some((i, a))
@@ -171,7 +172,8 @@ pub fn html_table(
         "<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n\
          <style>\nbody {{ margin: 0; }}\ntable {{ border-collapse: collapse; table-layout: fixed; \
          width: {width}px; height: {height}px; }}\ntd {{ padding: 0; line-height: 0; }}\n\
-         img {{ display: block; border: 0; }}\n</style>\n</head>\n<body>\n<table>\n<colgroup>\n",
+         img {{ display: block; border: 0; }}\n.page {{ position: relative; width: {width}px; }}\n\
+         .page > a {{ position: absolute; }}\n</style>\n</head>\n<body>\n<div class=\"page\">\n<table>\n<colgroup>\n",
         escape(&document.page_name),
     );
     for pair in xs.windows(2) {
@@ -204,10 +206,21 @@ pub fn html_table(
                 "<img src=\"{file}\" width=\"{}\" height=\"{}\" alt=\"{}\">",
                 area.width(),
                 area.height(),
-                escape(slice.map_or("", |s| s.name.as_str())),
+                escape(slice.map_or("", |s| if s.alt.is_empty() {
+                    s.name.as_str()
+                } else {
+                    s.alt.as_str()
+                })),
             );
-            if let Some(to) = slice.and_then(|s| link(document, s)) {
-                cell = format!("<a href=\"{}\">{cell}</a>", escape(&to));
+            if let Some((to, opens)) =
+                slice.and_then(|s| Some((link(document, s)?, s.target.as_str())))
+            {
+                let opens = if opens.is_empty() {
+                    String::new()
+                } else {
+                    format!(" target=\"{}\" rel=\"noopener\"", escape(opens))
+                };
+                cell = format!("<a href=\"{}\"{opens}>{cell}</a>", escape(&to));
             }
             let mut span = String::new();
             if piece.across > 1 {
@@ -220,7 +233,25 @@ pub fn html_table(
         }
         html.push_str("</tr>\n");
     }
-    html.push_str("</table>\n</body>\n</html>\n");
+    html.push_str("</table>\n");
+    // Hotspots lie over the table without cutting it.
+    for spot in document.slices.iter().filter(|s| s.hotspot) {
+        if let Some(to) = link(document, spot) {
+            let _ = writeln!(
+                html,
+                "{}",
+                area_link(
+                    &to,
+                    &spot.name,
+                    &spot.alt,
+                    &spot.target,
+                    spot.area.intersect(document.canvas()),
+                    (width, height),
+                )
+            );
+        }
+    }
+    html.push_str("</div>\n</body>\n</html>\n");
     files.insert(0, ("index.html".into(), html.into_bytes()));
     Ok(files)
 }
@@ -337,6 +368,9 @@ mod tests {
                 area,
                 link: link.into(),
                 optimize: None,
+                hotspot: false,
+                alt: String::new(),
+                target: String::new(),
             });
         }
         d

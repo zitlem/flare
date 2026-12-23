@@ -54,6 +54,32 @@ pub(crate) fn target(link: &str, pages: &[(usize, String, String)]) -> Option<St
     }
 }
 
+/// An invisible link over part of the page. Percentages keep it in place when the picture is
+/// shrunk.
+pub(crate) fn area_link(
+    to: &str,
+    title: &str,
+    alt: &str,
+    opens: &str,
+    area: flare_model::kurbo::Rect,
+    (w, h): (f64, f64),
+) -> String {
+    let mut extra = String::new();
+    if !opens.is_empty() {
+        let _ = write!(extra, " target=\"{}\" rel=\"noopener\"", escape(opens));
+    }
+    let label = if alt.is_empty() { title } else { alt };
+    format!(
+        "<a href=\"{}\" title=\"{}\"{extra} style=\"left:{:.3}%;top:{:.3}%;width:{:.3}%;height:{:.3}%\"></a>",
+        escape(to),
+        escape(label),
+        area.x0 / w * 100.0,
+        area.y0 / h * 100.0,
+        area.width() / w * 100.0,
+        area.height() / h * 100.0,
+    )
+}
+
 /// The pages that become files: number, name and file name without ending. Symbols and the
 /// master page are not pages of the prototype.
 pub(crate) fn pages(document: &Document) -> Vec<(usize, String, String)> {
@@ -115,21 +141,15 @@ pub fn prototype(
             escape(name),
         );
         for Slice {
-            name, area, link, ..
+            area,
+            link,
+            alt,
+            target: opens,
+            ..
         } in &page.slices
         {
             if let Some(to) = target(link, &pages) {
-                // Percentages keep the areas in place when the picture is shrunk.
-                let _ = writeln!(
-                    html,
-                    "<a href=\"{}\" title=\"{}\" style=\"left:{:.3}%;top:{:.3}%;width:{:.3}%;height:{:.3}%\"></a>",
-                    escape(&to),
-                    escape(name),
-                    area.x0 / w * 100.0,
-                    area.y0 / h * 100.0,
-                    area.width() / w * 100.0,
-                    area.height() / h * 100.0,
-                );
+                let _ = writeln!(html, "{}", area_link(&to, name, alt, opens, *area, (w, h)));
             }
         }
         html.push_str("</div>\n</body>\n</html>\n");
@@ -160,6 +180,9 @@ mod tests {
                 area: Rect::new(20.0, 10.0, 60.0, 30.0),
                 link: link.into(),
                 optimize: None,
+                hotspot: false,
+                alt: String::new(),
+                target: String::new(),
             });
         }
         let blank = |d: &Document| {

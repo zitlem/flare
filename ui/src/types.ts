@@ -93,6 +93,17 @@ export type LayerRow = {
   color: Color | null;
 };
 
+export type SliceRow = {
+  name: string;
+  width: number;
+  height: number;
+  link: string;
+  alt: string;
+  target: string;
+  hotspot: boolean;
+  optimize: Optimize | null;
+};
+
 export type State = {
   tool: string;
   revision: number;
@@ -134,7 +145,7 @@ export type State = {
   heal: boolean;
   pixelSelection: boolean;
   ants: number[][];
-  slices: [string, number, number, string, Optimize | null][];
+  slices: SliceRow[];
   measures: { from: [number, number]; to: [number, number]; value: number }[];
 };
 

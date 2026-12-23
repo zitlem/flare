@@ -530,18 +530,21 @@ async function exportSlices() {
   editor?.finish();
   await needFonts(doc);
   // Settings kept in the dialog are in the drawing before the command is answered.
-  const stored = slices.map((s) => s[4]);
+  // Hotspots are only clicked, so they are not written as pictures.
+  const rows = slices.map((s, index) => ({ ...s, index })).filter((s) => !s.hotspot);
+  if (!rows.length) return void choose("Export slices", "There are only hotspots here.", ["OK"]);
+  const stored = rows.map((s) => s.optimize);
   let shown = 0;
   const answer = await askExport(
     FORMATS.filter(([f]) => f !== "svg"),
-    (options, scale) => core.call<Uint8Array>("export_slice", [doc.id, shown, JSON.stringify(options), scale]),
+    (options, scale) => core.call<Uint8Array>("export_slice", [doc.id, rows[shown].index, JSON.stringify(options), scale]),
     stored[0] ?? undefined,
     {
-      names: slices.map((s) => s[0]),
+      names: rows.map((s) => s.name),
       stored: (i) => stored[i],
       store: (i, optimize) => {
         stored[i] = optimize;
-        void run({ cmd: "optimizeSlice", index: i, optimize });
+        void run({ cmd: "optimizeSlice", index: rows[i].index, optimize });
       },
       show: (i) => (shown = i),
     },
@@ -551,13 +554,13 @@ async function exportSlices() {
   if (!folder) return;
   const { options, scale } = answer;
   try {
-    for (const [index, [name]] of slices.entries()) {
-      const chosen = stored[index] ?? options;
+    for (const [i, { index, name }] of rows.entries()) {
+      const chosen = stored[i] ?? options;
       const bytes = await core.call<Uint8Array>("export_slice", [doc.id, index, JSON.stringify(chosen), scale]);
       const suffix = scale === 1 ? "" : `@${scale}x`;
       await Files.writeInFolder(folder.path, `${name}${suffix}.${extensionOf(chosen.format)}`, bytes);
     }
-    status.textContent = `Exported ${slices.length} slices to ${folder.name}`;
+    status.textContent = `Exported ${rows.length} slices to ${folder.name}`;
   } catch (error) {
     await choose("Could not export", String(error), ["OK"]);
   }
@@ -817,6 +820,8 @@ const commands: Record<string, () => void> = {
   },
   export: () => void exportPicture().catch(report),
   "export-slices": () => void exportSlices().catch(report),
+  "add-hotspot": command({ cmd: "sliceSelection", hotspot: true }),
+  "add-slice": command({ cmd: "sliceSelection", hotspot: false }),
   "export-table": () => void exportWebSlices("table").catch(report),
   "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),

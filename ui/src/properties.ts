@@ -470,15 +470,23 @@ function nineSlice(nine: [number, number, number, number], run: Run): HTMLElemen
 function sliceList(state: State, run: Run): HTMLElement {
   const box = h("section", {}, h("h3", {}, "Slices"));
   if (!state.slices.length) box.append(h("span", {}, "Drag on the canvas to make one."));
-  state.slices.forEach(([name, width, height, link], index) => {
+  state.slices.forEach(({ name, width, height, link, alt, target: opens, hotspot }, index) => {
     const field = h("input", { type: "text", value: name, size: 10 });
     field.addEventListener("change", () => run({ cmd: "renameSlice", index, name: field.value.trim() }));
-    box.append(row(field, h("span", {}, `${width}×${height}`), button("×", "Delete slice", () => run({ cmd: "deleteSlice", index }))));
+    box.append(row(field, h("span", {}, `${width}×${height}`), button("×", "Delete", () => run({ cmd: "deleteSlice", index }))));
+    const text = (value: string, placeholder: string, key: "link" | "alt" | "target") => {
+      const input = h("input", { type: "text", value, placeholder });
+      input.addEventListener("change", () => run({ cmd: "linkSlice", index, [key]: input.value }));
+      return input;
+    };
     // Page names are offered; any web address can be typed.
-    const target = h("input", { type: "text", value: link, placeholder: "Link: page name or https://…" });
-    target.setAttribute("list", "page-names");
-    target.addEventListener("change", () => run({ cmd: "linkSlice", index, link: target.value }));
-    box.append(row(target));
+    const to = text(link, "Link: page name or https://…", "link");
+    to.setAttribute("list", "page-names");
+    box.append(
+      row(to),
+      row(text(alt, "Alternate text", "alt"), text(opens, "Target, e.g. _blank", "target")),
+      row(check("Hotspot (no cut)", hotspot, (value) => run({ cmd: "linkSlice", index, hotspot: value }))),
+    );
   });
   const names = state.pages.map((p) => h("option", { value: p.replace(/^◇ | ★$/g, "") }));
   box.append(h("datalist", { id: "page-names" }, ...names));

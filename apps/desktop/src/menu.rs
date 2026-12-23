@@ -66,6 +66,12 @@ const MODIFY: &[Line] = &[
     Some(("intersect", "Intersect", "CmdOrCtrl+Alt+I")),
     Some(("exclude", "Exclude", "CmdOrCtrl+Alt+X")),
     Some(("make-mask", "Mask with Front Object", "CmdOrCtrl+Alt+M")),
+    Some((
+        "add-hotspot",
+        "Add Hotspot from Selection",
+        "CmdOrCtrl+Shift+U",
+    )),
+    Some(("add-slice", "Add Slice from Selection", "CmdOrCtrl+Shift+J")),
     Some(("make-symbol", "Make Symbol…", "")),
     Some(("place-symbol", "Place Symbol…", "")),
     Some(("add-mask", "Add Bitmap Mask", "")),

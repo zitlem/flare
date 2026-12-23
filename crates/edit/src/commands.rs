@@ -100,14 +100,21 @@ pub enum Command {
         x1: f64,
         y1: f64,
     },
+    /// A hotspot or slice the size of the selection.
+    SliceSelection {
+        hotspot: bool,
+    },
     RenameSlice {
         index: usize,
         name: String,
     },
-    /// Where a slice leads in an HTML prototype.
+    /// Where a slice or hotspot leads when exported for the web, and how.
     LinkSlice {
         index: usize,
-        link: String,
+        link: Option<String>,
+        alt: Option<String>,
+        target: Option<String>,
+        hotspot: Option<bool>,
     },
     DeleteSlice {
         index: usize,
@@ -497,6 +504,9 @@ impl Session {
                     area,
                     link: String::new(),
                     optimize: None,
+                    hotspot: false,
+                    alt: String::new(),
+                    target: String::new(),
                 });
                 true
             }),
@@ -508,14 +518,48 @@ impl Session {
                     .filter(|_| !name.is_empty());
                 slice.map(|slice| slice.name = name).is_some()
             }),
-            Command::LinkSlice { index, link } => self.edit("Link slice", |s| {
-                let slice = s.document.slices.get_mut(index);
-                let link = link.trim().to_string();
-                slice
-                    .filter(|slice| slice.link != link)
-                    .map(|slice| slice.link = link)
-                    .is_some()
+            Command::LinkSlice {
+                index,
+                link,
+                alt,
+                target,
+                hotspot,
+            } => self.edit("Link slice", |s| {
+                let Some(slice) = s.document.slices.get_mut(index) else {
+                    return false;
+                };
+                let before = slice.clone();
+                let tidy = |v: String| v.trim().chars().take(2000).collect::<String>();
+                slice.link = link.map_or(before.link.clone(), tidy);
+                slice.alt = alt.map_or(before.alt.clone(), tidy);
+                slice.target = target.map_or(before.target.clone(), tidy);
+                slice.hotspot = hotspot.unwrap_or(slice.hotspot);
+                *slice != before
             }),
+            Command::SliceSelection { hotspot } => {
+                let bounds = self.selection_bounds();
+                self.edit("Add slice", |s| {
+                    let Some(area) = bounds.map(|b| b.intersect(s.document.canvas()).round())
+                    else {
+                        return false;
+                    };
+                    if area.width() < 1.0 || area.height() < 1.0 {
+                        return false;
+                    }
+                    let kind = if hotspot { "hotspot" } else { "slice" };
+                    let name = format!("{kind}-{}", s.document.slices.len() + 1);
+                    s.document.slices.push(Slice {
+                        name,
+                        area,
+                        link: String::new(),
+                        optimize: None,
+                        hotspot,
+                        alt: String::new(),
+                        target: String::new(),
+                    });
+                    true
+                });
+            }
             Command::OptimizeSlice { index, optimize } => {
                 self.edit("Slice export settings", |s| {
                     s.document.slices.get_mut(index).is_some_and(|slice| {

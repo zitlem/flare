@@ -54,7 +54,8 @@ pub struct Guide {
     pub position: f64,
 }
 
-/// A named part of the canvas that is exported as its own picture.
+/// A named part of the canvas that is exported as its own picture, or, as a hotspot, only
+/// clicked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Slice {
     /// Its file name, without the ending.
@@ -67,6 +68,15 @@ pub struct Slice {
     /// Its own export settings; the ones chosen at export time if absent.
     #[serde(default)]
     pub optimize: Option<Optimize>,
+    /// An area to click that does not cut the picture.
+    #[serde(default)]
+    pub hotspot: bool,
+    /// Words for people who cannot see the picture.
+    #[serde(default)]
+    pub alt: String,
+    /// Where the link opens, such as "_blank".
+    #[serde(default)]
+    pub target: String,
 }
 
 /// The bytes of a placed picture, exactly as they were imported.

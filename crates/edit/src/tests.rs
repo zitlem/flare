@@ -847,3 +847,27 @@ fn the_wand_selects_in_a_placed_picture_and_delete_only_masks_it() {
     s.run(Command::Undo);
     assert!(s.document().node(id).unwrap().mask.is_none());
 }
+
+#[test]
+fn a_hotspot_takes_the_selection_and_keeps_its_link() {
+    let mut s = Session::new(flare_model::Document::new(100.0, 100.0));
+    s.run(Command::SetTool { tool: Tool::Rect });
+    s.pointer_down(Point::new(10.0, 10.0), Modifiers::default(), 1.0);
+    s.pointer_move(Point::new(40.0, 30.0), Modifiers::default(), 1.0);
+    s.pointer_up(Point::new(40.0, 30.0), Modifiers::default(), 1.0);
+    s.run(Command::SliceSelection { hotspot: true });
+    s.run(Command::LinkSlice {
+        index: 0,
+        link: Some(" https://example.com ".into()),
+        alt: Some("Home".into()),
+        target: None,
+        hotspot: None,
+    });
+    let slice = &s.document().slices[0];
+    assert!(slice.hotspot);
+    assert_eq!(
+        (slice.link.as_str(), slice.alt.as_str()),
+        ("https://example.com", "Home")
+    );
+    assert_eq!(slice.area.width(), 30.0);
+}
