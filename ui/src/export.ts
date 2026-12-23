@@ -1,66 +1,209 @@
-// The export dialog: format, scale and quality, with a picture of the result and its size.
+// The export dialog: settings, and one, two or four views of the result with their file sizes.
+// The view that is selected is the one exported.
 
+import { hex, parse } from "./color";
 import { h, select } from "./dom";
+import type { Optimize } from "./types";
 
-export type Exported = { extension: string; scale: number; quality: number; bytes: Uint8Array };
+export type Exported = { options: Optimize; scale: number; bytes: Uint8Array };
 
-type Make = (format: string, scale: number, quality: number) => Promise<Uint8Array>;
+type Make = (options: Optimize, scale: number) => Promise<Uint8Array>;
+
+export const defaults = (): Optimize => ({
+  format: "png",
+  quality: 90,
+  colors: 256,
+  dither: 1,
+  transparency: "alpha",
+  matte: [255, 255, 255, 255],
+});
 
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export function askExport(formats: [string, string][], make: Make): Promise<Exported | null> {
-  const format = select(formats, formats[0][0], () => void update());
-  const scale = h("input", { type: "number", value: "1", min: "0.1", max: "10", step: "any" });
-  const quality = h("input", { type: "number", value: "90", min: "1", max: "100" });
-  const size = h("span", {}, "…");
-  const preview = h("canvas", { className: "preview" });
-  let latest: Exported | null = null;
-  let turn = 0;
+export const extensionOf = (format: string) => (format === "png8" ? "png" : format === "agif" ? "gif" : format);
 
-  async function update() {
-    const extension = format.value;
+/** What the four views start as, beside the first. */
+const PRESETS: Partial<Optimize>[] = [
+  {},
+  { format: "png8", colors: 256 },
+  { format: "jpg", quality: 80 },
+  { format: "gif", colors: 128 },
+];
+
+type Pane = {
+  options: Optimize;
+  box: HTMLElement;
+  canvas: HTMLCanvasElement;
+  size: HTMLElement;
+  latest: Exported | null;
+  turn: number;
+};
+
+export type Slices = {
+  names: string[];
+  /** The settings stored with a slice. */
+  stored: (index: number) => Optimize | null;
+  /** Stores or clears a slice's settings. */
+  store: (index: number, options: Optimize | null) => void;
+  /** Which slice the views show. */
+  show: (index: number) => void;
+};
+
+export function askExport(
+  formats: [string, string][],
+  make: Make,
+  initial: Optimize = defaults(),
+  slices?: Slices,
+): Promise<Exported | null> {
+  const scale = h("input", { type: "number", value: "1", min: "0.1", max: "10", step: "any" });
+  const views = h("div", { className: "views" });
+  const controls = h("div", {});
+  const panes: Pane[] = [];
+  let selected = 0;
+
+  const scaleNow = () => Math.min(10, Math.max(0.1, Number(scale.value) || 1));
+
+  async function update(pane: Pane) {
+    const options = { ...pane.options };
     // SVG has no pixels to multiply.
-    const k = extension === "svg" ? 1 : Math.min(10, Math.max(0.1, Number(scale.value) || 1));
-    const q = Math.round(Math.min(100, Math.max(1, Number(quality.value) || 90)));
-    const mine = ++turn;
-    size.textContent = "…";
-    latest = null;
+    const k = options.format === "svg" ? 1 : scaleNow();
+    const mine = ++pane.turn;
+    pane.size.textContent = "…";
+    pane.latest = null;
+    const name = formats.find(([f]) => f === options.format)?.[1] ?? options.format;
     try {
-      const bytes = await make(extension, k, q);
-      if (mine !== turn) return;
-      latest = { extension, scale: k, quality: q, bytes };
-      size.textContent = fileSize(bytes.length);
-      preview.hidden = extension === "svg";
-      if (preview.hidden) return;
+      const bytes = await make(options, k);
+      if (mine !== pane.turn) return;
+      pane.latest = { options, scale: k, bytes };
+      pane.size.textContent = `${name} · ${fileSize(bytes.length)}`;
+      pane.canvas.hidden = options.format === "svg";
+      if (pane.canvas.hidden) return;
       const picture = await createImageBitmap(new Blob([bytes as BlobPart]));
-      if (mine !== turn) return;
-      preview.width = picture.width;
-      preview.height = picture.height;
-      preview.getContext("2d")!.drawImage(picture, 0, 0);
-      size.textContent += ` · ${picture.width} × ${picture.height}`;
+      if (mine !== pane.turn) return;
+      pane.canvas.width = picture.width;
+      pane.canvas.height = picture.height;
+      pane.canvas.getContext("2d")!.drawImage(picture, 0, 0);
+      pane.size.textContent += ` · ${picture.width} × ${picture.height}`;
     } catch (error) {
-      if (mine === turn) size.textContent = String(error);
+      if (mine === pane.turn) pane.size.textContent = String(error);
     }
   }
-  scale.addEventListener("change", () => void update());
-  quality.addEventListener("change", () => void update());
 
   const field = (label: string, input: Node) => h("label", { className: "field" }, h("span", {}, label), input);
+
+  function showControls() {
+    const pane = panes[selected];
+    const o = pane.options;
+    const set = (change: Partial<Optimize>) => {
+      Object.assign(pane.options, change);
+      showControls();
+      void update(pane);
+    };
+    const number = (value: number, min: number, max: number, apply: (v: number) => void) => {
+      const input = h("input", { type: "number", value: String(value), min: String(min), max: String(max) });
+      input.addEventListener("change", () => apply(Math.min(max, Math.max(min, Math.round(Number(input.value) || min)))));
+      return input;
+    };
+    const palette = ["png8", "gif", "agif"].includes(o.format);
+    const matte = h("input", { type: "color", value: hex(o.matte) });
+    matte.addEventListener("change", () => set({ matte: parse(matte.value, 255)! }));
+    const transparency: [string, string][] = [["none", "None (use matte)"], ["index", "On or off"], ["alpha", "Partial"]];
+    const children: (Node | false)[] = [
+      field("Format", select(formats, o.format, (format) => set({ format }))),
+      o.format === "jpg" && field("JPEG quality", number(o.quality, 1, 100, (quality) => set({ quality }))),
+      palette && field("Colors", number(o.colors, 2, 256, (colors) => set({ colors }))),
+      palette && field("Dither %", number(Math.round(o.dither * 100), 0, 100, (v) => set({ dither: v / 100 }))),
+      (palette || o.format === "png" || o.format === "webp") &&
+        field(
+          "Transparency",
+          select(
+            o.format === "gif" || o.format === "agif" ? transparency.slice(0, 2) : transparency,
+            o.transparency === "alpha" && (o.format === "gif" || o.format === "agif") ? "index" : o.transparency,
+            (v) => set({ transparency: v as Optimize["transparency"] }),
+          ),
+        ),
+      o.format !== "svg" && field("Matte", matte),
+    ];
+    controls.replaceChildren(...(children.filter(Boolean) as Node[]));
+  }
+
+  function choose(index: number) {
+    selected = index;
+    panes.forEach((p, i) => p.box.setAttribute("aria-selected", String(i === index)));
+    showControls();
+  }
+
+  function setViews(count: number) {
+    while (panes.length < count) {
+      const canvas = h("canvas", { className: "preview" });
+      const size = h("span", {}, "…");
+      const box = h("div", { className: "pane" }, canvas, size);
+      const index = panes.length;
+      box.addEventListener("click", () => choose(index));
+      const options = { ...initial, ...PRESETS[index] };
+      // Offer only formats this export allows.
+      if (!formats.some(([f]) => f === options.format)) options.format = initial.format;
+      panes.push({ options, box, canvas, size, latest: null, turn: 0 });
+      void update(panes[index]);
+    }
+    views.replaceChildren(...panes.slice(0, count).map((p) => p.box));
+    views.dataset.count = String(count);
+    choose(Math.min(selected, count - 1));
+  }
+
+  scale.addEventListener("change", () => panes.forEach((p) => void update(p)));
+
+  const sliceControls: Node[] = [];
+  if (slices) {
+    let index = 0;
+    const note = h("span", {});
+    const describe = () => (note.textContent = slices.stored(index) ? "This slice has its own settings." : "");
+    const which = select(
+      slices.names.map((n, i) => [String(i), n] as [string, string]),
+      "0",
+      (value) => {
+        index = Number(value);
+        slices.show(index);
+        const stored = slices.stored(index);
+        if (stored) Object.assign(panes[selected].options, stored);
+        describe();
+        showControls();
+        panes.forEach((p) => void update(p));
+      },
+    );
+    const keep = h("button", { type: "button", textContent: "Keep for this slice" });
+    keep.onclick = () => {
+      slices.store(index, { ...panes[selected].options });
+      note.textContent = "This slice has its own settings.";
+    };
+    const clear = h("button", { type: "button", textContent: "Clear" });
+    clear.onclick = () => {
+      slices.store(index, null);
+      note.textContent = "";
+    };
+    describe();
+    sliceControls.push(field("Slice", which), h("div", { className: "row" }, keep, clear), note);
+  }
+
+  const count = select(
+    [["1", "1 view"], ["2", "2 views"], ["4", "4 views"]],
+    "1",
+    (value) => setViews(Number(value)),
+  );
   const dialog = h(
     "dialog",
-    {},
+    { className: "export" },
     h(
       "form",
       { method: "dialog" },
-      h("h3", {}, "Export"),
-      preview,
-      field("Format", format),
+      h("div", { className: "row" }, h("h3", {}, "Export"), count),
+      views,
+      ...sliceControls,
+      controls,
       field("Scale", scale),
-      field("JPEG quality", quality),
-      field("File", size),
       h(
         "div",
         { className: "row end" },
@@ -69,13 +212,14 @@ export function askExport(formats: [string, string][], make: Make): Promise<Expo
       ),
     ),
   );
+  if (slices) slices.show(0);
+  setViews(1);
   document.body.append(dialog);
   dialog.showModal();
-  void update();
   return new Promise((resolve) => {
     dialog.addEventListener("close", () => {
       dialog.remove();
-      resolve(dialog.returnValue === "ok" ? latest : null);
+      resolve(dialog.returnValue === "ok" ? panes[selected].latest : null);
     });
   });
 }

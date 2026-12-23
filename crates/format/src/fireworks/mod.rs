@@ -318,6 +318,7 @@ impl<'a> Import<'a> {
                     name,
                     area: Rect::new(left, top, right, bottom).abs(),
                     link: String::new(),
+                    optimize: None,
                 });
                 self.warn("links of hotspots and slices (set them again)");
             }

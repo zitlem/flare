@@ -97,7 +97,7 @@ pub fn prototype(
         }
         let (bytes, ending) = match frames.as_slice() {
             [(only, _)] => (crate::png(only)?, "png"),
-            _ => (crate::animation(&frames)?, "gif"),
+            _ => (crate::animation(&frames, &Default::default())?, "gif"),
         };
         let image = format!("{file}.{ending}");
         page.go_to_state(0);
@@ -159,6 +159,7 @@ mod tests {
                 name: "go".into(),
                 area: Rect::new(20.0, 10.0, 60.0, 30.0),
                 link: link.into(),
+                optimize: None,
             });
         }
         let blank = |d: &Document| {

@@ -35,7 +35,11 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   pictures, where Delete hides the pixels with a mask and leaves the picture as it was.
 - **Edit paths:** knife, join, reshape, skew, distort; distances to neighbours show while
   dragging, and things snap to equal spacing.
-- **Slices:** mark parts of the canvas and export them all at once, with a preview and file size.
+- **Slices:** mark parts of the canvas and export them all at once. A slice can keep its own
+  export settings.
+- **Optimize:** PNG-8 and GIF with a chosen number of colors, dithering and on-off or partial
+  transparency over a matte color; compare one, two or four settings side by side with their
+  file sizes.
 - **Canvas:** rulers, guides, grid, snapping, pixel preview, fit canvas to contents, dark and light theme.
   Canvas size anchors the drawing to any of nine places; Image size scales the whole drawing,
   line widths, type and effects included, and everything stays editable. Sizes show in pixels, inches,

@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { Core } from "./core";
 import { ask, choose, popup } from "./dialogs";
-import { askExport } from "./export";
+import { askExport, extensionOf } from "./export";
 import { button, check, h, number, select } from "./dom";
 import * as Files from "./files";
 import { families, listFonts, loadFont } from "./fonts";
@@ -498,7 +498,7 @@ async function save(doc: Doc, as = false): Promise<boolean> {
 }
 
 const FORMATS: [string, string][] = [
-  ["png", "PNG"], ["jpg", "JPEG"], ["webp", "WebP (lossless)"], ["gif", "GIF"], ["svg", "SVG"],
+  ["png", "PNG-24"], ["png8", "PNG-8"], ["jpg", "JPEG"], ["webp", "WebP (lossless)"], ["gif", "GIF"], ["svg", "SVG"],
 ];
 
 async function exportPicture() {
@@ -508,13 +508,12 @@ async function exportPicture() {
   await needFonts(doc);
   const formats: [string, string][] =
     (doc.state?.states ?? 1) > 1 ? [...FORMATS, ["agif", "Animated GIF"]] : FORMATS;
-  const answer = await askExport(formats, (format, scale, quality) =>
-    core.call<Uint8Array>("export", [doc.id, format, scale, quality]),
+  const answer = await askExport(formats, (options, scale) =>
+    core.call<Uint8Array>("export", [doc.id, JSON.stringify(options), scale]),
   );
   if (!answer) return;
   const { scale, bytes } = answer;
-  const extension = answer.extension === "agif" ? "gif" : answer.extension;
-  const chosen = await Files.pickSave(scale === 1 ? doc.name : `${doc.name}@${scale}x`, extension);
+  const chosen = await Files.pickSave(scale === 1 ? doc.name : `${doc.name}@${scale}x`, extensionOf(answer.options.format));
   if (!chosen) return;
   try {
     await Files.writeFile(chosen.path, bytes, false);
@@ -530,18 +529,33 @@ async function exportSlices() {
   if (!doc || !slices.length) return void choose("Export slices", "Mark out parts of the canvas with the Slice tool first.", ["OK"]);
   editor?.finish();
   await needFonts(doc);
-  const answer = await askExport(FORMATS.filter(([f]) => f !== "svg"), (format, scale, quality) =>
-    core.call<Uint8Array>("export_slice", [doc.id, 0, format, scale, quality]),
+  // Settings kept in the dialog are in the drawing before the command is answered.
+  const stored = slices.map((s) => s[4]);
+  let shown = 0;
+  const answer = await askExport(
+    FORMATS.filter(([f]) => f !== "svg"),
+    (options, scale) => core.call<Uint8Array>("export_slice", [doc.id, shown, JSON.stringify(options), scale]),
+    stored[0] ?? undefined,
+    {
+      names: slices.map((s) => s[0]),
+      stored: (i) => stored[i],
+      store: (i, optimize) => {
+        stored[i] = optimize;
+        void run({ cmd: "optimizeSlice", index: i, optimize });
+      },
+      show: (i) => (shown = i),
+    },
   );
   if (!answer) return;
   const folder = await Files.pickFolder();
   if (!folder) return;
-  const { extension, scale, quality } = answer;
+  const { options, scale } = answer;
   try {
     for (const [index, [name]] of slices.entries()) {
-      const bytes = await core.call<Uint8Array>("export_slice", [doc.id, index, extension, scale, quality]);
+      const chosen = stored[index] ?? options;
+      const bytes = await core.call<Uint8Array>("export_slice", [doc.id, index, JSON.stringify(chosen), scale]);
       const suffix = scale === 1 ? "" : `@${scale}x`;
-      await Files.writeInFolder(folder.path, `${name}${suffix}.${extension}`, bytes);
+      await Files.writeInFolder(folder.path, `${name}${suffix}.${extensionOf(chosen.format)}`, bytes);
     }
     status.textContent = `Exported ${slices.length} slices to ${folder.name}`;
   } catch (error) {

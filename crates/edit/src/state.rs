@@ -132,7 +132,7 @@ pub struct State {
     /// Lines around the selected pixels, in document coordinates.
     pub ants: Vec<Vec<f64>>,
     /// Name, width and height of each slice.
-    pub slices: Vec<(String, f64, f64, String)>,
+    pub slices: Vec<(String, f64, f64, String, Option<flare_model::Optimize>)>,
     pub measures: Vec<Measure>,
 }
 
@@ -390,6 +390,7 @@ impl Session {
                         s.area.width(),
                         s.area.height(),
                         s.link.clone(),
+                        s.optimize.clone(),
                     )
                 })
                 .collect(),

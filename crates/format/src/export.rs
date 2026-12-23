@@ -1,8 +1,8 @@
 //! Exporting a drawing to a file format. The app and the command line both come here.
 
-use crate::{Error, Pixels, animation, gif, jpeg, png, prototype, svg, webp};
+use crate::{Error, Pixels, animation, gif, jpeg, png, png8, prototype, svg, webp};
 use flare_model::kurbo::{Affine, Rect};
-use flare_model::{Color, Document};
+use flare_model::{Color, Document, Optimize, Transparency};
 use flare_render::{Outlines, Renderer};
 use std::sync::Arc;
 
@@ -23,8 +23,8 @@ fn draw(
     })
 }
 
-/// The current page in a format: "png", "jpg" (on white), "webp", "gif", "agif" (every state,
-/// animated) or "svg".
+/// The current page in a format: "png", "png8", "jpg", "webp", "gif", "agif" (every state,
+/// animated) or "svg", with the usual settings.
 pub fn export(
     renderer: &mut Renderer,
     text: &mut dyn Outlines,
@@ -33,6 +33,23 @@ pub fn export(
     scale: f64,
     quality: u8,
 ) -> Result<Vec<u8>, Error> {
+    let options = Optimize {
+        format: format.into(),
+        quality,
+        ..Optimize::default()
+    };
+    export_optimized(renderer, text, document, &options, scale)
+}
+
+/// The current page written with these settings.
+pub fn export_optimized(
+    renderer: &mut Renderer,
+    text: &mut dyn Outlines,
+    document: &Document,
+    options: &Optimize,
+    scale: f64,
+) -> Result<Vec<u8>, Error> {
+    let format = options.format.as_str();
     if format == "svg" {
         return Ok(svg(document, text)?.into_bytes());
     }
@@ -43,15 +60,19 @@ pub fn export(
             state.go_to_state(i);
             frames.push((draw(renderer, text, &state, scale, None)?, state.delay));
         }
-        return animation(&frames);
+        return animation(&frames, options);
     }
-    let matte = (format == "jpg").then_some(Color::WHITE);
+    // JPEG has no transparency; other formats lose it only when asked to.
+    let matte = (format == "jpg"
+        || (options.transparency == Transparency::None && matches!(format, "png" | "webp")))
+    .then_some(options.matte);
     let pixels = draw(renderer, text, document, scale, matte)?;
     match format {
         "png" => png(&pixels),
-        "jpg" => jpeg(&pixels, quality),
+        "png8" => png8(&pixels, options),
+        "jpg" => jpeg(&pixels, options.quality),
         "webp" => webp(&pixels),
-        "gif" => gif(&pixels),
+        "gif" => gif(&pixels, options),
         _ => Err(Error(format!("Unknown format: {format}"))),
     }
 }

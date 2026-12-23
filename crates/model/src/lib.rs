@@ -10,6 +10,7 @@ mod geometry;
 mod library;
 mod mask;
 mod node;
+mod optimize;
 mod pages;
 mod raster;
 mod runs;
@@ -24,6 +25,7 @@ pub use kurbo;
 pub use library::{SavedStyle, Shown};
 pub use mask::Mask;
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
+pub use optimize::{Optimize, Transparency};
 pub use pages::Page;
 pub use raster::{Raster, TILE};
 pub use runs::{RunStyle, TextRun};
@@ -62,6 +64,9 @@ pub struct Slice {
     /// Where clicking it leads in an HTML prototype: a page name or an address.
     #[serde(default)]
     pub link: String,
+    /// Its own export settings; the ones chosen at export time if absent.
+    #[serde(default)]
+    pub optimize: Option<Optimize>,
 }
 
 /// The bytes of a placed picture, exactly as they were imported.

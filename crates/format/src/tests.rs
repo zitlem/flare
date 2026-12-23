@@ -115,7 +115,10 @@ fn damaged_files_do_not_panic() {
 
 #[test]
 fn webp_and_gif_keep_the_size() {
-    for out in [webp(&preview()).unwrap(), gif(&preview()).unwrap()] {
+    for out in [
+        webp(&preview()).unwrap(),
+        gif(&preview(), &Default::default()).unwrap(),
+    ] {
         let back = decode(out).unwrap();
         assert_eq!((back.width, back.height), (2, 1));
     }
@@ -214,7 +217,7 @@ fn an_animation_keeps_its_frames_and_delays() {
         height: 4,
         rgba: [v, 0, 0, 255].repeat(16),
     };
-    let out = animation(&[(frame(0), 100), (frame(255), 250)]).unwrap();
+    let out = animation(&[(frame(0), 100), (frame(255), 250)], &Default::default()).unwrap();
     let decoder = image::codecs::gif::GifDecoder::new(Cursor::new(out)).unwrap();
     let frames = decoder.into_frames().collect_frames().unwrap();
     let delays: Vec<u32> = frames
@@ -236,4 +239,36 @@ fn states_survive_saving() {
         (found.state_count(), found.state_index(), found.delay),
         (2, 1, 400)
     );
+}
+
+#[test]
+fn palettes_write_pictures_that_read_back() {
+    use flare_model::{Optimize, Transparency};
+    let pixels = Pixels {
+        width: 5,
+        height: 2,
+        rgba: [
+            [200, 0, 0, 255],
+            [0, 200, 0, 255],
+            [0, 0, 200, 128],
+            [0; 4],
+            [9, 9, 9, 255],
+        ]
+        .repeat(2)
+        .concat(),
+    };
+    let mut options = Optimize {
+        colors: 8,
+        ..Optimize::default()
+    };
+    let back = decode(crate::png8(&pixels, &options).unwrap()).unwrap();
+    assert_eq!(back.rgba, pixels.rgba, "partial transparency is kept");
+    options.transparency = Transparency::Index;
+    let back = decode(crate::gif(&pixels, &options).unwrap()).unwrap();
+    assert_eq!(&back.rgba[8..12], &[0, 0, 200, 255]);
+    assert_eq!(back.rgba[15], 0);
+    options.transparency = Transparency::None;
+    options.colors = 2;
+    let back = decode(crate::png8(&pixels, &options).unwrap()).unwrap();
+    assert!(back.rgba.chunks(4).all(|p| p[3] == 255));
 }

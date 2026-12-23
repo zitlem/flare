@@ -5,8 +5,8 @@ use flare_format::{Pixels, decode};
 use flare_model::kurbo::Point;
 use flare_model::kurbo::{Affine, Rect};
 use flare_model::{
-    Color, Content, Document, ImageSpec, Node, NodeId, Paint, Raster, Style, TextAlign, TextSpec,
-    sample,
+    Color, Content, Document, ImageSpec, Node, NodeId, Optimize, Paint, Raster, Style, TextAlign,
+    TextSpec, sample,
 };
 use flare_render::{MAX_AREA, Renderer, Screen, View};
 use flare_text::TextEngine;
@@ -257,25 +257,19 @@ impl Engine {
         .map_err(error)
     }
 
-    /// The drawing in a format: "png", "jpg" (on white), "webp", "gif" or "svg".
-    pub fn export(
-        &mut self,
-        id: u32,
-        format: &str,
-        scale: f64,
-        quality: u8,
-    ) -> Result<Vec<u8>, JsError> {
+    /// The drawing written with settings given as JSON (an `Optimize`).
+    pub fn export(&mut self, id: u32, settings: &str, scale: f64) -> Result<Vec<u8>, JsError> {
+        let options: Optimize = serde_json::from_str(settings).map_err(error)?;
         let session = self
             .sessions
             .get(&id)
             .ok_or_else(|| JsError::new("no such drawing"))?;
-        flare_format::export(
+        flare_format::export_optimized(
             &mut self.renderer,
             &mut self.text,
             session.document(),
-            format,
+            &options,
             scale,
-            quality,
         )
         .map_err(error)
     }
@@ -305,14 +299,13 @@ impl Engine {
         Ok(out)
     }
 
-    /// One slice of the current page in a picture format.
+    /// One slice of the current page. Without settings, its own are used, or else the usual.
     pub fn export_slice(
         &mut self,
         id: u32,
         index: usize,
-        format: &str,
+        settings: &str,
         scale: f64,
-        quality: u8,
     ) -> Result<Vec<u8>, JsError> {
         let session = self
             .sessions
@@ -323,14 +316,18 @@ impl Engine {
             .slices
             .get(index)
             .ok_or_else(|| JsError::new("no such slice"))?;
+        let options = if settings.is_empty() {
+            slice.optimize.clone().unwrap_or_default()
+        } else {
+            serde_json::from_str(settings).map_err(error)?
+        };
         let document = flare_format::cropped(session.document(), slice.area);
-        flare_format::export(
+        flare_format::export_optimized(
             &mut self.renderer,
             &mut self.text,
             &document,
-            format,
+            &options,
             scale,
-            quality,
         )
         .map_err(error)
     }

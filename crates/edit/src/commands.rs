@@ -112,6 +112,11 @@ pub enum Command {
     DeleteSlice {
         index: usize,
     },
+    /// A slice's own export settings, or none.
+    OptimizeSlice {
+        index: usize,
+        optimize: Option<flare_model::Optimize>,
+    },
     /// Nine-slice borders of the selected pictures; all zero turns it off.
     SetNine {
         left: f64,
@@ -491,6 +496,7 @@ impl Session {
                     name,
                     area,
                     link: String::new(),
+                    optimize: None,
                 });
                 true
             }),
@@ -510,6 +516,15 @@ impl Session {
                     .map(|slice| slice.link = link)
                     .is_some()
             }),
+            Command::OptimizeSlice { index, optimize } => {
+                self.edit("Slice export settings", |s| {
+                    s.document.slices.get_mut(index).is_some_and(|slice| {
+                        let changed = slice.optimize != optimize;
+                        slice.optimize = optimize;
+                        changed
+                    })
+                });
+            }
             Command::DeleteSlice { index } => self.edit("Delete slice", |s| {
                 let there = index < s.document.slices.len();
                 if there {

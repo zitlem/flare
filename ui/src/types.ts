@@ -134,8 +134,18 @@ export type State = {
   heal: boolean;
   pixelSelection: boolean;
   ants: number[][];
-  slices: [string, number, number, string][];
+  slices: [string, number, number, string, Optimize | null][];
   measures: { from: [number, number]; to: [number, number]; value: number }[];
+};
+
+/** Mirrors crates/model/src/optimize.rs. */
+export type Optimize = {
+  format: string;
+  quality: number;
+  colors: number;
+  dither: number;
+  transparency: "none" | "index" | "alpha";
+  matte: Color;
 };
 
 export type Command = { cmd: string; [key: string]: unknown };

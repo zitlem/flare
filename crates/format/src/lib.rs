@@ -10,17 +10,21 @@
 mod export;
 mod fireworks;
 mod prototype;
+mod quantize;
 #[cfg(test)]
 mod stress;
 #[cfg(test)]
 mod tests;
 mod web;
 
-pub use export::{cropped, export, web_prototype};
+pub use export::{cropped, export, export_optimized, web_prototype};
 pub use prototype::{File, prototype};
 pub use web::{css, svg};
 
-use flare_model::{Content, Document, ImageAsset, ImageSpec, Node, Paint, Raster, kurbo::Rect};
+use flare_model::{
+    Content, Document, ImageAsset, ImageSpec, Node, Optimize, Paint, Raster, Transparency,
+    kurbo::Rect,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::io::{Cursor, Read, Write};
@@ -146,38 +150,122 @@ pub fn webp(pixels: &Pixels) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
-/// Writes pixels as a GIF, which holds at most 256 colors.
-pub fn gif(pixels: &Pixels) -> Result<Vec<u8>, Error> {
+/// Writes pixels as a PNG with a palette of at most `options.colors` colors.
+pub fn png8(pixels: &Pixels, options: &Optimize) -> Result<Vec<u8>, Error> {
+    let indexed = indexed(pixels, options, options.transparency);
+    let count = indexed.palette.len();
+    let (depth, bits) = match count {
+        0..=2 => (png::BitDepth::One, 1),
+        3..=4 => (png::BitDepth::Two, 2),
+        5..=16 => (png::BitDepth::Four, 4),
+        _ => (png::BitDepth::Eight, 8),
+    };
     let mut out = Vec::new();
-    image::codecs::gif::GifEncoder::new(&mut out)
-        .encode(
-            &pixels.rgba,
-            pixels.width,
-            pixels.height,
-            image::ExtendedColorType::Rgba8,
-        )
-        .map_err(error)?;
+    let mut encoder = png::Encoder::new(&mut out, pixels.width, pixels.height);
+    encoder.set_color(png::ColorType::Indexed);
+    encoder.set_depth(depth);
+    encoder.set_compression(png::Compression::High);
+    let rgb: Vec<u8> = indexed
+        .palette
+        .iter()
+        .flat_map(|c| [c[0], c[1], c[2]])
+        .collect();
+    encoder.set_palette(rgb);
+    if indexed.palette.iter().any(|c| c[3] < 255) {
+        encoder.set_trns(indexed.palette.iter().map(|c| c[3]).collect::<Vec<u8>>());
+    }
+    // Rows of fewer than eight bits are packed, the first pixel highest.
+    let mut data = Vec::new();
+    for row in indexed.pixels.chunks(pixels.width.max(1) as usize) {
+        for group in row.chunks(8 / bits) {
+            let mut byte = 0u8;
+            for (i, &index) in group.iter().enumerate() {
+                byte |= index << (8 - bits * (i + 1));
+            }
+            data.push(byte);
+        }
+    }
+    let mut writer = encoder.write_header().map_err(error)?;
+    writer.write_image_data(&data).map_err(error)?;
+    writer.finish().map_err(error)?;
     Ok(out)
 }
 
-/// Writes a GIF that shows each picture for its delay in milliseconds, over and over.
-pub fn animation(frames: &[(Pixels, u32)]) -> Result<Vec<u8>, Error> {
-    use image::codecs::gif::{GifEncoder, Repeat};
-    use image::{Delay, Frame, RgbaImage};
+fn indexed(pixels: &Pixels, options: &Optimize, transparency: Transparency) -> quantize::Indexed {
+    let prepared = quantize::prepare(&pixels.rgba, transparency, options.matte.0);
+    quantize::quantize(
+        &prepared,
+        pixels.width as usize,
+        options.colors,
+        options.dither,
+    )
+}
+
+/// One frame, or several shown in turn for their delays in milliseconds, over and over.
+fn gif_frames(frames: &[(Pixels, u32)], options: &Optimize) -> Result<Vec<u8>, Error> {
+    let side = |v: u32| {
+        u16::try_from(v).map_err(|_| Error("A GIF is at most 65,535 pixels a side.".into()))
+    };
+    let first = frames
+        .first()
+        .ok_or_else(|| Error("There is nothing to export.".into()))?;
+    let (width, height) = (side(first.0.width)?, side(first.0.height)?);
+    // A GIF pixel is either clear or opaque.
+    let transparency = match options.transparency {
+        Transparency::Alpha => Transparency::Index,
+        other => other,
+    };
     let mut out = Vec::new();
     {
-        let mut encoder = GifEncoder::new(&mut out);
-        encoder.set_repeat(Repeat::Infinite).map_err(error)?;
+        let mut encoder = gif::Encoder::new(&mut out, width, height, &[]).map_err(error)?;
+        if frames.len() > 1 {
+            encoder.set_repeat(gif::Repeat::Infinite).map_err(error)?;
+        }
         for (pixels, delay) in frames {
-            let buffer = RgbaImage::from_raw(pixels.width, pixels.height, pixels.rgba.clone())
-                .ok_or_else(|| Error("A frame has the wrong size.".into()))?;
-            let delay = Delay::from_numer_denom_ms(*delay, 1);
-            encoder
-                .encode_frame(Frame::from_parts(buffer, 0, 0, delay))
-                .map_err(error)?;
+            if (pixels.width, pixels.height) != (first.0.width, first.0.height) {
+                return Err(Error("A frame has the wrong size.".into()));
+            }
+            let picture = indexed(pixels, options, transparency);
+            let clear = picture.palette.first().is_some_and(|c| c[3] == 0);
+            let frame = gif::Frame {
+                width,
+                height,
+                palette: Some(
+                    picture
+                        .palette
+                        .iter()
+                        .flat_map(|c| [c[0], c[1], c[2]])
+                        .collect(),
+                ),
+                transparent: clear.then_some(0),
+                buffer: picture.pixels.into(),
+                delay: u16::try_from(delay / 10).unwrap_or(u16::MAX),
+                dispose: if clear {
+                    gif::DisposalMethod::Background
+                } else {
+                    gif::DisposalMethod::Keep
+                },
+                ..Default::default()
+            };
+            encoder.write_frame(&frame).map_err(error)?;
         }
     }
     Ok(out)
+}
+
+/// Writes pixels as a GIF with the chosen palette settings.
+pub fn gif(pixels: &Pixels, options: &Optimize) -> Result<Vec<u8>, Error> {
+    let frame = Pixels {
+        width: pixels.width,
+        height: pixels.height,
+        rgba: pixels.rgba.clone(),
+    };
+    gif_frames(&[(frame, 0)], options)
+}
+
+/// Writes a GIF that shows each picture for its delay in milliseconds, over and over.
+pub fn animation(frames: &[(Pixels, u32)], options: &Optimize) -> Result<Vec<u8>, Error> {
+    gif_frames(frames, options)
 }
 
 /// Reads a PNG, JPEG, GIF or WebP, keeping the original bytes beside the pixels.
