@@ -3,7 +3,7 @@
 use crate::retouch::{self, Retouch};
 use crate::{Session, Tool};
 use flare_model::kurbo::{Affine, Point, Rect};
-use flare_model::{Content, Mask, Node, NodeId, Raster};
+use flare_model::{Content, Mask, Node, NodeId, PaintLayer, Raster};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -133,6 +133,9 @@ pub(crate) struct Stroke {
     base: Raster,
     covered: Vec<u8>,
     last: Point,
+    /// For a placed picture: the pixels as the stroke has made them, and the paint layer's
+    /// pixels before it.
+    picture: Option<(Raster, Raster)>,
 }
 
 /// Blends a color over a pixel, both with straight alpha.
@@ -282,6 +285,98 @@ impl Session {
         Some(Cow::Owned(raster))
     }
 
+    pub(crate) fn is_picture(&self, id: NodeId) -> bool {
+        matches!(
+            self.document.node(id).map(|n| &n.content),
+            Some(Content::Image { .. })
+        ) && self.grid(id).is_some()
+    }
+
+    /// The paint over a picture, resampled onto the grid of what is shown now.
+    fn overlay(&self, id: NodeId) -> Option<Raster> {
+        let (width, height) = self.grid(id)?;
+        let node = self.document.node(id)?;
+        let Content::Image { image } = &node.content else {
+            return None;
+        };
+        let mut out = Raster::new(width, height);
+        if let Some(paint) = &node.paint {
+            let crop = image.crop;
+            let into = paint.to_original().inverse();
+            out.update(0, 0, width, height, |x, y, pixel| {
+                let at = into
+                    * Point::new(
+                        crop.x0 + (f64::from(x) + 0.5) / f64::from(width) * crop.width(),
+                        crop.y0 + (f64::from(y) + 0.5) / f64::from(height) * crop.height(),
+                    );
+                if at.x >= 0.0
+                    && at.y >= 0.0
+                    && at.x < f64::from(paint.width)
+                    && at.y < f64::from(paint.height)
+                {
+                    pixel.copy_from_slice(&paint.pixels.get(at.x as u32, at.y as u32));
+                }
+            });
+        }
+        Some(out)
+    }
+
+    /// The picture as it looks, its own pixels with the paint over them; and the paint alone.
+    fn painted_picture(&self, id: NodeId) -> Option<(Raster, Raster)> {
+        let overlay = self.overlay(id)?;
+        let mut shown = self.seen(id)?.into_owned();
+        let (width, height) = (shown.width(), shown.height());
+        shown.update(0, 0, width, height, |x, y, pixel| {
+            let top = overlay.get(x, y);
+            if top[3] > 0 {
+                let under = [pixel[0], pixel[1], pixel[2], pixel[3]];
+                pixel.copy_from_slice(&over(under, top, 1.0));
+            }
+        });
+        Some((shown, overlay))
+    }
+
+    /// Stores as paint the pixels of `made` that `changed` picks out.
+    fn keep_paint(
+        &mut self,
+        id: NodeId,
+        made: &Raster,
+        mut overlay: Raster,
+        changed: impl Fn(u32, u32) -> bool,
+    ) {
+        let (width, height) = (overlay.width(), overlay.height());
+        overlay.update(0, 0, width, height, |x, y, pixel| {
+            if changed(x, y) {
+                pixel.copy_from_slice(&made.get(x, y));
+            }
+        });
+        self.document.update(id, |n| {
+            if let Content::Image { image } = &n.content {
+                n.paint = Some(PaintLayer::new(image.crop, overlay));
+            }
+        });
+    }
+
+    /// Readies a picture's mask for the eraser.
+    pub(crate) fn erase_mask(&mut self, id: NodeId) {
+        if self.document.node(id).is_some_and(|n| n.mask.is_none()) {
+            let mask = self
+                .document
+                .node(id)
+                .and_then(Node::own_box)
+                .and_then(|b| Mask::new(b, 0.0));
+            self.document.update(id, |n| n.mask = mask);
+        }
+        self.mask_edit = Some(id);
+        self.erasing = true;
+    }
+
+    pub(crate) fn end_erasing(&mut self) {
+        if std::mem::take(&mut self.erasing) {
+            self.mask_edit = None;
+        }
+    }
+
     /// From document coordinates into a bitmap's pixels, or a picture's selection grid.
     fn to_pixels(&self, id: NodeId) -> Option<Affine> {
         let mut to_world = self.document.world_transform(id);
@@ -314,13 +409,14 @@ impl Session {
     /// The bitmap the paint tools work on: the selected one, the one under the pointer, or
     /// with `create` a new clear one the size of the canvas.
     pub(crate) fn paint_target(&mut self, p: Point, create: bool) -> Option<NodeId> {
+        let paintable = |s: &Self, id| s.raster(id).is_some() || s.is_picture(id);
         if let [id] = self.selection[..]
-            && self.raster(id).is_some()
+            && paintable(self, id)
             && self.document.is_editable(id)
         {
             return Some(id);
         }
-        if let Some(id) = self.hit(p, 0.0).filter(|&id| self.raster(id).is_some()) {
+        if let Some(id) = self.hit(p, 0.0).filter(|&id| paintable(self, id)) {
             self.selection = vec![id];
             return Some(id);
         }
@@ -489,7 +585,16 @@ impl Session {
     }
 
     pub(crate) fn begin_stroke(&mut self, id: NodeId, p: Point, erase: bool) {
-        let (Some(base), Some(to_pixels)) = (self.raster(id).cloned(), self.to_pixels(id)) else {
+        let picture = if self.raster(id).is_none() {
+            self.painted_picture(id)
+        } else {
+            None
+        };
+        let base = match &picture {
+            Some((shown, _)) => Some(shown.clone()),
+            None => self.raster(id).cloned(),
+        };
+        let (Some(base), Some(to_pixels)) = (base, self.to_pixels(id)) else {
             return;
         };
         let color = self
@@ -530,6 +635,7 @@ impl Session {
             ink,
             base,
             covered,
+            picture,
             last: at,
         });
         self.extend_stroke(p);
@@ -562,10 +668,13 @@ impl Session {
             );
             let along = to - from;
             let length = along.hypot2();
-            let mut raster = self
-                .raster(stroke.node)
-                .cloned()
-                .unwrap_or_else(|| stroke.base.clone());
+            let mut raster = match &stroke.picture {
+                Some((made, _)) => made.clone(),
+                None => self
+                    .raster(stroke.node)
+                    .cloned()
+                    .unwrap_or_else(|| stroke.base.clone()),
+            };
             let selection = self.selected_in(stroke.node);
             raster.update(x0, y0, x1, y1, |x, y, pixel| {
                 let q = Point::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
@@ -600,15 +709,31 @@ impl Session {
                 };
                 pixel.copy_from_slice(&out);
             });
-            self.set_raster(stroke.node, raster);
+            match &mut stroke.picture {
+                Some((made, overlay)) => {
+                    self.keep_paint(stroke.node, &raster, overlay.clone(), |x, y| {
+                        stroke.covered[(y * w + x) as usize] > 0
+                    });
+                    *made = raster;
+                }
+                None => self.set_raster(stroke.node, raster),
+            }
         }
         self.stroke = Some(stroke);
     }
 
     /// Fills the area of like color at a point with the fill color.
     pub(crate) fn bucket(&mut self, id: NodeId, p: Point) {
-        let (Some(mut raster), Some(to_pixels)) = (self.raster(id).cloned(), self.to_pixels(id))
-        else {
+        let picture = if self.raster(id).is_none() {
+            self.painted_picture(id)
+        } else {
+            None
+        };
+        let base = match &picture {
+            Some((shown, _)) => Some(shown.clone()),
+            None => self.raster(id).cloned(),
+        };
+        let (Some(mut raster), Some(to_pixels)) = (base, self.to_pixels(id)) else {
             return;
         };
         let at = to_pixels * p;
@@ -637,7 +762,12 @@ impl Session {
                 pixel.copy_from_slice(&out);
             }
         });
-        self.set_raster(id, raster);
+        match picture {
+            Some((_, overlay)) => {
+                self.keep_paint(id, &raster, overlay, |x, y| mask[(y * w + x) as usize] > 0)
+            }
+            None => self.set_raster(id, raster),
+        }
     }
 
     /// Selects pixels of a bitmap; with `add`, on top of what is selected already.

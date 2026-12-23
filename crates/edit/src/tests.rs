@@ -871,3 +871,81 @@ fn a_hotspot_takes_the_selection_and_keeps_its_link() {
     );
     assert_eq!(slice.area.width(), 30.0);
 }
+
+/// A canvas with one red picture, 40 by 40, at (10, 10).
+fn with_picture() -> (Session, flare_model::NodeId) {
+    let mut d = flare_model::Document::new(100.0, 100.0);
+    let image = d.add_image(flare_model::ImageAsset {
+        bytes: Vec::new(),
+        width: 40,
+        height: 40,
+        rgba: [255, 0, 0, 255].repeat(1600),
+    });
+    let spec = flare_model::ImageSpec {
+        image,
+        width: 40.0,
+        height: 40.0,
+        crop: flare_model::kurbo::Rect::new(0.0, 0.0, 40.0, 40.0),
+        nine: None,
+    };
+    let mut node = d.new_node("Picture", flare_model::Content::Image { image: spec });
+    node.transform = flare_model::kurbo::Affine::translate((10.0, 10.0));
+    let id = node.id;
+    let layer = d.layers[0].id;
+    d.insert(Some(layer), None, std::sync::Arc::new(node));
+    (Session::new(d), id)
+}
+
+fn stroke(s: &mut Session, from: (f64, f64), to: (f64, f64)) {
+    let mods = Modifiers::default();
+    s.pointer_down(Point::from(from), mods, 1.0);
+    s.pointer_move(Point::from(to), mods, 1.0);
+    s.pointer_up(Point::from(to), mods, 1.0);
+}
+
+#[test]
+fn painting_and_erasing_leave_the_picture_itself_alone() {
+    let (mut s, id) = with_picture();
+    let original = s.document().images.clone();
+    s.set_tool(Tool::Paint);
+    stroke(&mut s, (20.0, 20.0), (30.0, 20.0));
+    let node = s.document().node(id).unwrap();
+    let paint = node.paint.as_ref().unwrap();
+    assert_eq!(paint.pixels.get(15, 10)[3], 255);
+    assert_eq!(paint.pixels.get(35, 35)[3], 0);
+    s.set_tool(Tool::Eraser);
+    stroke(&mut s, (20.0, 40.0), (30.0, 40.0));
+    let node = s.document().node(id).unwrap();
+    assert!(node.mask.as_ref().unwrap().pixels.get(15, 30)[3] > 200);
+    assert_eq!(s.document().images[&1].rgba, original[&1].rgba);
+    s.undo();
+    s.undo();
+    let node = s.document().node(id).unwrap();
+    assert!(node.paint.is_none() && node.mask.is_none());
+}
+
+#[test]
+fn filling_a_picture_paints_over_it() {
+    let (mut s, id) = with_picture();
+    s.set_tool(Tool::Bucket);
+    stroke(&mut s, (20.0, 20.0), (20.0, 20.0));
+    let paint = s.document().node(id).unwrap().paint.as_ref().unwrap();
+    assert_ne!(paint.pixels.get(5, 5), [0; 4]);
+}
+
+#[test]
+fn oval_and_polygon_selections() {
+    let (mut s, _) = with_picture();
+    s.set_tool(Tool::OvalMarquee);
+    stroke(&mut s, (10.0, 10.0), (50.0, 50.0));
+    let selected = s.pixels.as_ref().unwrap();
+    let at = |x: u32, y: u32| selected.mask[(y * 40 + x) as usize];
+    assert_eq!((at(20, 20), at(1, 1)), (255, 0));
+    s.set_tool(Tool::PolygonLasso);
+    for corner in [(12.0, 12.0), (48.0, 12.0), (12.0, 48.0), (12.0, 12.0)] {
+        stroke(&mut s, corner, corner);
+    }
+    let selected = s.pixels.as_ref().unwrap();
+    let at = |x: u32, y: u32| selected.mask[(y * 40 + x) as usize];
+    assert_eq!((at(5, 5), at(35, 35)), (255, 0));
+}

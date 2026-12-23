@@ -272,3 +272,19 @@ fn palettes_write_pictures_that_read_back() {
     let back = decode(crate::png8(&pixels, &options).unwrap()).unwrap();
     assert!(back.rgba.chunks(4).all(|p| p[3] == 255));
 }
+
+#[test]
+fn paint_over_a_picture_is_saved() {
+    let mut pixels = flare_model::Raster::new(4, 4);
+    pixels.update(1, 1, 2, 2, |_, _, p| p.copy_from_slice(&[0, 9, 0, 255]));
+    let mut document = Document::new(10.0, 10.0);
+    let spec = flare_model::PaintLayer::new(Rect::new(0.0, 0.0, 4.0, 4.0), pixels);
+    let layer = document.layers[0].id;
+    let mut node = document.new_node("Picture", Content::layer(Vec::new()));
+    node.paint = Some(spec);
+    let id = node.id;
+    document.insert(Some(layer), None, std::sync::Arc::new(node));
+    let back = open(save(&document, &preview()).unwrap(), "a.fl.png").unwrap();
+    let paint = back.document.node(id).unwrap().paint.clone().unwrap();
+    assert_eq!(paint.pixels.get(1, 1), [0, 9, 0, 255]);
+}

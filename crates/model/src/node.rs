@@ -178,6 +178,9 @@ pub struct Node {
     /// Parts hidden by painting.
     #[serde(default)]
     pub mask: Option<crate::Mask>,
+    /// Paint over a placed picture.
+    #[serde(default)]
+    pub paint: Option<crate::PaintLayer>,
     /// The saved style this look came from.
     #[serde(default)]
     pub style_id: Option<u32>,
@@ -199,6 +202,7 @@ impl Node {
             effects: Vec::new(),
             clip: false,
             mask: None,
+            paint: None,
             style_id: None,
             content,
         }

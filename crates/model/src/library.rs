@@ -197,6 +197,21 @@ impl Document {
         }
     }
 
+    /// Gives a node's paint layer its pixels, after loading them from a file.
+    pub fn set_paint(&mut self, id: crate::NodeId, pixels: crate::Raster) {
+        let wanted = |n: &Node| n.id == id;
+        let give = |n: &mut Node| {
+            if let Some(paint) = &mut n.paint
+                && (paint.width, paint.height) == (pixels.width(), pixels.height())
+            {
+                paint.pixels = pixels.clone();
+            }
+        };
+        for layers in self.every_layers_mut() {
+            each(layers, &wanted, &give);
+        }
+    }
+
     /// Brings every instance up to date with its symbol.
     pub fn relink(&mut self) {
         if self.symbols().is_empty() {

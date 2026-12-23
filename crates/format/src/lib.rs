@@ -324,6 +324,13 @@ fn find_masks<'a>(node: &'a Node, out: &mut Vec<(u64, &'a Raster)>) {
     node.children().iter().for_each(|c| find_masks(c, out));
 }
 
+fn find_paint<'a>(node: &'a Node, out: &mut Vec<(u64, &'a Raster)>) {
+    if let Some(paint) = &node.paint {
+        out.push((node.id, &paint.pixels));
+    }
+    node.children().iter().for_each(|c| find_paint(c, out));
+}
+
 /// A `.fl.png`: the preview with the document inside.
 pub fn save(document: &Document, preview: &Pixels) -> Result<Vec<u8>, Error> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -371,6 +378,20 @@ pub fn save(document: &Document, preview: &Pixels) -> Result<Vec<u8>, Error> {
         .for_each(|l| find_masks(l, &mut masks));
     for (id, pixels) in masks {
         zip.start_file(format!("masks/{id}.png"), raw)
+            .map_err(error)?;
+        let pixels = Pixels {
+            width: pixels.width(),
+            height: pixels.height(),
+            rgba: pixels.to_rgba(),
+        };
+        zip.write_all(&png(&pixels)?).map_err(error)?;
+    }
+    let mut painted = Vec::new();
+    document
+        .all_layers()
+        .for_each(|l| find_paint(l, &mut painted));
+    for (id, pixels) in painted {
+        zip.start_file(format!("paint/{id}.png"), raw)
             .map_err(error)?;
         let pixels = Pixels {
             width: pixels.width(),
@@ -477,6 +498,20 @@ fn load(data: &[u8]) -> Result<(Document, u32), Error> {
             .ok_or_else(|| Error("The file's pictures need more than 1 GB.".into()))?;
         let pixels = Raster::from_rgba(asset.width, asset.height, &asset.rgba);
         document.set_mask(id, pixels);
+    }
+    let mut wanted = Vec::new();
+    document
+        .all_layers()
+        .for_each(|l| find_paint(l, &mut wanted));
+    let wanted: Vec<u64> = wanted.iter().map(|w| w.0).collect();
+    for id in wanted {
+        let entry = format!("paint/{id}.png");
+        let asset = decode(read_entry(&mut zip, &entry, &mut budget)?)?;
+        budget = budget
+            .checked_sub(asset.rgba.len() as u64)
+            .ok_or_else(|| Error("The file's pictures need more than 1 GB.".into()))?;
+        let pixels = Raster::from_rgba(asset.width, asset.height, &asset.rgba);
+        document.set_paint(id, pixels);
     }
     document.relink();
     Ok((document, manifest.preview))

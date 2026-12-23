@@ -121,7 +121,7 @@ export function properties(
   const out: Node[] = [];
   const s = state.selection;
   if (state.tool === "slice" || state.slices.length) out.push(sliceList(state, run));
-  if (["paint", "eraser", "clone", "retouch", "bucket", "marquee", "lasso", "wand"].includes(state.tool)) out.push(paintOptions(state, run));
+  if (["paint", "eraser", "clone", "retouch", "bucket", "marquee", "lasso", "wand", "ovalMarquee", "polygonLasso"].includes(state.tool)) out.push(paintOptions(state, run));
   if (state.tool === "brush" && !s) {
     out.push(
       h(

@@ -151,6 +151,10 @@ pub struct Session {
     pub(crate) stroke: Option<pixels::Stroke>,
     /// What was last copied.
     pub(crate) clipboard: Clipboard,
+    /// Corners of the polygon lasso so far, in document coordinates.
+    pub(crate) polygon: Vec<Point>,
+    /// The eraser is painting a picture's mask for this stroke only.
+    pub(crate) erasing: bool,
 }
 
 impl Session {
@@ -177,6 +181,8 @@ impl Session {
             pixels: None,
             stroke: None,
             clipboard: Clipboard::default(),
+            polygon: Vec::new(),
+            erasing: false,
         }
     }
 

@@ -657,7 +657,9 @@ impl Session {
                 !s.selection.is_empty()
             }),
             Command::Escape => {
-                if self.drag.is_some() {
+                if !self.polygon.is_empty() {
+                    self.polygon.clear();
+                } else if self.drag.is_some() {
                     self.cancel();
                 } else if self.pixels.is_some() {
                     self.pixels = None;
@@ -670,6 +672,7 @@ impl Session {
                 }
             }
             Command::Enter => {
+                self.close_polygon(false);
                 self.finish_pen();
             }
             Command::SetX { value } => {

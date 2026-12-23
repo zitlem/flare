@@ -23,6 +23,8 @@ export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[]
   { id: "retouch", name: "Dodge, burn, sharpen, blur", keys: ["="], icon: "M10 3 C13 7 15 10 15 12.5 C15 19 5 19 5 12.5 C5 10 7 7 10 3 Z M10 9 V16" },
   { id: "bucket", name: "Fill", keys: ["f"], icon: "M4 9 L10 3 L16 9 L10 15 Z M17 12 C19 15 19 17 17 17 C15 17 15 15 17 12 Z" },
   { id: "marquee", name: "Select pixels: rectangle", keys: ["m"], icon: "M3 3 H6 M8 3 H12 M14 3 H17 V6 M17 8 V12 M17 14 V17 H14 M12 17 H8 M6 17 H3 V14 M3 12 V8 M3 6 V3" },
+  { id: "ovalMarquee", name: "Select pixels: oval", keys: [], icon: "M10 3 C14 3 17 6 17 10 M17 10 C17 14 14 17 10 17 M10 17 C6 17 3 14 3 10 M3 10 C3 6 6 3 10 3" },
+  { id: "polygonLasso", name: "Select pixels: polygon lasso", keys: [], icon: "M10 3 L17 8 L14 16 H5 L3 7 Z M6 16 L4 19" },
   { id: "lasso", name: "Select pixels: lasso", keys: ["l"], icon: "M10 3 C19 3 19 13 10 13 C1 13 1 3 10 3 Z M7 13 C5 15 8 17 5 18" },
   { id: "wand", name: "Magic wand", keys: ["w"], icon: "M3 17 L12 8 M14 3 V6 M14 10 V12 M10 8 H11 M17 8 H18 M11 5 L12 6 M16 10 L17 11 M17 5 L16 6" },
   { id: "slice", name: "Export slice", keys: ["x"], icon: "M2 6 H18 M2 14 H18 M6 2 V18 M14 2 V18" },

@@ -13,8 +13,8 @@ pub use marks::Mark;
 
 use flare_model::kurbo::{self, Affine, BezPath, Circle, Point, Rect, Shape as _};
 use flare_model::{
-    Blend, Cap, Color, Content, Document, Effect, Join, Node, NodeId, Paint, Stroke, Style,
-    TextSpec, arrow_size,
+    Blend, Cap, Color, Content, Document, Effect, ImageSpec, Join, Node, NodeId, Paint, Stroke,
+    Style, TextSpec, arrow_size,
 };
 use flare_model::{BoolOp, StrokeAlign, TEXTURE_SIDE, combine_paths, surround};
 use std::collections::HashMap;
@@ -1024,6 +1024,7 @@ impl Walk<'_> {
                     }
                     self.context.set_aliasing_threshold(None);
                 }
+                self.paint_layer(node, image, to);
             }
             Content::Bitmap {
                 width,
@@ -1060,6 +1061,50 @@ impl Walk<'_> {
         self.end_mask(node, to, masked);
         self.pop(layers);
         self.drawn += 1;
+    }
+
+    /// The paint over a placed picture.
+    fn paint_layer(&mut self, node: &Node, image: &ImageSpec, to: Affine) {
+        let Some(paint) = &node.paint else {
+            return;
+        };
+        let crop = image.crop;
+        let visible = paint.area.intersect(crop);
+        if visible.width() <= 0.0 || visible.height() <= 0.0 {
+            return;
+        }
+        let key = (paint.pixels.version(), Vec::new());
+        // Shares the cache of bitmaps, under numbers no node has.
+        let slot = node.id | 1 << 62;
+        let ready = match self.bitmaps.get(&slot) {
+            Some((found, pixmap)) if *found == key => Some(pixmap.clone()),
+            _ => pixmap(
+                paint.pixels.width(),
+                paint.pixels.height(),
+                &paint.pixels.to_rgba(),
+                &self.adjust,
+            ),
+        };
+        let Some(ready) = ready else {
+            return;
+        };
+        self.bitmaps.insert(slot, (key, ready.clone()));
+        // From the original picture's pixels into the node's box.
+        let place = Affine::scale_non_uniform(
+            image.width / crop.width().max(1e-9),
+            image.height / crop.height().max(1e-9),
+        ) * Affine::translate(-crop.origin().to_vec2());
+        let own = paint.to_original();
+        self.context.set_transform(to * place * own);
+        self.context.set_paint(Image {
+            image: ImageSource::Pixmap(ready),
+            sampler: ImageSampler {
+                quality: ImageQuality::Low,
+                ..Default::default()
+            },
+        });
+        self.context
+            .fill_rect(&own.inverse().transform_rect_bbox(visible));
     }
 
     /// Inner shadows and bevels, over what was just drawn.

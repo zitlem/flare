@@ -64,6 +64,10 @@ pub enum Tool {
     Marquee,
     /// Select pixels by drawing around them.
     Lasso,
+    /// Select an oval of pixels.
+    OvalMarquee,
+    /// Select pixels by clicking the corners of a polygon.
+    PolygonLasso,
     /// Select connected pixels of like color.
     Wand,
     /// Mark out parts of the canvas to export.
@@ -196,6 +200,25 @@ enum Kind {
     Slice,
 }
 
+/// The corners of a box, or points around the oval inside it.
+fn area_outline(r: Rect, oval: bool) -> Vec<Point> {
+    if !oval {
+        return vec![
+            r.origin(),
+            Point::new(r.x1, r.y0),
+            Point::new(r.x1, r.y1),
+            Point::new(r.x0, r.y1),
+        ];
+    }
+    let (centre, a, b) = (r.center(), r.width() / 2.0, r.height() / 2.0);
+    (0..180)
+        .map(|i| {
+            let (sin, cos) = (f64::from(i) * std::f64::consts::TAU / 180.0).sin_cos();
+            centre + Vec2::new(a * cos, b * sin)
+        })
+        .collect()
+}
+
 pub(crate) struct Drag {
     kind: Kind,
     start: Point,
@@ -212,6 +235,7 @@ impl Session {
         self.cancel();
         self.finish_pen();
         self.anchor = None;
+        self.polygon.clear();
         self.tool = tool;
     }
 
@@ -412,7 +436,13 @@ impl Session {
                 }
                 None
             }
-            Tool::Marquee => self.select_target(p).map(|id| Kind::PixelBox { id }),
+            Tool::Marquee | Tool::OvalMarquee => {
+                self.select_target(p).map(|id| Kind::PixelBox { id })
+            }
+            Tool::PolygonLasso => {
+                self.polygon_click(p, mods, zoom);
+                None
+            }
             Tool::Lasso => self.select_target(p).map(|id| Kind::Lasso {
                 id,
                 points: vec![p],
@@ -554,8 +584,46 @@ impl Session {
             self.drag = None;
             return None;
         };
+        // Erasing from a placed picture hides it with a mask, leaving the picture itself.
+        if erase && self.raster(id).is_none() && self.is_picture(id) {
+            self.erase_mask(id);
+        }
         self.begin_stroke(id, p, erase);
         Some(Kind::Paint)
+    }
+
+    /// A corner of the polygon lasso; a click on the first one closes it.
+    fn polygon_click(&mut self, p: Point, mods: Modifiers, zoom: f64) {
+        let closes = self.polygon.len() > 2
+            && self
+                .polygon
+                .first()
+                .is_some_and(|f| f.distance(p) * zoom <= GRAB);
+        if closes {
+            self.close_polygon(mods.shift);
+            return;
+        }
+        if self.polygon.is_empty() {
+            if self.select_target(p).is_none() {
+                return;
+            }
+        } else if self
+            .polygon
+            .last()
+            .is_some_and(|l| l.distance(p) * zoom < 1.0)
+        {
+            return;
+        }
+        self.polygon.push(p);
+    }
+
+    pub(crate) fn close_polygon(&mut self, add: bool) {
+        let points = std::mem::take(&mut self.polygon);
+        if let [id] = self.selection[..]
+            && points.len() > 2
+        {
+            self.select_area(id, &points, add);
+        }
     }
 
     fn press_crop(&mut self, p: Point, zoom: f64) -> Option<Kind> {
@@ -1272,12 +1340,7 @@ impl Session {
             }
             Kind::PixelBox { id } => {
                 let r = Rect::from_points(drag.start, p);
-                let corners = [
-                    r.origin(),
-                    Point::new(r.x1, r.y0),
-                    Point::new(r.x1, r.y1),
-                    Point::new(r.x0, r.y1),
-                ];
+                let corners = area_outline(r, self.tool == Tool::OvalMarquee);
                 if drag.moved {
                     self.select_area(id, &corners, mods.shift);
                 } else {
@@ -1297,6 +1360,7 @@ impl Session {
             Kind::Distort { .. } => "Distort",
             Kind::Paint => {
                 self.stroke = None;
+                self.end_erasing();
                 "Paint"
             }
             Kind::Move if drag.moved => "Move",
@@ -1384,11 +1448,13 @@ impl Session {
         }
         self.snapped.clear();
         self.stroke = None;
+        self.end_erasing();
     }
 
     /// A double click: enter a group, edit text or points, or finish a path.
     pub fn double_click(&mut self, p: Point, zoom: f64) {
         match self.tool {
+            Tool::PolygonLasso => self.close_polygon(false),
             Tool::Pen => {
                 self.finish_pen();
             }
@@ -1475,18 +1541,15 @@ impl Session {
                 ..
             }) => {
                 let r = Rect::from_points(*start, *now);
-                Some(vec![
-                    r.origin(),
-                    Point::new(r.x1, r.y0),
-                    Point::new(r.x1, r.y1),
-                    Point::new(r.x0, r.y1),
-                    r.origin(),
-                ])
+                let mut outline = area_outline(r, self.tool == Tool::OvalMarquee);
+                outline.extend(outline.first().copied());
+                Some(outline)
             }
             Some(Drag {
                 kind: Kind::Lasso { points, .. },
                 ..
             }) => Some(points.clone()),
+            _ if !self.polygon.is_empty() => Some(self.polygon.clone()),
             _ => None,
         }
     }

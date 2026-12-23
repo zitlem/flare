@@ -27,7 +27,7 @@ pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use gradient::GradientShape;
 pub use kurbo;
 pub use library::{SavedStyle, Shown};
-pub use mask::Mask;
+pub use mask::{Mask, PaintLayer};
 pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
 pub use optimize::{Optimize, Transparency};
 pub use pages::Page;
@@ -449,6 +449,9 @@ fn repair_masks(nodes: &mut [Arc<Node>]) {
         let node = Arc::make_mut(node);
         if let Some(mask) = &mut node.mask {
             mask.repair();
+        }
+        if let Some(paint) = &mut node.paint {
+            paint.repair();
         }
         if let Some(children) = node.children_mut() {
             repair_masks(children);

@@ -35,8 +35,9 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   font, weight, slant, size, color and underline;
   right-to-left and complex scripts.
 - **Bitmaps:** paint, erase, fill, rectangle and lasso selection, magic wand, feather, flatten a
-  selection to a bitmap, nine-slice scaling of placed pictures. Selections also work on placed
-  pictures, where Delete hides the pixels with a mask and leaves the picture as it was.
+  selection to a bitmap, nine-slice scaling of placed pictures. Selections, painting, filling
+  and erasing also work on placed pictures: paint goes on a layer over the picture and erasing
+  hides with a mask, so the picture itself is never changed. Oval marquee and polygon lasso.
 - **Edit paths:** knife, join, reshape, skew, distort; distances to neighbours show while
   dragging, and things snap to equal spacing.
 - **Slices:** mark parts of the canvas and export them all at once. A slice can keep its own

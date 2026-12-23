@@ -58,6 +58,57 @@ impl Mask {
     }
 }
 
+/// Paint laid over a placed picture, which keeps its own pixels. It is fixed to the picture,
+/// so cropping and resizing keep it in place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PaintLayer {
+    /// The part of the original picture it covers, in the original's pixels.
+    pub area: Rect,
+    /// The pixels; saved beside the document.
+    #[serde(skip)]
+    pub pixels: Raster,
+    /// Width of the pixels.
+    pub width: u32,
+    /// Height of the pixels.
+    pub height: u32,
+}
+
+impl PaintLayer {
+    /// A layer over `area` of the original with these pixels.
+    pub fn new(area: Rect, pixels: Raster) -> Self {
+        PaintLayer {
+            area,
+            width: pixels.width(),
+            height: pixels.height(),
+            pixels,
+        }
+    }
+
+    /// Makes the pixels match the stated size, after loading.
+    pub(crate) fn repair(&mut self) {
+        let size = u64::from(self.width) * u64::from(self.height);
+        if size == 0 || size as f64 > MAX_MASK {
+            (self.width, self.height) = (1, 1);
+        }
+        let usable = |r: Rect| r.width() > 0.0 && r.height() > 0.0 && r.area().is_finite();
+        if !usable(self.area) {
+            self.area = Rect::new(0.0, 0.0, 1.0, 1.0);
+        }
+        if (self.pixels.width(), self.pixels.height()) != (self.width, self.height) {
+            self.pixels = Raster::new(self.width, self.height);
+        }
+    }
+
+    /// From layer pixels into the original picture's pixels.
+    pub fn to_original(&self) -> Affine {
+        Affine::translate(self.area.origin().to_vec2())
+            * Affine::scale_non_uniform(
+                self.area.width() / f64::from(self.width.max(1)),
+                self.area.height() / f64::from(self.height.max(1)),
+            )
+    }
+}
+
 impl Node {
     /// The object's box in its own coordinates, without its placement.
     pub fn own_box(&self) -> Option<Rect> {
