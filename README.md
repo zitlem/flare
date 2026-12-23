@@ -81,6 +81,11 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   export at any scale, SVG export, copy as SVG or CSS, autosave and recovery, recent files, paste from other apps. A file dropped on the tabs opens;
   dropped on a drawing it is placed in it.
 
+- **Art:** File > New from Template starts a card, invitation, poster or flyer on Letter or A4. The
+  Library panel holds clipart to click or drag onto the page, and keeps your own pieces. Modify >
+  Picture to Shapes traces a picture into editable shapes with
+  [VTracer](https://github.com/visioncortex/vtracer) (MIT or Apache-2.0).
+
 ## Controls
 
 | Action | How |

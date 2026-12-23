@@ -17,6 +17,8 @@ png = "0.18"
 roxmltree = "0.21"
 serde.workspace = true
 serde_json.workspace = true
+# Turns pictures into shapes. MIT or Apache-2.0.
+vtracer = "=1.0.0"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]

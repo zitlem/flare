@@ -20,6 +20,8 @@ import * as Tabs from "./tabs";
 import { editText, type Editor, type TextRange } from "./text-editor";
 import { arrangePanels, setUpPanels } from "./panels";
 import { applyShortcuts, editShortcuts, menuItem } from "./shortcuts";
+import { setUpLibrary } from "./library";
+import { PAPERS, PPI, template, TEMPLATES } from "./templates";
 import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
 import type { Command, State } from "./types";
 import * as View from "./view";
@@ -1012,6 +1014,8 @@ const commands: Record<string, () => void> = {
   "menu-keys": () => void editShortcuts().catch(report),
   "zoom-step": () => void chooseZoomStep().catch(report),
   "coloring-page": () => void makeColouringPage().catch(report),
+  "new-template": () => void newFromTemplate().catch(report),
+  trace: () => void tracePicture().catch(report),
   panels: () => void arrangePanels().catch(report),
   "new-bitmap": command({ cmd: "newBitmap" }),
   "add-mask": command({ cmd: "addMask" }),
@@ -1071,6 +1075,60 @@ const inDocument = (event: { clientX: number; clientY: number }, view: View.View
   const [x, y] = local(event);
   return [(x - view.x) / view.zoom, (y - view.y) / view.zoom] as const;
 };
+
+async function newFromTemplate() {
+  const answer = await ask(t("New from Template"), [
+    { key: "kind", label: t("Template"), value: "birthday", options: TEMPLATES },
+    { key: "paper", label: t("Paper"), value: "letter", options: [["letter", "Letter"], ["a4", "A4"]] },
+  ]);
+  if (!answer) return;
+  const name = TEMPLATES.find(([id]) => id === answer.kind)![1];
+  const bytes = new TextEncoder().encode(template(answer.kind, answer.paper));
+  await openBytes(bytes, `${name}.svg`);
+  const [width, height] = PAPERS[answer.paper];
+  run({ cmd: "setCanvas", width, height, ppi: PPI });
+}
+
+/** Puts an SVG piece on the drawing and turns to the pointer tool, ready to move it. */
+function placeArt(svg: string, name: string, at?: { x: number; y: number }) {
+  const doc = current();
+  if (!doc) return;
+  const [x, y] = at ? inDocument({ clientX: at.x, clientY: at.y }, doc.view) : [NaN, NaN];
+  setTool("select");
+  void call("place_art", [new TextEncoder().encode(svg), name, x, y]);
+}
+
+const addToLibrary = setUpLibrary(element("library"), stage, placeArt);
+element<HTMLButtonElement>("library-add").onclick = () => void addSelectionToLibrary().catch(report);
+async function addSelectionToLibrary() {
+  const doc = current();
+  if (!doc) return;
+  const svg = await core.call<string>("selection_svg", [doc.id]);
+  if (!svg) return void (await choose(t("Library"), t("Select the shapes to save first."), [t("OK")]));
+  const answer = await ask(t("Add to Library"), [{ key: "name", label: t("Name"), value: doc.state?.selection?.name || t("Picture"), type: "text" }]);
+  if (!answer) return;
+  try {
+    addToLibrary(answer.name, svg);
+  } catch {
+    await choose(t("Library"), t("There is no room left. Remove some of your own pieces."), [t("OK")]);
+  }
+}
+
+/** Turns the selected picture into shapes. */
+async function tracePicture() {
+  const picked = current()?.state?.selection;
+  if (picked?.count !== 1 || !["image", "bitmap"].includes(picked.kind)) {
+    return void (await choose(t("Picture to Shapes"), t("Select one picture first."), [t("OK")]));
+  }
+  const colors: [string, string][] = [
+    ["0", t("Black lines (a drawing on paper)")],
+    ...[4, 8, 16].map((n) => [String(n), t("{count} colours", { count: n })] as [string, string]),
+  ];
+  const answer = await ask(t("Picture to Shapes"), [{ key: "colors", label: t("Colours"), value: "8", options: colors }]);
+  if (!answer) return;
+  status.textContent = t("Tracing the picture…");
+  await call("trace", [Number(answer.colors)]);
+}
 
 /** Opens a copy of the drawing as black outlines on white, leaving the original alone. */
 async function makeColouringPage() {
@@ -1191,6 +1249,7 @@ stage.addEventListener("contextmenu", (event) => {
           s.count > 1 ? [t("Group"), commands.group] : [t("Ungroup"), commands.ungroup],
           null,
           [t("Flatten to bitmap"), commands["flatten-bitmap"]],
+          [t("Picture to shapes…"), commands.trace],
         ] as ([string, () => void] | null)[])
       : ([[t("Select all"), commands["select-all"]], [t("Canvas size…"), commands["canvas-size"]], [t("Image size…"), commands["image-size"]]] as [string, () => void][])),
   ]);

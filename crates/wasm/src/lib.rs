@@ -365,6 +365,83 @@ impl Engine {
         Ok(())
     }
 
+    /// Places an SVG piece with its middle at `x`, `y`, or in the middle of the view when
+    /// they are not numbers.
+    pub fn place_art(
+        &mut self,
+        id: u32,
+        bytes: Vec<u8>,
+        name: &str,
+        x: f64,
+        y: f64,
+    ) -> Result<(), JsError> {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return Ok(());
+        };
+        let drawing = flare_format::import_svg(&bytes).map_err(error)?.0;
+        let middle = if x.is_finite() && y.is_finite() {
+            Point::new(x, y)
+        } else {
+            session.middle()
+        };
+        let corner = Affine::translate((
+            (middle.x - drawing.width / 2.0).round(),
+            (middle.y - drawing.height / 2.0).round(),
+        ));
+        if let Some(group) = drawing_group(session, &drawing, name, corner) {
+            session.place("Place clipart", vec![group]);
+        }
+        measure(session, &mut self.text);
+        Ok(())
+    }
+
+    /// Replaces the selected picture with shapes traced from it: `colors` of them, or only
+    /// the dark lines with 0.
+    pub fn trace(&mut self, id: u32, colors: u32) -> Result<(), JsError> {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return Ok(());
+        };
+        let document = session.document();
+        let picture = match session.selection() {
+            &[one] => document
+                .node(one)
+                .filter(|n| matches!(n.content, Content::Image { .. } | Content::Bitmap { .. })),
+            _ => None,
+        };
+        let (Some(picture), Some(area)) = (picture, session.selection_bounds()) else {
+            return Err(JsError::new("Select one picture to trace."));
+        };
+        let mut alone = picture.clone();
+        alone.transform =
+            Affine::translate(-area.origin().to_vec2()) * document.world_transform(alone.id);
+        let mut cut = Document::new(area.width().ceil(), area.height().ceil());
+        cut.background = Color::CLEAR;
+        cut.images = document.images.clone();
+        let layer = cut.layers[0].id;
+        cut.insert(Some(layer), None, std::sync::Arc::new(alone));
+        // Larger than this takes long on an old computer and adds only specks.
+        let scale = (1000.0 / area.width().max(area.height())).min(1.0);
+        let Some((width, height, rgba)) = self.renderer.export(&cut, &mut self.text, scale, None)
+        else {
+            return Err(JsError::new("The picture is too large to trace."));
+        };
+        let pixels = Pixels {
+            width,
+            height,
+            rgba,
+        };
+        let drawing = flare_format::trace(&pixels, colors as usize).map_err(error)?;
+        let back = Affine::translate(area.origin().to_vec2()) * Affine::scale(1.0 / scale);
+        let Some(group) = drawing_group(session, &drawing, "Traced picture", back) else {
+            return Err(JsError::new("No shapes were found in the picture."));
+        };
+        let mark = session.mark();
+        session.run(Command::Delete);
+        session.place("Picture to shapes", vec![group]);
+        session.join_steps("Picture to shapes", mark);
+        Ok(())
+    }
+
     /// Opens a file as a new document. Returns JSON: `kind` and `warnings`.
     pub fn open_file(&mut self, id: u32, bytes: Vec<u8>, name: &str) -> Result<String, JsError> {
         let opened = flare_format::open(bytes, name).map_err(error)?;
@@ -703,6 +780,23 @@ fn renumber(node: &mut Node, numbers: &HashMap<u32, u32>) {
 /// Places another drawing's objects as one group in the middle of the canvas.
 fn place_drawing(session: &mut Session, drawing: &Document, name: &str) {
     let middle = session.middle();
+    let corner = Affine::translate((
+        (middle.x - drawing.width / 2.0).round(),
+        (middle.y - drawing.height / 2.0).round(),
+    ));
+    if let Some(group) = drawing_group(session, drawing, name, corner) {
+        session.place("Import SVG", vec![group]);
+    }
+}
+
+/// What is on a drawing's layers as one group, with its pictures brought into the session.
+/// None when there is nothing.
+fn drawing_group(
+    session: &mut Session,
+    drawing: &Document,
+    name: &str,
+    transform: Affine,
+) -> Option<Node> {
     let document = session.document_mut();
     let numbers: HashMap<u32, u32> = drawing
         .images
@@ -720,7 +814,7 @@ fn place_drawing(session: &mut Session, drawing: &Document, name: &str) {
         children.push(std::sync::Arc::new(copy));
     }
     if children.is_empty() {
-        return;
+        return None;
     }
     let mut group = document.new_node(
         name,
@@ -729,11 +823,8 @@ fn place_drawing(session: &mut Session, drawing: &Document, name: &str) {
             layer: false,
         },
     );
-    group.transform = Affine::translate((
-        (middle.x - drawing.width / 2.0).round(),
-        (middle.y - drawing.height / 2.0).round(),
-    ));
-    session.place("Import SVG", vec![group]);
+    group.transform = transform;
+    Some(group)
 }
 
 /// For each file, the length of its name, the name, the length of its contents and the

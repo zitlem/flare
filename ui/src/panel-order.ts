@@ -5,6 +5,7 @@ export const PANELS: [id: string, name: string][] = [
   ["pages", t("Pages")],
   ["properties", t("Properties")],
   ["layers-box", t("Layers")],
+  ["library-box", t("Library")],
   ["history-box", t("History")],
 ];
 
@@ -28,7 +29,7 @@ export type Arrangement = {
 };
 
 /** Panels that can be tabs. The page list is small and stays above them. */
-export const TABBED = ["properties", "layers-box", "history-box"];
+export const TABBED = ["properties", "layers-box", "library-box", "history-box"];
 
 const place = (at: Partial<Place>): Place => ({ x: Math.max(0, Number(at.x) || 0), y: Math.max(0, Number(at.y) || 0) });
 

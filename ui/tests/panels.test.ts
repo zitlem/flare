@@ -4,7 +4,7 @@ import { move, tidy } from "../src/panel-order.ts";
 
 test("a saved arrangement is made usable", () => {
   const a = tidy({ width: 9999, order: ["history-box", "gone", "history-box"], hidden: ["gone", "pages"] });
-  assert.deepEqual(a.order, ["history-box", "pages", "properties", "layers-box"]);
+  assert.deepEqual(a.order, ["history-box", "pages", "properties", "layers-box", "library-box"]);
   assert.deepEqual(a.hidden, ["pages"]);
   assert.equal(a.width, 560);
   assert.equal(a.side, "right");

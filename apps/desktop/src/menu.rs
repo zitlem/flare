@@ -21,6 +21,7 @@ const APP_MENU: &str = if cfg!(target_os = "macos") {
 
 const FILE: &[Line] = &[
     Some(("new", "New…", "CmdOrCtrl+N")),
+    Some(("new-template", "New from Template…", "")),
     Some(("open-sample", "New Sample Drawing", "CmdOrCtrl+Shift+N")),
     Some(("open", "Open…", "CmdOrCtrl+O")),
     Some(("open-recent", "Open Recent…", "CmdOrCtrl+Shift+O")),
@@ -92,6 +93,7 @@ const MODIFY: &[Line] = &[
     Some(("new-bitmap", "New Bitmap", "")),
     Some(("flatten-bitmap", "Flatten Selection to Bitmap", "")),
     Some(("coloring-page", "Make Colouring Page…", "")),
+    Some(("trace", "Picture to Shapes…", "")),
     Some(("join", "Join Paths", "CmdOrCtrl+J")),
     Some(("attach-text", "Attach Text to Path", "CmdOrCtrl+Shift+Y")),
     Some(("detach-text", "Detach Text from Path", "")),

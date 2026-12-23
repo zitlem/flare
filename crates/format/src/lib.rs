@@ -19,6 +19,7 @@ mod stress;
 mod svg_import;
 #[cfg(test)]
 mod tests;
+mod trace;
 mod web;
 
 pub use export::{cropped, export, export_optimized, web_prototype, web_slices};
@@ -26,6 +27,7 @@ pub use pdf::{import_pdf, write_pdf};
 pub use prototype::{File, prototype};
 pub use psd::import_psd;
 pub use svg_import::{import_svg, is_svg};
+pub use trace::trace;
 pub use web::{css, svg};
 
 use flare_model::{
