@@ -329,3 +329,38 @@ fn a_button_becomes_a_rollover_in_html() {
     assert!(html.contains("class=\"roll\" href=\"https://example.com\""));
     assert!(html.contains("target=\"_blank\""));
 }
+
+#[test]
+fn saving_again_reuses_only_unchanged_bitmaps() {
+    use flare_model::Raster;
+    let mut document = drawing();
+    let mut pixels = Raster::new(200, 200);
+    pixels.update(0, 0, 200, 200, |x, _, p| {
+        p.copy_from_slice(&[x as u8, 0, 0, 255])
+    });
+    let node = document.new_node(
+        "Bitmap",
+        Content::Bitmap {
+            width: 200,
+            height: 200,
+            pixels: pixels.clone(),
+        },
+    );
+    let id = node.id;
+    let layer = document.layers[0].id;
+    document.insert(Some(layer), None, Arc::new(node));
+
+    let mut encoded = Encoded::default();
+    let first = save_with(&document, &preview(), &mut encoded).unwrap();
+    assert_eq!(first, save(&document, &preview()).unwrap());
+    assert_eq!(
+        first,
+        save_with(&document, &preview(), &mut encoded).unwrap()
+    );
+
+    pixels.update(0, 0, 4, 4, |_, _, p| p.copy_from_slice(&[0, 255, 0, 255]));
+    document.set_bitmap(id, pixels);
+    let changed = save_with(&document, &preview(), &mut encoded).unwrap();
+    assert_eq!(changed, save(&document, &preview()).unwrap());
+    assert_ne!(changed, first);
+}

@@ -1,7 +1,7 @@
 //! What the interface's drawing worker can call. It holds the open documents.
 
 use flare_edit::{Clipboard, Command, Modifiers, Session};
-use flare_format::{Pixels, decode};
+use flare_format::{Encoded, Pixels, decode};
 use flare_model::kurbo::Point;
 use flare_model::kurbo::{Affine, Rect};
 use flare_model::{
@@ -18,6 +18,8 @@ use wasm_bindgen::prelude::*;
 #[derive(Default)]
 pub struct Engine {
     sessions: HashMap<u32, Session>,
+    /// Each document's bitmaps as they were last saved.
+    encoded: HashMap<u32, Encoded>,
     renderer: Renderer,
     text: TextEngine,
     /// The text object being typed, hidden while the interface shows it.
@@ -54,6 +56,7 @@ impl Engine {
     /// Forgets a document.
     pub fn close(&mut self, id: u32) {
         self.sessions.remove(&id);
+        self.encoded.remove(&id);
         self.renderer.forget_pictures();
     }
 
@@ -374,32 +377,13 @@ impl Engine {
 
     /// The document as a `.fl.png`.
     pub fn save(&mut self, id: u32) -> Result<Vec<u8>, JsError> {
-        let session = self
-            .sessions
-            .get(&id)
-            .ok_or_else(|| JsError::new("no such drawing"))?;
-        let document = session.document();
-        // The preview shows the first page.
-        let first = document.first_page();
-        // The preview of a very large canvas is made smaller.
-        let longest = first.width.max(first.height);
-        let by_side = f64::from(flare_format::MAX_SIDE) / longest;
-        let by_area = (MAX_AREA as f64 / (first.width * first.height)).sqrt();
-        // A little under the limit, so that rounding cannot pass it.
-        let scale = (by_side.min(by_area) * 0.999).min(1.0);
-        let (width, height, rgba) = self
-            .renderer
-            .export(&first, &mut self.text, scale, None)
-            .ok_or_else(|| JsError::new("the canvas cannot be drawn"))?;
-        flare_format::save(
-            document,
-            &Pixels {
-                width,
-                height,
-                rgba,
-            },
-        )
-        .map_err(error)
+        self.save_previewed(id, f64::from(flare_format::MAX_SIDE))
+    }
+
+    /// The document as a `.fl.png` to recover from. Nobody looks at its picture, so that is
+    /// small, which saves drawing and packing the whole canvas every few seconds.
+    pub fn autosave(&mut self, id: u32) -> Result<Vec<u8>, JsError> {
+        self.save_previewed(id, 512.0)
     }
 
     /// The drawing written with settings given as JSON (an `Optimize`).
@@ -669,6 +653,36 @@ impl Engine {
             }
             None => Vec::new(),
         }
+    }
+}
+
+impl Engine {
+    /// The document as a `.fl.png` whose picture is at most `side` pixels long.
+    fn save_previewed(&mut self, id: u32, side: f64) -> Result<Vec<u8>, JsError> {
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let document = session.document();
+        // The preview shows the first page.
+        let first = document.first_page();
+        // The preview of a very large canvas is made smaller.
+        let longest = first.width.max(first.height);
+        let by_side = side / longest;
+        let by_area = (MAX_AREA as f64 / (first.width * first.height)).sqrt();
+        // A little under the limit, so that rounding cannot pass it.
+        let scale = (by_side.min(by_area) * 0.999).min(1.0);
+        let (width, height, rgba) = self
+            .renderer
+            .export(&first, &mut self.text, scale, None)
+            .ok_or_else(|| JsError::new("the canvas cannot be drawn"))?;
+        let preview = Pixels {
+            width,
+            height,
+            rgba,
+        };
+        flare_format::save_with(document, &preview, self.encoded.entry(id).or_default())
+            .map_err(error)
     }
 }
 

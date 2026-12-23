@@ -33,7 +33,7 @@ use flare_model::{
     kurbo::Rect,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
@@ -337,6 +337,42 @@ fn find_paint<'a>(node: &'a Node, out: &mut Vec<(u64, &'a Raster)>) {
 
 /// A `.fl.png`: the preview with the document inside.
 pub fn save(document: &Document, preview: &Pixels) -> Result<Vec<u8>, Error> {
+    save_with(document, preview, &mut Encoded::default())
+}
+
+/// The bitmaps of a drawing as they were last written, so that saving again does not encode
+/// the ones that have not changed. By the version of their pixels, which no two share.
+#[derive(Default)]
+pub struct Encoded(HashMap<u64, Arc<Vec<u8>>>);
+
+impl Encoded {
+    /// The PNG of `raster`, from what was kept or made now; either way it is kept in `used`.
+    fn png(&mut self, raster: &Raster, used: &mut Encoded) -> Result<Arc<Vec<u8>>, Error> {
+        let version = raster.version();
+        if let Some(found) = used.0.get(&version) {
+            return Ok(found.clone());
+        }
+        let ready = match self.0.remove(&version) {
+            Some(ready) => ready,
+            None => Arc::new(png(&Pixels {
+                width: raster.width(),
+                height: raster.height(),
+                rgba: raster.to_rgba(),
+            })?),
+        };
+        used.0.insert(version, ready.clone());
+        Ok(ready)
+    }
+}
+
+/// Like [`save`], keeping the encoded bitmaps in `encoded` for the next time. It holds those
+/// of the last save only.
+pub fn save_with(
+    document: &Document,
+    preview: &Pixels,
+    encoded: &mut Encoded,
+) -> Result<Vec<u8>, Error> {
+    let mut used_again = Encoded::default();
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let text = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
@@ -366,44 +402,23 @@ pub fn save(document: &Document, preview: &Pixels) -> Result<Vec<u8>, Error> {
     document
         .all_layers()
         .for_each(|l| find_bitmaps(l, &mut bitmaps));
-    for (id, pixels) in bitmaps {
-        zip.start_file(format!("bitmaps/{id}.png"), raw)
-            .map_err(error)?;
-        let pixels = Pixels {
-            width: pixels.width(),
-            height: pixels.height(),
-            rgba: pixels.to_rgba(),
-        };
-        zip.write_all(&png(&pixels)?).map_err(error)?;
-    }
     let mut masks = Vec::new();
     document
         .all_layers()
         .for_each(|l| find_masks(l, &mut masks));
-    for (id, pixels) in masks {
-        zip.start_file(format!("masks/{id}.png"), raw)
-            .map_err(error)?;
-        let pixels = Pixels {
-            width: pixels.width(),
-            height: pixels.height(),
-            rgba: pixels.to_rgba(),
-        };
-        zip.write_all(&png(&pixels)?).map_err(error)?;
-    }
     let mut painted = Vec::new();
     document
         .all_layers()
         .for_each(|l| find_paint(l, &mut painted));
-    for (id, pixels) in painted {
-        zip.start_file(format!("paint/{id}.png"), raw)
-            .map_err(error)?;
-        let pixels = Pixels {
-            width: pixels.width(),
-            height: pixels.height(),
-            rgba: pixels.to_rgba(),
-        };
-        zip.write_all(&png(&pixels)?).map_err(error)?;
+    for (folder, list) in [("bitmaps", bitmaps), ("masks", masks), ("paint", painted)] {
+        for (id, pixels) in list {
+            zip.start_file(format!("{folder}/{id}.png"), raw)
+                .map_err(error)?;
+            zip.write_all(&encoded.png(pixels, &mut used_again)?)
+                .map_err(error)?;
+        }
     }
+    *encoded = used_again;
     let data = zip.finish().map_err(error)?.into_inner();
     png_with(preview, Some(&data))
 }
