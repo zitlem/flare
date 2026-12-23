@@ -23,9 +23,16 @@ export const chooseLanguage = (code: string) => localStorage.setItem(STORE, code
 
 const words = DICTIONARIES[language()];
 
+const PC = typeof navigator !== "undefined" && /Windows|Linux/.test(navigator.userAgent);
+
+/** The Mac's key names, written as they are on a PC. */
+export const pcKeys = (text: string) =>
+  text.replace(/⇧⌘/g, "Ctrl+Shift+").replace(/⌘|Cmd\+/g, "Ctrl+").replace(/Option/g, "Alt");
+
 /** `text` in the chosen language, with each `{name}` replaced by that value. */
 export function t(text: string, values?: Record<string, string | number>): string {
-  const found = words[text] || text;
+  const word = words[text] || text;
+  const found = PC ? pcKeys(word) : word;
   return values ? found.replace(/\{(\w+)\}/g, (whole, name: string) => String(values[name] ?? whole)) : found;
 }
 

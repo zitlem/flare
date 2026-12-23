@@ -35,6 +35,16 @@ export const TOOLS: { id: string; name: string; keys: string[]; icon: string }[]
   { id: "zoom", name: t("Zoom (Option: out)"), keys: ["z"], icon: "M8.5 3 C16 3 16 14 8.5 14 C1 14 1 3 8.5 3 Z M12.5 12.5 L17 17" },
 ];
 
+/** The tools as the toolbar shows them, grouped by the kind of work, as Fireworks does. */
+export const GROUPS: [string, string[]][] = [
+  [t("Select"), ["select", "points", "distort", "crop"]],
+  [t("Bitmap"), ["marquee", "ovalMarquee", "lasso", "polygonLasso", "wand", "paint", "eraser", "clone", "retouch"]],
+  [t("Vector"), ["line", "pen", "pencil", "brush", "rect", "ellipse", "polygon", "star", "autoShape", "text", "reshape", "knife"]],
+  [t("Web"), ["slice"]],
+  [t("Color"), ["eyedropper", "bucket", "gradient"]],
+  [t("View"), ["hand", "zoom"]],
+];
+
 /** Tools the interface handles by itself. */
 export const LOCAL = new Set(["eyedropper", "hand", "zoom"]);
 
@@ -66,19 +76,25 @@ export function savedKeys(): Record<string, string> {
 
 export function toolbar(element: HTMLElement, choose: (id: string) => void) {
   const SVG = "http://www.w3.org/2000/svg";
+  const make = (tool: (typeof TOOLS)[number]) => {
+    const button = document.createElement("button");
+    button.dataset.tool = tool.id;
+    button.title = tool.keys.length ? `${tool.name} (${tool.keys[0].toUpperCase()})` : tool.name;
+    button.onclick = () => choose(tool.id);
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", tool.icon);
+    svg.append(path);
+    button.append(svg);
+    return button;
+  };
   element.replaceChildren(
-    ...TOOLS.map((tool) => {
-      const button = document.createElement("button");
-      button.dataset.tool = tool.id;
-      button.title = tool.keys.length ? `${tool.name} (${tool.keys[0].toUpperCase()})` : tool.name;
-      button.onclick = () => choose(tool.id);
-      const svg = document.createElementNS(SVG, "svg");
-      svg.setAttribute("viewBox", "0 0 20 20");
-      const path = document.createElementNS(SVG, "path");
-      path.setAttribute("d", tool.icon);
-      svg.append(path);
-      button.append(svg);
-      return button;
+    ...GROUPS.flatMap(([name, ids]) => {
+      const heading = document.createElement("div");
+      heading.className = "group";
+      heading.textContent = name;
+      return [heading, ...ids.map((id) => make(TOOLS.find((tool) => tool.id === id)!))];
     }),
   );
 }

@@ -803,5 +803,10 @@
   "Version {version} is available. Save your drawings first, then check again.": "La versión {version} está disponible. Guarde primero sus dibujos y vuelva a buscar.",
   "Version {version} is available.": "La versión {version} está disponible.",
   "Install": "Instalar",
-  "Installed. Quit Flare and open it again to use the new version.": "Instalado. Salga de Flare y ábralo de nuevo para usar la versión nueva."
+  "Installed. Quit Flare and open it again to use the new version.": "Instalado. Salga de Flare y ábralo de nuevo para usar la versión nueva.",
+  "Select": "Selección",
+  "Vector": "Vector",
+  "Web": "Web",
+  "Help": "Ayuda",
+  "About Flare": "Acerca de Flare"
 }

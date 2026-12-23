@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use std::collections::HashMap;
-use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
 /// One line of a menu: its id, text and shortcut; `None` draws a separator.
@@ -10,6 +10,14 @@ type Line = Option<(&'static str, &'static str, &'static str)>;
 
 const QUIT: Line = Some(("quit", "Quit Flare", "CmdOrCtrl+Q"));
 const UPDATES: Line = Some(("check-updates", "Check for Updates…", ""));
+/// Offered only by builds that can update themselves.
+const UPDATING: bool = cfg!(feature = "updates");
+/// The Mac has an application menu; elsewhere the same things are under Help.
+const APP_MENU: &str = if cfg!(target_os = "macos") {
+    "Flare"
+} else {
+    "Help"
+};
 
 const FILE: &[Line] = &[
     Some(("new", "New…", "CmdOrCtrl+N")),
@@ -141,8 +149,9 @@ pub struct Shortcut {
 /// Every item whose shortcut can be changed.
 #[tauri::command]
 pub fn menu_shortcuts() -> Vec<Shortcut> {
+    let app_lines: &[Line] = if UPDATING { &[UPDATES, QUIT] } else { &[QUIT] };
     let groups: [(&str, &[Line]); 7] = [
-        ("Flare", &[UPDATES, QUIT]),
+        (APP_MENU, app_lines),
         ("File", FILE),
         ("Edit", EDIT),
         ("Edit", EDIT_MORE),
@@ -257,31 +266,6 @@ fn build_with<R: Runtime>(
     words: &Words,
     refused: &mut Vec<String>,
 ) -> tauri::Result<Menu<R>> {
-    let predefined: [&dyn IsMenuItem<R>; 10] = [
-        &PredefinedMenuItem::about(app, None, None)?,
-        &item(
-            app,
-            ("check-updates", "Check for Updates…", ""),
-            chosen,
-            words,
-            refused,
-        )?,
-        &PredefinedMenuItem::separator(app)?,
-        &PredefinedMenuItem::services(app, None)?,
-        &PredefinedMenuItem::separator(app)?,
-        &PredefinedMenuItem::hide(app, None)?,
-        &PredefinedMenuItem::hide_others(app, None)?,
-        &PredefinedMenuItem::show_all(app, None)?,
-        &PredefinedMenuItem::separator(app)?,
-        &item(
-            app,
-            ("quit", "Quit Flare", "CmdOrCtrl+Q"),
-            chosen,
-            words,
-            refused,
-        )?,
-    ];
-    let flare = Submenu::with_items(app, "Flare", true, &predefined)?;
     let file = submenu(app, "File", FILE, chosen, words, refused)?;
     let edit = submenu(app, "Edit", EDIT, chosen, words, refused)?;
     // The standard items, so the usual shortcuts work in text fields too.
@@ -303,7 +287,44 @@ fn build_with<R: Runtime>(
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;
-    Menu::with_items(app, &[&flare, &file, &edit, &modify, &view, &window])
+    let menu = Menu::with_items(app, &[&file, &edit, &modify, &view, &window])?;
+    let about = PredefinedMenuItem::about(app, Some(said(words, "About Flare")), None)?;
+    let quit = item(
+        app,
+        ("quit", "Quit Flare", "CmdOrCtrl+Q"),
+        chosen,
+        words,
+        refused,
+    )?;
+    let updates = if UPDATING {
+        let line = ("check-updates", "Check for Updates…", "");
+        Some(item(app, line, chosen, words, refused)?)
+    } else {
+        None
+    };
+    let mac = cfg!(target_os = "macos");
+    let top = Submenu::new(app, if mac { "Flare" } else { said(words, "Help") }, true)?;
+    top.append(&about)?;
+    if let Some(updates) = &updates {
+        top.append(updates)?;
+    }
+    top.append(&PredefinedMenuItem::separator(app)?)?;
+    // Hiding applications is something only the Mac does.
+    if mac {
+        top.append(&PredefinedMenuItem::services(app, None)?)?;
+        top.append(&PredefinedMenuItem::separator(app)?)?;
+        top.append(&PredefinedMenuItem::hide(app, None)?)?;
+        top.append(&PredefinedMenuItem::hide_others(app, None)?)?;
+        top.append(&PredefinedMenuItem::show_all(app, None)?)?;
+        top.append(&PredefinedMenuItem::separator(app)?)?;
+    }
+    top.append(&quit)?;
+    if mac {
+        menu.prepend(&top)?;
+    } else {
+        menu.append(&top)?;
+    }
+    Ok(menu)
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@
 import { DICTIONARIES, language, t } from "./i18n.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, choose, type Field } from "./dialogs";
+import { normal, onPc, pressed, type Press } from "./keys";
 
 type Shortcut = { menu: string; id: string; text: string; usual: string };
 
@@ -14,17 +15,6 @@ function saved(): Record<string, string> {
   } catch {
     return {};
   }
-}
-
-/** The same keys written in another order or with another name for a modifier. */
-export function normal(keys: string): string {
-  return keys
-    .toLowerCase()
-    .split("+")
-    .map((k) => k.trim())
-    .map((k) => (k === "cmdorctrl" || k === "command" ? "cmd" : k === "option" ? "alt" : k))
-    .sort()
-    .join("+");
 }
 
 /** Two items given the same keys, as their names. */
@@ -39,12 +29,36 @@ export function clash(items: { text: string; keys: string }[]): [string, string]
   return null;
 }
 
+/** Menu items by their keys, where the page has to watch for them itself. */
+const table = new Map<string, string>();
+
+/** Windows gives key presses to the page and the menu never sees them. */
+const watching = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
+
+async function readTable() {
+  if (!watching) return;
+  const all = await invoke<Shortcut[]>("menu_shortcuts");
+  const chosen = saved();
+  table.clear();
+  for (const s of all) {
+    const keys = chosen[s.id] ?? s.usual;
+    if (keys) table.set(onPc(keys), s.id);
+  }
+}
+
+/** The menu item a key press stands for. */
+export function menuItem(event: Press): string | undefined {
+  const keys = pressed(event);
+  return keys ? table.get(keys) : undefined;
+}
+
 /** The menu's words in the chosen language. */
 const menuWords = () => (language() === "en" ? {} : DICTIONARIES[language()]);
 
 export async function applyShortcuts() {
   const chosen = saved();
   if (Object.keys(chosen).length || language() !== "en") await invoke("set_shortcuts", { chosen, words: menuWords() });
+  await readTable();
 }
 
 export async function editShortcuts() {
@@ -75,6 +89,7 @@ export async function editShortcuts() {
       continue;
     }
     localStorage.setItem(STORE, JSON.stringify(current));
+    await readTable();
     return;
   }
 }

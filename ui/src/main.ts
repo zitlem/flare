@@ -9,7 +9,7 @@ import { commandsPanel, runJob } from "./commands";
 import { askExport, defaults, extensionOf } from "./export";
 import { button, check, h, number, select } from "./dom";
 import * as Files from "./files";
-import { families, listFonts, loadFont } from "./fonts";
+import { defaultFamily, families, listFonts, loadFont, USUAL } from "./fonts";
 import { Layers } from "./layers";
 import { properties } from "./properties";
 import * as Ants from "./ants";
@@ -19,7 +19,7 @@ import { asUnit, inUnit, NAMES, pixelsPer, type Unit } from "./units";
 import * as Tabs from "./tabs";
 import { editText, type Editor, type TextRange } from "./text-editor";
 import { arrangePanels, setUpPanels } from "./panels";
-import { applyShortcuts, editShortcuts } from "./shortcuts";
+import { applyShortcuts, editShortcuts, menuItem } from "./shortcuts";
 import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
 import type { Command, State } from "./types";
 import * as View from "./view";
@@ -428,9 +428,17 @@ function makeDoc(name: string, width: number, height: number): Doc {
   };
 }
 
+/** The font for new text, where the usual one is not installed. */
+let textFont = USUAL;
+function useTextFont(doc: Doc) {
+  if (textFont === USUAL) return;
+  core.call("command", [doc.id, JSON.stringify({ cmd: "setText", font: textFont })], doc.id).catch(report);
+}
+
 async function open(name: string, width: number, height: number, sampleObjects: number, ppi = 96) {
   const doc = makeDoc(name, width, height);
   core.call("open", [doc.id, width, height, sampleObjects, ppi]).catch(report);
+  useTextFont(doc);
   show(Tabs.add(tabs, doc));
 }
 
@@ -443,6 +451,7 @@ async function openBytes(bytes: Uint8Array, fileName: string) {
   Object.assign(doc, { width: state.width, height: state.height });
   doc.view = View.fit(doc, stageSize());
   show(Tabs.add(tabs, doc));
+  useTextFont(doc);
   // Said once, on opening; the text panel repeats it for the text picked.
   await needFonts(doc);
   const absent = JSON.parse(await core.call<string>("absent_fonts", [doc.id])) as string[];
@@ -1057,8 +1066,8 @@ stage.addEventListener(
   (event) => {
     event.preventDefault();
     if (event.ctrlKey || event.metaKey) {
-      // A mouse wheel notch is far larger than a trackpad step; limit it.
-      const delta = Math.max(-50, Math.min(50, event.deltaY));
+      // A mouse wheel notch is far larger than a trackpad step; limit it to about a tenth.
+      const delta = Math.max(-10, Math.min(10, event.deltaY));
       look((view) => View.zoomTo(view, view.zoom * Math.exp(-delta * 0.01), ...local(event)));
     } else {
       look((view) => View.pan(view, -event.deltaX, -event.deltaY));
@@ -1165,6 +1174,20 @@ for (const [id, vertical] of [["ruler-x", false], ["ruler-y", true]] as const) {
   });
 }
 
+// Ahead of the page's other keys, and of the browser's own such as Ctrl+R.
+addEventListener(
+  "keydown",
+  (event) => {
+    const id = event.getModifierState("AltGraph") ? undefined : menuItem(event);
+    // A text field does its own undo and select all.
+    if (!id || (typing() && ["undo", "redo", "select-all"].includes(id))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!document.querySelector("dialog[open]")) commands[id]?.();
+  },
+  true,
+);
+
 addEventListener("keydown", (event) => {
   if (typing() || document.querySelector("dialog[open]")) return;
   if (event.code === "Space") {
@@ -1263,7 +1286,10 @@ async function start() {
   translatePage(document);
   document.documentElement.lang = language();
   // Fonts first: a recovered drawing needs them to be drawn.
-  await listFonts().then(() => loadFont(core, "Helvetica Neue")).catch(report);
+  // Loading it also gives text in a missing font something to be drawn with.
+  await listFonts()
+    .then(() => loadFont(core, (textFont = defaultFamily(families))))
+    .catch(report);
   if (!(await recover().catch(report))) await open(t("Untitled {number}", { number: untitled++ }), 1920, 1080, 0);
 }
 void start();

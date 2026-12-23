@@ -1,6 +1,9 @@
 //! The Flare window, menu bar and file access. Documents and drawing live in the interface's
 //! worker.
 
+// Without this Windows opens a terminal window beside the app.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod files;
 mod fonts;
 mod menu;

@@ -10,6 +10,13 @@ export async function listFonts() {
   families.push(...(await invoke<string[]>("font_families")));
 }
 
+/** What new text is written in: the Mac's usual font, or the nearest one installed. */
+export const USUAL = "Helvetica Neue";
+export const defaultFamily = (installed: string[]) =>
+  [USUAL, "Arial", "Segoe UI", "Liberation Sans", "DejaVu Sans"].find((f) => installed.includes(f)) ??
+  installed[0] ??
+  USUAL;
+
 /** Loads a family into the engine, and into the page for typing. Once only. */
 export function loadFont(core: Core, family: string): Promise<void> {
   let done = loading.get(family);
