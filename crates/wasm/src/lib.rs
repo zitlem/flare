@@ -189,6 +189,40 @@ impl Engine {
         self.editing = (node > 0.0).then_some((id, node as NodeId));
     }
 
+    /// The pages that can be printed, as JSON: `[{index, width, height, ppi}, …]`.
+    pub fn print_pages(&self, id: u32) -> String {
+        let Some(session) = self.sessions.get(&id) else {
+            return "[]".into();
+        };
+        let document = session.document();
+        let pages: Vec<_> = document
+            .page_list()
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (_, master, symbol))| !master && !symbol)
+            .map(|(index, _)| {
+                let mut page = document.clone();
+                page.go_to_page(index);
+                serde_json::json!({
+                    "index": index, "width": page.width, "height": page.height, "ppi": page.ppi,
+                })
+            })
+            .collect();
+        serde_json::Value::Array(pages).to_string()
+    }
+
+    /// One page as a PNG on white, for printing.
+    pub fn print_page(&mut self, id: u32, index: usize, scale: f64) -> Result<Vec<u8>, JsError> {
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let mut page = session.document().clone();
+        page.go_to_page(index);
+        flare_format::export(&mut self.renderer, &mut self.text, &page, "png", scale, 90)
+            .map_err(error)
+    }
+
     /// The words of every text on the current page, as JSON: `[[number, words], …]`.
     pub fn texts(&self, id: u32) -> Result<String, JsError> {
         let mut out: Vec<(NodeId, String)> = Vec::new();

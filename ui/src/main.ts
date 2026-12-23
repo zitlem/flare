@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { findPanel, spellingPanel, type Mistake } from "./find";
+import { print, type PrintPage } from "./print";
 import { Core } from "./core";
 import { ask, choose, popup } from "./dialogs";
 import { askExport, defaults, extensionOf } from "./export";
@@ -815,6 +816,27 @@ function chooseHose() {
   input.click();
 }
 
+async function printDrawing() {
+  const doc = current();
+  if (!doc) return;
+  editor?.finish();
+  await needFonts(doc);
+  const answer = await ask(
+    "Print",
+    [
+      { key: "pages", label: "Pages", value: "current", options: [["current", "This page"], ["all", "All pages"]] },
+      { key: "size", label: "Size", value: "actual", options: [["actual", "Actual size"], ["fit", "Fit to paper"]] },
+    ],
+    "Print…",
+  );
+  if (!answer) return;
+  const all = JSON.parse(await core.call<string>("print_pages", [doc.id])) as PrintPage[];
+  const pages = answer.pages === "all" ? all : all.filter((p) => p.index === doc.state?.page);
+  await print(pages.length ? pages : all.slice(0, 1), answer.size === "fit", (page, scale) =>
+    core.call<Uint8Array>("print_page", [doc.id, page.index, scale]),
+  );
+}
+
 async function checkSpelling() {
   const doc = current();
   if (!doc) return;
@@ -867,6 +889,7 @@ const commands: Record<string, () => void> = {
   spelling: () => void checkSpelling().catch(report),
   "make-button": () => void makeButton().catch(report),
   tween: () => void tween().catch(report),
+  print: () => void printDrawing().catch(report),
   "export-table": () => void exportWebSlices("table").catch(report),
   "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),

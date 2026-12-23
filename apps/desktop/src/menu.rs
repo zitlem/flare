@@ -18,6 +18,7 @@ const FILE: &[Line] = &[
     None,
     Some(("save", "Save", "CmdOrCtrl+S")),
     Some(("save-as", "Save As…", "CmdOrCtrl+Shift+S")),
+    Some(("print", "Print…", "CmdOrCtrl+P")),
     Some(("export", "Export…", "CmdOrCtrl+Shift+R")),
     Some(("export-slices", "Export Slices…", "")),
     Some(("export-table", "Export HTML Table…", "")),
