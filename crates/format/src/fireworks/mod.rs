@@ -678,6 +678,17 @@ impl<'a> Import<'a> {
                 stroke.dash = Some([on, off]);
             }
         }
+        // The brush's category and name, where Flare has one like it.
+        let named = |tag: &str, prefix: &str| {
+            brush
+                .text(tag)
+                .map(|v| v.trim_start_matches(prefix).replace('_', " "))
+        };
+        if let (Some(category), Some(name)) = (named("CAT", "bc_"), named("INM", "bn_"))
+            && !matches!(category.as_str(), "Pencil" | "Basic" | "Dashed")
+        {
+            flare_model::apply_preset(&mut stroke, &category, &name);
+        }
         // Edge softness is in tenths of a percent. A thin line shows none.
         if width > 2.0 {
             stroke.soft = (f64::from(brush.whole("BSE").unwrap_or(0)) / 1000.0).clamp(0.0, 1.0);

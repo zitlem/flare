@@ -265,6 +265,39 @@ impl Svg<'_> {
             None => " fill=\"none\"".into(),
         };
         let stroke = stroke.filter(|s| s.width > 0.0);
+        // A brush tip is written as the shapes it stamps.
+        if let Some((s, brush)) = stroke.and_then(|s| Some((s, s.tip?))) {
+            if fill.is_some() {
+                self.path(path, fill, None, area);
+            }
+            let paint = self.paint("fill", &s.paint, area);
+            if let Some(asset) = brush.picture.and_then(|i| self.document.images.get(&i)) {
+                let (w, h) = (f64::from(asset.width), f64::from(asset.height));
+                let data = base64::engine::general_purpose::STANDARD.encode(&asset.bytes);
+                let kind = if asset.bytes.starts_with(b"\x89PNG") {
+                    "png"
+                } else {
+                    "jpeg"
+                };
+                for stamp in brush.stamps(path, s.width).into_iter().take(500) {
+                    let k = stamp.size / w.max(h).max(1.0);
+                    let _ = write!(
+                        self.body,
+                        "<image transform=\"translate({} {}) rotate({}) scale({})\" x=\"{}\" y=\"{}\" width=\"{w}\" height=\"{h}\" href=\"data:image/{kind};base64,{data}\"/>",
+                        n(stamp.at.x),
+                        n(stamp.at.y),
+                        n(stamp.angle.to_degrees()),
+                        n(k),
+                        n(-w / 2.0),
+                        n(-h / 2.0),
+                    );
+                }
+            } else {
+                let stamps = brush.outline(path, s.softened().0);
+                let _ = write!(self.body, "<path d=\"{}\"{paint}/>", stamps.to_svg());
+            }
+            return;
+        }
         // A soft line is a narrower one, blurred, over the sharp fill.
         if let Some(s) = stroke.filter(|s| s.softened().1 > 0.0) {
             if fill.is_some() {

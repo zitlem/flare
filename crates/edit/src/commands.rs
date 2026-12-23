@@ -220,6 +220,12 @@ pub enum Command {
         amount: Option<f64>,
         /// How soft the edges are, 0 to 1.
         soft: Option<f64>,
+        /// A brush preset as "Category/Name"; an empty one gives a plain line.
+        brush: Option<String>,
+    },
+    /// Stamps a stored picture along the selected lines.
+    HosePicture {
+        image: u32,
     },
     SetBlend {
         blend: Blend,
@@ -369,6 +375,13 @@ fn renumber(node: &mut Node, numbers: &std::collections::BTreeMap<u32, u32>) {
         image.image = new(image.image);
     }
     if let Some(style) = node.style_mut() {
+        if let Some(picture) = style
+            .stroke
+            .as_mut()
+            .and_then(|s| s.tip.as_mut()?.picture.as_mut())
+        {
+            *picture = new(*picture);
+        }
         for paint in [
             style.fill.as_mut(),
             style.stroke.as_mut().map(|s| &mut s.paint),
@@ -772,8 +785,17 @@ impl Session {
                 texture,
                 amount,
                 soft,
+                brush,
             } => {
                 let change = |s: &mut Stroke| {
+                    if let Some(brush) = brush.as_deref() {
+                        match brush.split_once('/') {
+                            Some((category, name)) => {
+                                flare_model::apply_preset(s, category, name);
+                            }
+                            None => (s.tip, s.soft, s.texture) = (None, 0.0, None),
+                        }
+                    }
                     match pattern.as_deref() {
                         Some("solid") => s.dash = None,
                         // Dashes are sized from the line, and round ends make dots.
@@ -792,12 +814,12 @@ impl Session {
                     s.soft = soft.map_or(s.soft, |v| sane(v).clamp(0.0, 1.0));
                     let amount = amount.map(|a| sane(a).clamp(0.0, 1.0));
                     let kind = match texture.as_deref() {
-                        Some("grain") => Some(flare_model::TextureKind::Grain),
-                        Some("chalk") => Some(flare_model::TextureKind::Chalk),
-                        Some("canvas") => Some(flare_model::TextureKind::Canvas),
-                        Some(_) => {
-                            s.texture = None;
-                            None
+                        Some(name) => {
+                            let kind = flare_model::TextureKind::named(name);
+                            if kind.is_none() {
+                                s.texture = None;
+                            }
+                            kind
                         }
                         None => s.texture.map(|t| t.kind),
                     };
@@ -814,6 +836,27 @@ impl Session {
                 self.change_leaves("Line style", |n| {
                     if let Some(s) = n.style_mut().and_then(|s| s.stroke.as_mut()) {
                         change(s);
+                    }
+                });
+            }
+            Command::HosePicture { image } => {
+                let brush = flare_model::Brush {
+                    tip: flare_model::Tip::Picture,
+                    spacing: 1.0,
+                    picture: Some(image),
+                    ..flare_model::Brush::default()
+                };
+                let change = |s: &mut Stroke| {
+                    s.tip = Some(brush);
+                    s.width = s.width.max(24.0);
+                };
+                change(&mut self.settings.brush);
+                self.change_leaves("Image hose", |n| {
+                    if let Some(style) = n.style_mut() {
+                        let line = style
+                            .stroke
+                            .get_or_insert_with(|| Stroke::new(Paint::solid(Color::BLACK), 24.0));
+                        change(line);
                     }
                 });
             }

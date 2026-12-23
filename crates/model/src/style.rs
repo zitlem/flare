@@ -152,6 +152,9 @@ pub struct Stroke {
     /// How soft the edges are, from 0 (sharp) to 1 (fading from the middle outward).
     #[serde(default)]
     pub soft: f64,
+    /// A brush tip stamped along the path instead of a plain line.
+    #[serde(default)]
+    pub tip: Option<crate::Brush>,
 }
 
 /// The built-in grains.
@@ -165,6 +168,31 @@ pub enum TextureKind {
     Chalk,
     /// A woven cloth.
     Canvas,
+    /// Rough paper.
+    Paper,
+    /// Fine crossing threads.
+    Linen,
+    /// Coarse grains.
+    Sand,
+    /// Courses of bricks.
+    Brick,
+    /// Round dots.
+    Dots,
+    /// Slanted stripes.
+    Stripes,
+    /// Lines crossing both ways at a slant.
+    Crosshatch,
+    /// A square net.
+    Mesh,
+    /// Wavy grain.
+    Wood,
+}
+
+impl TextureKind {
+    /// The texture a name in small letters stands for.
+    pub fn named(name: &str) -> Option<TextureKind> {
+        serde_json::from_value(name.into()).ok()
+    }
 }
 
 /// A grain over a line.
@@ -210,6 +238,41 @@ impl Texture {
                     let bottom = corner(0, 1) * (1.0 - fx) + corner(1, 1) * fx;
                     (top * (1.0 - fy) + bottom * fy) * 0.65 + noise(x, y) * 0.35
                 }
+                // Each pattern repeats a whole number of times across the tile.
+                TextureKind::Paper => {
+                    let fibre = noise(x / 4, y) * 0.5 + noise(x, y / 3 + 71) * 0.5;
+                    (fibre - 0.5) * 1.4 + 0.45
+                }
+                TextureKind::Linen => {
+                    let warp = if x.is_multiple_of(4) { 0.7 } else { 0.0 };
+                    let weft = if y.is_multiple_of(4) { 0.7 } else { 0.0 };
+                    f64::max(warp, weft) + noise(x, y) * 0.3
+                }
+                TextureKind::Sand => noise(x / 2, y / 2).powi(2),
+                TextureKind::Brick => {
+                    let course = y / 16;
+                    let shifted = (x + if course.is_multiple_of(2) { 0 } else { 16 }) % 32;
+                    if y % 16 < 2 || shifted < 2 {
+                        1.0
+                    } else {
+                        noise(x, y) * 0.2
+                    }
+                }
+                TextureKind::Dots => {
+                    let (dx, dy) = (f64::from(x % 8) - 3.5, f64::from(y % 8) - 3.5);
+                    (3.0 - dx.hypot(dy)).clamp(0.0, 1.0)
+                }
+                TextureKind::Stripes => f64::from(u8::from((x + y) % 8 < 3)),
+                TextureKind::Crosshatch => {
+                    f64::from(u8::from((x + y) % 8 < 1 || (x + 64 - y) % 8 < 1))
+                }
+                TextureKind::Mesh => f64::from(u8::from(x % 8 < 2 || y % 8 < 2)),
+                TextureKind::Wood => {
+                    let turn = std::f64::consts::TAU / 64.0;
+                    let bend = (f64::from(x) * turn).sin() * 3.0;
+                    let rings = ((f64::from(y) + bend) * turn * 6.0).sin();
+                    0.5 + rings * 0.35 + (noise(x / 8, y) - 0.5) * 0.3
+                }
                 TextureKind::Canvas => {
                     let thread = |v: u32| (f64::from(v) * std::f64::consts::TAU / 8.0).sin();
                     0.5 + thread(x) * thread(y) * 0.4 + (noise(x, y) - 0.5) * 0.2
@@ -237,6 +300,7 @@ impl Stroke {
             end_arrow: false,
             texture: None,
             soft: 0.0,
+            tip: None,
         }
     }
 
@@ -305,7 +369,8 @@ impl Stroke {
         } else {
             2.0
         };
-        (width * sides).max(arrows) + self.softened().1 * 3.0
+        let tip = self.tip.map_or(0.0, |t| t.reach(width));
+        (width * sides).max(arrows).max(tip) + self.softened().1 * 3.0
     }
 }
 

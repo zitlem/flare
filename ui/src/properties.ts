@@ -2,6 +2,7 @@
 
 import { convert, css, hex, parse, SHAPES, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
+import { BRUSHES } from "./brushes";
 import { curveEditor } from "./curve-editor";
 import { EFFECTS } from "./effects";
 import { inUnit, pixelsPer, type Unit } from "./units";
@@ -109,6 +110,7 @@ export function properties(
   picked: TextRange | null = null,
   unit: Unit,
   sizes: { imageSize: () => void; canvasSize: () => void },
+  hose: () => void = () => {},
 ): Node[] {
   /** A number box for a length, shown and typed in the chosen unit. */
   const length = (label: string, pixels: number, apply: (pixels: number) => void) => {
@@ -126,6 +128,8 @@ export function properties(
         "section",
         {},
         h("h3", {}, "Brush"),
+        brushSelect((brush) => run({ cmd: "setStrokeStyle", brush })),
+        button("Image hose from a picture…", "Stamp your own picture along brush strokes", hose),
         number("Soft edge %", state.brushSoft * 100, (v) => run({ cmd: "setStrokeStyle", soft: v / 100 }), { min: "0", max: "100" }),
       ),
     );
@@ -305,6 +309,21 @@ function textSection(text: TextSpec, run: Run, fonts: string[]) {
   );
 }
 
+/** Brush presets under their Fireworks categories. */
+function brushSelect(apply: (brush: string) => void): HTMLElement {
+  const element = h(
+    "select",
+    {},
+    h("option", { value: "?", textContent: "Brush preset…" }),
+    h("option", { value: "", textContent: "Plain line" }),
+    ...BRUSHES.map(([category, names]) =>
+      h("optgroup", { label: category }, ...names.map((n) => h("option", { value: `${category}/${n}`, textContent: n }))),
+    ),
+  );
+  element.addEventListener("change", () => element.value !== "?" && apply(element.value));
+  return element;
+}
+
 function lineStyle(line: Line, run: Run): Node[] {
   const set = (change: Record<string, unknown>) => run({ cmd: "setStrokeStyle", ...change });
   const pattern = !line.dash ? "solid" : line.dash[0] === 0 ? "dotted" : "dashed";
@@ -327,14 +346,17 @@ function lineStyle(line: Line, run: Run): Node[] {
       ),
     ),
     row(
-      select(options(["none", "grain", "chalk", "canvas"]), line.texture?.kind ?? "none", (texture) => set({ texture })),
+      select(options(["none", ...TEXTURES]), line.texture?.kind ?? "none", (texture) => set({ texture })),
       line.texture && number("Grain %", line.texture.amount * 100, (v) => set({ amount: v / 100 })),
     ),
     row(number("Soft edge %", line.soft * 100, (v) => set({ soft: v / 100 }), { min: "0", max: "100" })),
+    brushSelect((brush) => set({ brush })),
   ];
 }
 
-const TEXTURES = ["grain", "chalk", "canvas"];
+const TEXTURES = [
+  "grain", "chalk", "canvas", "paper", "linen", "sand", "brick", "dots", "stripes", "crosshatch", "mesh", "wood",
+];
 
 const BLENDS = [
   "normal", "multiply", "screen", "overlay", "darken", "lighten", "colorDodge", "colorBurn",

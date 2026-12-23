@@ -40,6 +40,7 @@ export type Line = {
   width: number;
   texture: { kind: string; amount: number } | null;
   soft: number;
+  tip: { tip: string; spacing: number; scatter: number; angle: number; picture: number | null } | null;
 };
 
 export type Effect =

@@ -28,7 +28,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   hue and saturation, color fill, sharpen, noise and motion, radial and zoom blur, and the
   layer styles stroke, gradient and pattern overlay, satin and spread; curves are drawn by dragging, saved styles.
 - **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages
-  with a shared master page, outline stroke, soft brush edges, convert to path, text on a path, pattern fills,
+  with a shared master page, outline stroke, soft brush edges, brush tips in the Fireworks categories, an image hose with built-in shapes
+  or your own picture, generated textures, convert to path, text on a path, pattern fills,
   bevel, and masks you paint on any object.
 - **Text:** left, centre, right and justified, underline; parts of one text can have their own
   font, weight, slant, size, color and underline;
@@ -75,7 +76,7 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
   scripted in Fireworks CS6 (`crates/format/tests/fireworks`) and a small set of hand-made
   one-page documents, which were mostly pictures, lines and text.
   The links of hotspots and slices are
-  not read, brush-tip shapes are not reproduced. Third-party filters,
+  not read, brush-tip shapes are approximated by Flare's own brushes. Third-party filters,
   Photoshop Live Effects inside Fireworks files, and the Tint blend mode are left out. The original file is never written over.
 - Text needs the fonts it was made with. Without them another font stands in, which can move
   line breaks; Flare says which are missing when it opens a file.

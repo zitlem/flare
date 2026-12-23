@@ -6,6 +6,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 mod boolean;
+mod brush;
 mod geometry;
 mod gradient;
 mod library;
@@ -21,6 +22,7 @@ mod states;
 mod style;
 
 pub use boolean::{BoolOp, Cache, combine_paths};
+pub use brush::{Brush, PRESETS, Stamp, Tip, apply_preset};
 pub use geometry::{Anchor, Geometry, Path, SubPath};
 pub use gradient::GradientShape;
 pub use kurbo;

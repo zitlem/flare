@@ -297,6 +297,9 @@ fn used_images(nodes: &[Arc<Node>], used: &mut BTreeSet<u32>) {
             used.insert(image.image);
         }
         if let Some(style) = node.style() {
+            if let Some(image) = style.stroke.as_ref().and_then(|s| s.tip?.picture) {
+                used.insert(image);
+            }
             for paint in [style.fill.as_ref(), style.stroke.as_ref().map(|s| &s.paint)] {
                 if let Some(Paint::Pattern { image, .. }) = paint {
                     used.insert(*image);

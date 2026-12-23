@@ -421,7 +421,12 @@ fn paint_path(
             stroke.reach() + 1.0,
             resolution,
         );
-        let align = stroke.align_on(path);
+        let align = if stroke.tip.is_some() {
+            // Stamps are set on the path itself.
+            StrokeAlign::Center
+        } else {
+            stroke.align_on(path)
+        };
         let mut line = stroke.drawn(align);
         line.width *= if stroke.width > 0.0 {
             width / stroke.width
@@ -430,6 +435,9 @@ fn paint_path(
         };
         context.set_stroke(line_style(&line));
         match align {
+            StrokeAlign::Center if stroke.tip.is_some() => {
+                stamp(context, path, stroke, width, patterns);
+            }
             StrokeAlign::Center => {
                 context.stroke_path(path);
             }
@@ -472,6 +480,44 @@ fn paint_path(
             context.pop_layer();
         }
     }
+}
+
+/// Draws a brush tip along a path, with the paint already set.
+fn stamp(
+    context: &mut RenderContext,
+    path: &BezPath,
+    stroke: &Stroke,
+    width: f64,
+    patterns: &HashMap<u32, Arc<Pixmap>>,
+) {
+    let Some(brush) = stroke.tip else {
+        return;
+    };
+    let Some(pixmap) = brush.picture.and_then(|image| patterns.get(&image)) else {
+        context.fill_path(&brush.outline(path, width));
+        return;
+    };
+    let (w, h) = (f64::from(pixmap.width()), f64::from(pixmap.height()));
+    let base = *context.transform();
+    for stamp in brush.stamps(path, width).into_iter().take(1000) {
+        let k = stamp.size / w.max(h).max(1.0);
+        context.set_transform(
+            base * Affine::translate(stamp.at.to_vec2())
+                * Affine::rotate(stamp.angle)
+                * Affine::scale(k)
+                * Affine::translate((-w / 2.0, -h / 2.0)),
+        );
+        context.reset_paint_transform();
+        context.set_paint(Image {
+            image: ImageSource::Pixmap(pixmap.clone()),
+            sampler: ImageSampler {
+                quality: ImageQuality::Medium,
+                ..Default::default()
+            },
+        });
+        context.fill_rect(&Rect::new(0.0, 0.0, w, h));
+    }
+    context.set_transform(base);
 }
 
 fn blend_mode(blend: Blend) -> Option<BlendMode> {
@@ -681,6 +727,7 @@ impl Walk<'_> {
                 Some(&Paint::Pattern { image, .. }) => Some(image),
                 _ => None,
             })
+            .chain(style.stroke.as_ref().and_then(|s| s.tip?.picture))
             .filter_map(|image| Some((image, self.picture(image)?)))
             .collect()
     }

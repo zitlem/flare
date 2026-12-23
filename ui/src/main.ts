@@ -203,7 +203,7 @@ function showState(doc: Doc, lists: boolean) {
     element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked, unit, {
       imageSize: () => void imageSize(),
       canvasSize: () => void canvasSize(),
-    }));
+    }, chooseHose));
   }
   if (lists) {
     showPages(state);
@@ -784,6 +784,16 @@ async function pasteFiles(files: File[]) {
   for (const file of files) {
     await call("paste_picture", [new Uint8Array(await file.arrayBuffer())]);
   }
+}
+
+/** A picture to stamp along brush strokes. */
+function chooseHose() {
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp" });
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (file) await call("add_hose", [new Uint8Array(await file.arrayBuffer())]);
+  };
+  input.click();
 }
 
 function choosePattern() {

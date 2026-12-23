@@ -369,6 +369,17 @@ impl Engine {
         Ok(())
     }
 
+    /// Stamps a picture along the selected lines and the next brush strokes.
+    pub fn add_hose(&mut self, id: u32, bytes: Vec<u8>) -> Result<(), JsError> {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return Ok(());
+        };
+        let asset = decode(bytes).map_err(error)?;
+        let image = session.document_mut().add_image(asset);
+        session.run(Command::HosePicture { image });
+        Ok(())
+    }
+
     /// The selected objects as SVG, cut to their size. Empty with nothing selected.
     pub fn selection_svg(&mut self, id: u32) -> Result<String, JsError> {
         let Some(session) = self.sessions.get(&id) else {
