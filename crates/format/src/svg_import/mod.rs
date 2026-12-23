@@ -544,6 +544,7 @@ impl<'a, 'input> Import<'a, 'input> {
             along: None,
             runs: Vec::new(),
             measured: (0.0, 0.0),
+            options: Default::default(),
         };
         let area = Rect::new(0.0, 0.0, size * longest as f64 * 0.6, size * 1.2);
         let style = self.style(&look, area);

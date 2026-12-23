@@ -27,6 +27,9 @@ pub struct RunStyle {
     /// A line under the letters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underline: Option<bool>,
+    /// Extra space after each of these letters, in pixels (kerning).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kern: Option<f64>,
 }
 
 impl RunStyle {
@@ -38,6 +41,7 @@ impl RunStyle {
         self.size = change.size.or(self.size);
         self.color = change.color.or(self.color);
         self.underline = change.underline.or(self.underline);
+        self.kern = change.kern.or(self.kern);
     }
 }
 
@@ -166,6 +170,7 @@ mod tests {
             along: None,
             runs: Vec::new(),
             measured: (0.0, 0.0),
+            options: Default::default(),
         };
         let bold = RunStyle {
             weight: Some(700),

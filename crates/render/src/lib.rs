@@ -13,8 +13,8 @@ pub use marks::Mark;
 
 use flare_model::kurbo::{self, Affine, BezPath, Circle, Point, Rect, Shape as _};
 use flare_model::{
-    Blend, Cap, Color, Content, Document, Effect, ImageSpec, Join, Node, NodeId, Paint, Stroke,
-    Style, TextSpec, arrow_size,
+    Blend, Cap, Color, Content, Document, Effect, ImageSpec, Join, Node, NodeId, Paint, Smoothing,
+    Stroke, Style, TextSpec, arrow_size,
 };
 use flare_model::{BoolOp, StrokeAlign, TEXTURE_SIDE, combine_paths, surround};
 use std::collections::HashMap;
@@ -983,10 +983,19 @@ impl Walk<'_> {
             }
             Content::Text { text, style } => {
                 let patterns = self.patterns(style);
+                if text.options.smoothing == Smoothing::None {
+                    self.context.set_aliasing_threshold(Some(128));
+                }
                 for (own, glyphs) in self.text.colored(text) {
                     let mut style = style.clone();
                     if let Some(color) = own {
                         style.fill = Some(Paint::solid(color));
+                    }
+                    if text.options.smoothing == Smoothing::Strong && style.stroke.is_none() {
+                        style.stroke = style
+                            .fill
+                            .clone()
+                            .map(|fill| Stroke::new(fill, text.size / 60.0));
                     }
                     paint_path(
                         self.context,
@@ -998,6 +1007,7 @@ impl Walk<'_> {
                         &patterns,
                     );
                 }
+                self.context.set_aliasing_threshold(None);
             }
             Content::Image { image } => {
                 if let Some(pixmap) = self.picture(image.image) {

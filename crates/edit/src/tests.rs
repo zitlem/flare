@@ -261,6 +261,10 @@ fn commands_are_readable_from_the_interface() {
     assert!(matches!(
         command,
         Command::SetText {
+            kerning: None,
+            leading: None,
+            vertical: None,
+            smoothing: None,
             line_height: Some(_),
             id: None,
             ..
@@ -277,6 +281,10 @@ fn a_new_text_is_one_undo_step_and_an_empty_one_leaves_nothing() {
         drag(s, at, at);
         let id = s.state().edit_text.unwrap().id;
         s.run(Command::SetText {
+            kerning: None,
+            leading: None,
+            vertical: None,
+            smoothing: None,
             id: Some(id),
             text: Some(words.into()),
             font: None,
@@ -526,6 +534,10 @@ fn text_goes_onto_a_path_and_comes_off_again() {
     drag(&mut s, (20.0, 20.0), (20.0, 20.0));
     let text = s.state().edit_text.unwrap().id;
     s.run(Command::SetText {
+        kerning: None,
+        leading: None,
+        vertical: None,
+        smoothing: None,
         id: Some(text),
         text: Some("Round".into()),
         font: None,

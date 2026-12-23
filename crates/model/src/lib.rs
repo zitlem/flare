@@ -30,7 +30,7 @@ pub use gradient::GradientShape;
 pub use kurbo;
 pub use library::{SavedStyle, Shown};
 pub use mask::{Mask, PaintLayer};
-pub use node::{Content, ImageSpec, Node, TextAlign, TextSpec};
+pub use node::{Content, ImageSpec, Node, Smoothing, TextAlign, TextOptions, TextSpec, Vertical};
 pub use optimize::{Optimize, Transparency};
 pub use pages::Page;
 pub use raster::{Raster, TILE};

@@ -883,6 +883,7 @@ impl<'a> Import<'a> {
                     italic: s.italic.filter(|v| *v != italic),
                     color: s.color.filter(|v| *v != color),
                     underline: s.underline.filter(|v| *v != underline),
+                    kern: None,
                 };
                 (style != RunStyle::default()).then_some(TextRun { start, end, style })
             })
@@ -908,6 +909,7 @@ impl<'a> Import<'a> {
             along: None,
             runs,
             measured: (0.0, 0.0),
+            options: Default::default(),
         };
         let attributes = element.list("PAT");
         let stroke = attributes.and_then(|a| self.stroke(element, a));

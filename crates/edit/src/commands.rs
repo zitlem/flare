@@ -249,6 +249,7 @@ pub enum Command {
         size: Option<f64>,
         color: Option<Color>,
         underline: Option<bool>,
+        kern: Option<f64>,
     },
     SetEffects {
         effects: Vec<Effect>,
@@ -264,6 +265,11 @@ pub enum Command {
         spacing: Option<f64>,
         align: Option<TextAlign>,
         underline: Option<bool>,
+        kerning: Option<bool>,
+        /// Line distance in pixels; 0 goes back to the multiple of the size.
+        leading: Option<f64>,
+        vertical: Option<flare_model::Vertical>,
+        smoothing: Option<flare_model::Smoothing>,
     },
     AddLayer,
     AddSublayer,
@@ -904,6 +910,7 @@ impl Session {
                 size,
                 color,
                 underline,
+                kern,
             } => {
                 let change = flare_model::RunStyle {
                     font,
@@ -912,6 +919,7 @@ impl Session {
                     size: size.map(|s| sane(s).clamp(1.0, 2000.0)),
                     color,
                     underline,
+                    kern: kern.map(|v| sane(v).clamp(-1000.0, 1000.0)),
                 };
                 self.change_selected("Style characters", |n| {
                     if let Content::Text { text, .. } = &mut n.content {
@@ -934,6 +942,10 @@ impl Session {
                 spacing,
                 align,
                 underline,
+                kerning,
+                leading,
+                vertical,
+                smoothing,
             } => {
                 if let Some(f) = &font {
                     self.settings.font = f.clone();
@@ -966,6 +978,13 @@ impl Session {
                         if let Some(v) = &font {
                             spec.font = v.clone();
                         }
+                        let options = &mut spec.options;
+                        options.no_kerning = kerning.map_or(options.no_kerning, |k| !k);
+                        if let Some(v) = leading {
+                            options.leading = (sane(v) > 0.0).then(|| sane(v).min(10_000.0));
+                        }
+                        options.vertical = vertical.unwrap_or(options.vertical);
+                        options.smoothing = smoothing.unwrap_or(options.smoothing);
                         // What is set for the whole text replaces what its parts said.
                         if font.is_some()
                             || weight.is_some()

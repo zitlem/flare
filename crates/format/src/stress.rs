@@ -71,6 +71,7 @@ fn rich() -> Document {
         along: None,
         runs: Vec::new(),
         measured: (60.0, 17.0),
+        options: Default::default(),
     };
     let mut styled = text.clone();
     styled.restyle(

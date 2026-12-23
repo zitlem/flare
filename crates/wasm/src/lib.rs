@@ -468,6 +468,7 @@ impl Engine {
             along: None,
             runs: Vec::new(),
             measured: (0.0, 0.0),
+            options: Default::default(),
         };
         let fill = settings
             .style

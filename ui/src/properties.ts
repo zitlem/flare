@@ -285,7 +285,10 @@ function rangeSection(text: TextSpec, range: TextRange, run: Run, fonts: string[
       check("Italic", text.italic, (italic) => set({ italic })),
       check("Underline", text.underline, (underline) => set({ underline })),
     ),
-    row(number("Size", text.size, (size) => set({ size }), { min: "1" })),
+    row(
+      number("Size", text.size, (size) => set({ size }), { min: "1" }),
+      number("Kern px", 0, (kern) => set({ kern })),
+    ),
     colorField([0, 0, 0, 255], (color) => set({ color })),
     row(button("Same as the rest", "Remove these characters' own style", () => set({ clear: true }))),
   );
@@ -310,6 +313,22 @@ function textSection(text: TextSpec, run: Run, fonts: string[]) {
       number("Size", text.size, (size) => set({ size }), { min: "1" }),
       number("Line", text.line_height, (lineHeight) => set({ lineHeight }), { step: "0.1" }),
       number("Spacing", text.spacing, (spacing) => set({ spacing })),
+    ),
+    row(
+      number("Leading px", text.options.leading ?? 0, (leading) => set({ leading }), { min: "0", title: "0 follows Line" }),
+      check("Auto kern", !text.options.noKerning, (kerning) => set({ kerning })),
+    ),
+    row(
+      select(
+        [["off", "Horizontal"], ["rightToLeft", "Vertical, right to left"], ["leftToRight", "Vertical, left to right"]],
+        text.options.vertical,
+        (vertical) => set({ vertical }),
+      ),
+      select(
+        [["smooth", "Smooth edges"], ["crisp", "Crisp"], ["strong", "Strong"], ["none", "No anti-alias"]],
+        text.options.smoothing,
+        (smoothing) => set({ smoothing }),
+      ),
     ),
     row(
       ...(["left", "center", "right", "justify"] as const).map((align) => {

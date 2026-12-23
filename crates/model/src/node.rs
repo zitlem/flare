@@ -22,6 +22,48 @@ pub enum TextAlign {
     Justify,
 }
 
+/// How vertical text's columns are ordered, or that lines run across as usual.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Vertical {
+    /// Lines across.
+    #[default]
+    Off,
+    /// Columns from the right.
+    RightToLeft,
+    /// Columns from the left.
+    LeftToRight,
+}
+
+/// How letter edges are drawn, by Fireworks' names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Smoothing {
+    /// Ordinary anti-aliasing.
+    #[default]
+    Smooth,
+    /// No anti-aliasing.
+    None,
+    /// Fitted to whole pixels.
+    Crisp,
+    /// A little heavier.
+    Strong,
+}
+
+/// The settings of a text that are not needed to name its letters.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TextOptions {
+    /// Leave pairs of letters at their plain distance.
+    pub no_kerning: bool,
+    /// Distance from one line to the next in pixels, in place of the multiple of the size.
+    pub leading: Option<f64>,
+    /// Upright letters in columns.
+    pub vertical: Vertical,
+    /// Edges.
+    pub smoothing: Smoothing,
+}
+
 /// Text that can always be retyped.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TextSpec {
@@ -55,6 +97,19 @@ pub struct TextSpec {
     /// Size of the laid out text, filled in by whoever lays it out.
     #[serde(default)]
     pub measured: (f64, f64),
+    /// Kerning, leading, direction and edges.
+    #[serde(default)]
+    pub options: TextOptions,
+}
+
+impl TextSpec {
+    /// The distance from one line to the next.
+    pub fn leading(&self) -> f64 {
+        let asked = self.options.leading.filter(|v| v.is_finite() && *v > 0.0);
+        asked
+            .unwrap_or(self.size * self.line_height)
+            .clamp(1.0, 100_000.0)
+    }
 }
 
 /// A placed picture. The original is never altered; only the part shown changes.
@@ -292,8 +347,12 @@ impl Node {
                     .map(|p| p.to_bez().bounding_box().inflate(text.size, text.size))
             }
             Content::Text { text, .. } => {
-                let width = text.width.unwrap_or(text.measured.0).max(1.0);
-                let height = text.measured.1.max(text.size * text.line_height);
+                // A column text's box width limits the height of its columns instead.
+                let fixed = text
+                    .width
+                    .filter(|_| text.options.vertical == Vertical::Off);
+                let width = fixed.unwrap_or(text.measured.0).max(1.0);
+                let height = text.measured.1.max(text.leading());
                 Some(Rect::new(0.0, 0.0, width, height))
             }
             Content::Image { image } => Some(Rect::new(0.0, 0.0, image.width, image.height)),

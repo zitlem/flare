@@ -3,13 +3,15 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 use cosmic_text::{
-    Align, Attrs, Buffer, CacheKey, CacheKeyFlags, Command, Family, FontSystem, LayoutGlyph,
-    Metrics, Shaping, Style, SwashCache, Weight, fontdb,
+    Align, Attrs, Buffer, CacheKey, CacheKeyFlags, Command, Family, FeatureTag, FontFeatures,
+    FontSystem, LayoutGlyph, Metrics, Shaping, Style, SwashCache, Weight, fontdb,
 };
 use flare_model::kurbo::{
     Affine, BezPath, ParamCurve as _, ParamCurveArclen as _, PathSeg, Point, Rect, Shape as _,
 };
-use flare_model::{Color, Content, Document, Node, RunStyle, TextAlign, TextSpec};
+use flare_model::{
+    Color, Content, Document, Node, RunStyle, Smoothing, TextAlign, TextSpec, Vertical,
+};
 use flare_render::Outlines;
 use std::collections::HashMap;
 
@@ -166,10 +168,25 @@ fn attributes<'a>(spec: &'a TextSpec, style: &'a RunStyle, line: f32, color: usi
         } else {
             Style::Normal
         })
-        .letter_spacing(spec.spacing as f32 / own)
+        .letter_spacing(
+            (spec.spacing + style.kern.unwrap_or(0.0)).clamp(-1000.0, 1000.0) as f32 / own,
+        )
         .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
         // The color's number, and in the lowest bit whether it is underlined.
         .metadata(color * 2 + usize::from(style.underline.unwrap_or(spec.underline)));
+    let attrs = if spec.options.no_kerning {
+        let mut features = FontFeatures::new();
+        features.disable(FeatureTag::KERNING);
+        attrs.font_features(features)
+    } else {
+        attrs
+    };
+    // Crisp letters are fitted to whole pixels.
+    let attrs = if spec.options.smoothing == Smoothing::Crisp {
+        attrs.cache_key_flags(CacheKeyFlags::empty())
+    } else {
+        attrs
+    };
     match style.size {
         // Lines grow with the largest letters on them.
         Some(_) => attrs.metrics(Metrics::new(own, line * own / size)),
@@ -270,7 +287,8 @@ impl TextEngine {
             return Layout::default();
         }
         let key = format!(
-            "{}{:?}{:?}\u{1}{}\u{1}{}\u{1}{} {} {} {} {} {:?} {:?}",
+            "{:?}{}{:?}{:?}\u{1}{}\u{1}{}\u{1}{} {} {} {} {} {:?} {:?}",
+            spec.options,
             spec.underline,
             spec.runs,
             spec.along,
@@ -289,6 +307,7 @@ impl TextEngine {
         }
         let layout = match &spec.along {
             Some(path) => self.build_along(spec, &path.to_bez()),
+            None if spec.options.vertical != Vertical::Off => self.build_vertical(spec),
             None => self.build(spec),
         };
         // Typing and resizing make many short-lived entries.
@@ -377,6 +396,92 @@ impl TextEngine {
         }
     }
 
+    /// Upright letters set one under another in columns. A box's width limits the height of
+    /// the columns.
+    fn build_vertical(&mut self, spec: &TextSpec) -> Layout {
+        let size = spec.size.min(2000.0);
+        let column = spec.leading();
+        let limit = spec.width.filter(|w| w.is_finite()).unwrap_or(f64::MAX);
+        let styles = spec.character_styles();
+        let mut colors: Vec<Option<Color>> = vec![None];
+        // Each letter: its column, its top, its height, and its character number.
+        let mut placed: Vec<(usize, f64, char, RunStyle)> = Vec::new();
+        let (mut at_column, mut y, mut tallest) = (0usize, 0.0f64, 0.0f64);
+        for (i, c) in spec.text.chars().take(20_000).enumerate() {
+            if c == '\n' {
+                (at_column, y) = (at_column + 1, 0.0);
+                continue;
+            }
+            let style = styles.get(i).cloned().unwrap_or_default();
+            let own = style.size.unwrap_or(spec.size).clamp(1.0, 2000.0);
+            let step = (own + spec.spacing + style.kern.unwrap_or(0.0)).max(1.0);
+            if y > 0.0 && y + own > limit {
+                (at_column, y) = (at_column + 1, 0.0);
+            }
+            placed.push((at_column, y, c, style));
+            y += step;
+            tallest = tallest.max(y);
+        }
+        let columns = at_column + 1;
+        let width = column * columns as f64;
+        let mut inks = vec![BezPath::new()];
+        for (at_column, y, c, style) in placed {
+            if c.is_whitespace() {
+                continue;
+            }
+            let own = style.size.unwrap_or(spec.size).clamp(1.0, 2000.0) as f32;
+            let color = colors
+                .iter()
+                .position(|k| *k == style.color)
+                .unwrap_or_else(|| {
+                    colors.push(style.color);
+                    inks.push(BezPath::new());
+                    colors.len() - 1
+                });
+            let one = TextSpec {
+                text: c.to_string(),
+                runs: Vec::new(),
+                width: None,
+                size: size.max(1.0),
+                ..spec.clone()
+            };
+            let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(own, own * 1.2));
+            let plain = RunStyle {
+                kern: None,
+                color: None,
+                size: Some(f64::from(own)),
+                ..style
+            };
+            let attrs = attributes(&one, &plain, own * 1.2, 0);
+            buffer.set_text(&one.text, &attrs, Shaping::Advanced, None);
+            buffer.shape_until_scroll(&mut self.fonts, false);
+            let glyphs: Vec<_> = buffer
+                .layout_runs()
+                .flat_map(|r| {
+                    r.glyphs
+                        .iter()
+                        .map(|g| (g.physical((0.0, 0.0), 1.0).cache_key, g.x, g.w))
+                })
+                .collect();
+            let advance: f32 = glyphs.iter().map(|g| g.2).sum();
+            let place = match spec.options.vertical {
+                Vertical::RightToLeft => columns - 1 - at_column,
+                _ => at_column,
+            };
+            let left = column * place as f64 + (column - f64::from(advance)) / 2.0;
+            for (key, x, _) in glyphs {
+                if let Some(ink) = inks.get_mut(color) {
+                    self.glyph(key, left as f32 + x, y as f32 + own * 0.88, ink);
+                }
+            }
+        }
+        Layout {
+            outline: joined(&inks),
+            colors: colors.into_iter().zip(inks).collect(),
+            size: (width, tallest.max(size * 1.2)),
+        }
+    }
+
     /// Adds one glyph with its origin at (x, y).
     fn glyph(&mut self, key: CacheKey, x: f32, y: f32, outline: &mut BezPath) {
         let Some(commands) = self.swash.get_outline_commands(&mut self.fonts, key) else {
@@ -399,7 +504,7 @@ impl TextEngine {
 
     fn build(&mut self, spec: &TextSpec) -> Layout {
         let size = spec.size.min(2000.0) as f32;
-        let line = (spec.size * spec.line_height).max(1.0) as f32;
+        let line = spec.leading() as f32;
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size, line));
         let align = match spec.align {
             // Stretched here, once the lines are known.
@@ -500,6 +605,45 @@ impl Outlines for TextEngine {
 mod tests {
     use super::*;
 
+    /// A font of this Mac or whatever system runs the tests, if there is one.
+    fn with_font() -> Option<TextEngine> {
+        let data = std::fs::read("/System/Library/Fonts/Geneva.ttf").ok()?;
+        let mut engine = TextEngine::new();
+        engine.add_font(data);
+        Some(engine)
+    }
+
+    #[test]
+    fn leading_columns_and_kerning_change_the_layout() {
+        let Some(mut engine) = with_font() else {
+            return;
+        };
+        let plain = engine.layout(&spec("AV\nTo"));
+        let mut led = spec("AV\nTo");
+        led.options.leading = Some(100.0);
+        assert!(engine.layout(&led).size.1 > plain.size.1 + 50.0);
+        let mut wide = spec("AV\nTo");
+        wide.restyle(
+            0,
+            1,
+            &RunStyle {
+                kern: Some(30.0),
+                ..RunStyle::default()
+            },
+        );
+        assert!(engine.layout(&wide).size.0 > plain.size.0 + 20.0);
+        let mut down = spec("AB\nC");
+        down.options.vertical = Vertical::RightToLeft;
+        let columns = engine.layout(&down);
+        assert_eq!(columns.size.0, 2.0 * down.leading());
+        assert!(columns.size.1 >= 80.0);
+        let first_column = columns.outline.bounding_box();
+        assert!(first_column.x1 > down.leading() && first_column.x0 < down.leading());
+        let mut loose = spec("To");
+        loose.options.no_kerning = true;
+        assert!(engine.layout(&loose).size.0 >= engine.layout(&spec("To")).size.0);
+    }
+
     fn spec(text: &str) -> TextSpec {
         TextSpec {
             text: text.into(),
@@ -515,6 +659,7 @@ mod tests {
             along: None,
             runs: Vec::new(),
             measured: (0.0, 0.0),
+            options: Default::default(),
         }
     }
 

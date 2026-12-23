@@ -25,8 +25,20 @@ export function editText(
     textDecoration: s.underline ? "underline" : "none",
     color: css(edit.color),
     whiteSpace: s.width ? "pre-wrap" : "pre",
+    fontKerning: s.options.noKerning ? "none" : "normal",
   });
+  if (s.options.leading) box.style.lineHeight = `${s.options.leading}px`;
+  if (s.options.vertical !== "off") {
+    box.style.writingMode = s.options.vertical === "rightToLeft" ? "vertical-rl" : "vertical-lr";
+    box.style.textOrientation = "upright";
+  }
   const fit = () => {
+    if (s.options.vertical !== "off") {
+      box.style.width = box.style.height = "0px";
+      box.style.width = `${box.scrollWidth + s.size}px`;
+      box.style.height = `${s.width ?? box.scrollHeight + s.size}px`;
+      return;
+    }
     box.style.width = `${s.width ?? 20}px`;
     box.style.height = "0px";
     if (!s.width) box.style.width = `${box.scrollWidth + s.size}px`;

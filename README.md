@@ -33,7 +33,9 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   with a shared master page, outline stroke, soft brush edges, brush tips in the Fireworks categories, an image hose with built-in shapes
   or your own picture, generated textures, convert to path, text on a path, pattern fills,
   bevel, and masks you paint on any object.
-- **Text:** left, centre, right and justified, underline; parts of one text can have their own
+- **Text:** left, centre, right and justified, underline; auto kerning and kerning of chosen
+  letters, letter spacing, leading as a multiple or in pixels, vertical columns either way, and
+  smooth, crisp, strong or no anti-aliasing; parts of one text can have their own
   font, weight, slant, size, color and underline;
   right-to-left and complex scripts.
 - **Bitmaps:** paint, erase, fill, rectangle and lasso selection, magic wand, feather, flatten a

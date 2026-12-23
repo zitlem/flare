@@ -774,6 +774,7 @@ impl Session {
                     along: None,
                     runs: Vec::new(),
                     measured: (0.0, 0.0),
+                    options: Default::default(),
                 };
                 let fill = set
                     .style

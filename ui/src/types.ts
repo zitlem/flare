@@ -21,6 +21,7 @@ export type TextSpec = {
   underline: boolean;
   width: number | null;
   measured: [number, number];
+  options: { noKerning: boolean; leading: number | null; vertical: string; smoothing: string };
 };
 
 export type EditText = {
