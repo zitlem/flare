@@ -120,6 +120,16 @@ export function properties(
   const s = state.selection;
   if (state.tool === "slice" || state.slices.length) out.push(sliceList(state, run));
   if (["paint", "eraser", "clone", "retouch", "bucket", "marquee", "lasso", "wand"].includes(state.tool)) out.push(paintOptions(state, run));
+  if (state.tool === "brush" && !s) {
+    out.push(
+      h(
+        "section",
+        {},
+        h("h3", {}, "Brush"),
+        number("Soft edge %", state.brushSoft * 100, (v) => run({ cmd: "setStrokeStyle", soft: v / 100 }), { min: "0", max: "100" }),
+      ),
+    );
+  }
   if (state.tool === "reshape") out.push(reshapeOptions(state, run));
   if (!s) {
     out.push(
@@ -320,6 +330,7 @@ function lineStyle(line: Line, run: Run): Node[] {
       select(options(["none", "grain", "chalk", "canvas"]), line.texture?.kind ?? "none", (texture) => set({ texture })),
       line.texture && number("Grain %", line.texture.amount * 100, (v) => set({ amount: v / 100 })),
     ),
+    row(number("Soft edge %", line.soft * 100, (v) => set({ soft: v / 100 }), { min: "0", max: "100" })),
   ];
 }
 

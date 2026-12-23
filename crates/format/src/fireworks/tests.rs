@@ -327,3 +327,14 @@ fn the_named_face_decides_the_weight() {
         assert_eq!(super::face_weight(name), weight, "{name}");
     }
 }
+
+#[test]
+fn soft_brush_edges_are_carried_over() {
+    let (document, warnings) = drawing("33-soft-stroke");
+    let soft: Vec<f64> = objects(&document)
+        .iter()
+        .filter_map(|n| n.style()?.stroke.as_ref().map(|s| s.soft))
+        .collect();
+    assert!(soft.iter().any(|&s| s > 0.0), "{soft:?}");
+    assert!(!warnings.iter().any(|w| w.contains("soft brush")));
+}

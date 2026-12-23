@@ -206,6 +206,8 @@ pub enum Command {
         texture: Option<String>,
         /// How strong the texture is, 0 to 1.
         amount: Option<f64>,
+        /// How soft the edges are, 0 to 1.
+        soft: Option<f64>,
     },
     SetBlend {
         blend: Blend,
@@ -710,6 +712,7 @@ impl Session {
                 end_arrow,
                 texture,
                 amount,
+                soft,
             } => {
                 let change = |s: &mut Stroke| {
                     match pattern.as_deref() {
@@ -727,6 +730,7 @@ impl Session {
                     s.align = align.unwrap_or(s.align);
                     s.start_arrow = start_arrow.unwrap_or(s.start_arrow);
                     s.end_arrow = end_arrow.unwrap_or(s.end_arrow);
+                    s.soft = soft.map_or(s.soft, |v| sane(v).clamp(0.0, 1.0));
                     let amount = amount.map(|a| sane(a).clamp(0.0, 1.0));
                     let kind = match texture.as_deref() {
                         Some("grain") => Some(flare_model::TextureKind::Grain),
@@ -744,6 +748,7 @@ impl Session {
                     }
                 };
                 change(&mut self.settings.line);
+                change(&mut self.settings.brush);
                 if let Some(s) = &mut self.settings.style.stroke {
                     change(s);
                 }

@@ -136,6 +136,9 @@ pub struct Stroke {
     /// A grain that eats into the line.
     #[serde(default)]
     pub texture: Option<Texture>,
+    /// How soft the edges are, from 0 (sharp) to 1 (fading from the middle outward).
+    #[serde(default)]
+    pub soft: f64,
 }
 
 /// The built-in grains.
@@ -220,7 +223,18 @@ impl Stroke {
             start_arrow: false,
             end_arrow: false,
             texture: None,
+            soft: 0.0,
         }
+    }
+
+    /// The width to draw and the spread of the blur that give the soft edge.
+    pub fn softened(&self) -> (f64, f64) {
+        let soft = if self.soft.is_finite() {
+            self.soft.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (self.width * (1.0 - soft * 0.5), self.width * soft / 6.0)
     }
 
     /// Where the line lies on this path: centred unless every run is closed.
@@ -278,7 +292,7 @@ impl Stroke {
         } else {
             2.0
         };
-        (width * sides).max(arrows)
+        (width * sides).max(arrows) + self.softened().1 * 3.0
     }
 }
 

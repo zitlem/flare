@@ -527,3 +527,47 @@ fn an_inner_shadow_shades_the_side_it_comes_from_and_stays_inside() {
     assert_eq!(r.pixel(20.0, 30.0), Some(RED), "not at the bottom");
     assert_eq!(r.pixel(20.0, 3.0), Some(Color::WHITE), "not outside");
 }
+
+#[test]
+fn a_soft_line_fades_at_its_edges() {
+    let mut document = Document::new(60.0, 60.0);
+    let mut stroke = Stroke::new(Paint::solid(Color::BLACK), 20.0);
+    stroke.cap = Cap::Butt;
+    let geometry = Geometry::Rect {
+        width: 40.0,
+        height: 40.0,
+        radius: 0.0,
+    };
+    let mut node = document.new_node(
+        "Box",
+        Content::shape(
+            geometry,
+            Style {
+                fill: None,
+                stroke: Some(stroke),
+            },
+        ),
+    );
+    node.transform = Affine::translate((10.0, 10.0));
+    let id = node.id;
+    let layer = document.layers[0].id;
+    document.insert(Some(layer), None, std::sync::Arc::new(node));
+    let alpha = |document: &Document, x: u32| {
+        let (w, _, rgba) = Renderer::new()
+            .export(document, &mut NoText, 1.0, None)
+            .unwrap();
+        // Away from the white canvas: how dark the pixel is.
+        255 - rgba[(30 * w + x) as usize * 4]
+    };
+    // Sharp: solid to the edge of the line, nothing beyond it.
+    assert_eq!((alpha(&document, 2), alpha(&document, 10)), (255, 255));
+    assert_eq!(alpha(&document, 22), 0);
+    document.update(id, |n| {
+        if let Some(s) = n.style_mut().and_then(|s| s.stroke.as_mut()) {
+            s.soft = 1.0;
+        }
+    });
+    let (edge, middle) = (alpha(&document, 2), alpha(&document, 10));
+    assert!(edge > 0 && edge < 128, "{edge}");
+    assert!(middle > 200, "{middle}");
+}

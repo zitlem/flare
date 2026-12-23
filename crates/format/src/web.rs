@@ -214,6 +214,32 @@ impl Svg<'_> {
             None => " fill=\"none\"".into(),
         };
         let stroke = stroke.filter(|s| s.width > 0.0);
+        // A soft line is a narrower one, blurred, over the sharp fill.
+        if let Some(s) = stroke.filter(|s| s.softened().1 > 0.0) {
+            if fill.is_some() {
+                self.path(path, fill, None, area);
+            }
+            let (width, spread) = s.softened();
+            let id = self.next();
+            let reach = s.reach();
+            let cover = path.bounding_box().inflate(reach, reach);
+            let _ = write!(
+                self.definitions,
+                "<filter id=\"{id}\" filterUnits=\"userSpaceOnUse\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\">\
+                 <feGaussianBlur stdDeviation=\"{}\"/></filter>",
+                n(cover.x0),
+                n(cover.y0),
+                n(cover.width()),
+                n(cover.height()),
+                n(spread),
+            );
+            let mut sharp = s.clone();
+            (sharp.width, sharp.soft) = (width, 0.0);
+            let _ = write!(self.body, "<g filter=\"url(#{id})\">");
+            self.path(path, None, Some(&sharp), area);
+            self.body.push_str("</g>");
+            return;
+        }
         if let Some(s) = stroke {
             attributes += &self.paint("stroke", &s.paint, area);
             let line = s.drawn(s.align_on(path));

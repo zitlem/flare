@@ -38,6 +38,7 @@ export type Line = {
   end_arrow: boolean;
   width: number;
   texture: { kind: string; amount: number } | null;
+  soft: number;
 };
 
 export type Effect =
@@ -124,6 +125,7 @@ export type State = {
   editText: EditText | null;
   dragging: boolean;
   brushSize: number;
+  brushSoft: number;
   hardness: number;
   tolerance: number;
   reshapeSize: number;

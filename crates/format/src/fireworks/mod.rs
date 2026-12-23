@@ -656,8 +656,9 @@ impl<'a> Import<'a> {
                 stroke.dash = Some([on, off]);
             }
         }
-        if brush.whole("BSE").unwrap_or(0) >= 0x100 && width > 2.0 {
-            self.warn("soft brush edges (drawn sharp)");
+        // Edge softness is in tenths of a percent. A thin line shows none.
+        if width > 2.0 {
+            stroke.soft = (f64::from(brush.whole("BSE").unwrap_or(0)) / 1000.0).clamp(0.0, 1.0);
         }
         // 1 is centred on the path; 0 and 2 are inside and outside it.
         stroke.align = match element.whole("BRP") {

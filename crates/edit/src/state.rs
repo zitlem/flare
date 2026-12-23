@@ -120,6 +120,8 @@ pub struct State {
     pub edit_text: Option<EditText>,
     pub dragging: bool,
     pub brush_size: f64,
+    /// Edge softness of the next brush stroke, 0 to 1.
+    pub brush_soft: f64,
     pub hardness: f64,
     pub tolerance: u8,
     pub reshape_size: f64,
@@ -369,6 +371,7 @@ impl Session {
             edit_text,
             dragging,
             brush_size: set.brush_size,
+            brush_soft: set.brush.soft,
             hardness: set.hardness,
             tolerance: set.tolerance,
             reshape_size: set.reshape_size,

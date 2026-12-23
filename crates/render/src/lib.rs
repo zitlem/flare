@@ -310,6 +310,7 @@ pub fn arrowheads(path: &BezPath, stroke: &Stroke) -> BezPath {
 
 fn paint_path(
     context: &mut RenderContext,
+    to: Affine,
     path: &BezPath,
     style: &Style,
     area: Rect,
@@ -334,6 +335,18 @@ fn paint_path(
         if grain.is_some() {
             context.push_opacity_layer(1.0);
         }
+        // A soft line is a narrower one, blurred.
+        let (width, spread) = stroke.softened();
+        if spread > 0.0 {
+            let pixels = (spread * to.determinant().abs().sqrt()).min(500.0) as f32;
+            context.set_transform(Affine::IDENTITY);
+            context.push_filter_layer(Filter::from_primitive(FilterPrimitive::GaussianBlur {
+                std_deviation_x: pixels,
+                std_deviation_y: pixels,
+                edge_mode: EdgeMode::None,
+            }));
+            context.set_transform(to);
+        }
         set_paint(
             context,
             &adjusted_paint(&stroke.paint, adjust),
@@ -341,7 +354,13 @@ fn paint_path(
             found(&stroke.paint),
         );
         let align = stroke.align_on(path);
-        context.set_stroke(line_style(&stroke.drawn(align)));
+        let mut line = stroke.drawn(align);
+        line.width *= if stroke.width > 0.0 {
+            width / stroke.width
+        } else {
+            1.0
+        };
+        context.set_stroke(line_style(&line));
         match align {
             StrokeAlign::Center => {
                 context.stroke_path(path);
@@ -365,6 +384,9 @@ fn paint_path(
             context.fill_path(&arrowheads(path, stroke));
         }
         context.reset_paint_transform();
+        if spread > 0.0 {
+            context.pop_layer();
+        }
         if let Some(grain) = grain {
             context.push_blend_layer(BlendMode::new(Mix::Normal, Compose::DestOut));
             context.set_paint(Image {
@@ -659,7 +681,15 @@ impl Walk<'_> {
         match &node.content {
             Content::Shape { style, .. } | Content::Boolean { style, .. } => {
                 let patterns = self.patterns(style);
-                paint_path(self.context, &outline, style, area, &self.adjust, &patterns);
+                paint_path(
+                    self.context,
+                    to,
+                    &outline,
+                    style,
+                    area,
+                    &self.adjust,
+                    &patterns,
+                );
             }
             Content::Text { text, style } => {
                 let patterns = self.patterns(style);
@@ -668,7 +698,15 @@ impl Walk<'_> {
                     if let Some(color) = own {
                         style.fill = Some(Paint::solid(color));
                     }
-                    paint_path(self.context, &glyphs, &style, area, &self.adjust, &patterns);
+                    paint_path(
+                        self.context,
+                        to,
+                        &glyphs,
+                        &style,
+                        area,
+                        &self.adjust,
+                        &patterns,
+                    );
                 }
             }
             Content::Image { image } => {
