@@ -10,7 +10,10 @@ One-time setup, then start:
     npm run setup
     npm start
 
-- `npm run app` builds `Flare.app` and a disk image into `target/release/bundle/`.
+- `npm run app` builds packages for the system it runs on into `target/release/bundle/`:
+  `Flare.app` and a disk image on a Mac, NSIS and MSI installers on Windows, deb, rpm and
+  AppImage on Linux. The "build packages" workflow builds the Windows and Linux ones when run
+  by hand on GitHub. Those have never been built or run.
 - `npm run check` runs the build, format, lint, tests and the licence check.
 
 The app is signed only ad hoc and is not notarized, so another Mac will warn before opening it.
@@ -106,8 +109,8 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
   cannot be exported at full size.
 - Groups and sublayers nest at most 24 deep.
 - Notarization is not built.
-- From 2.0, only the Windows installer is not built (it needs a Windows machine). Panels float inside
-  Flare's window, not as separate system windows.
+- Panels float inside Flare's window, not as separate system windows. Spell checking is
+  only on macOS. Windows and Linux packages are configured but untested.
 - Distort works on vector objects, which become plain paths. Convert text to a path first;
   pictures cannot be distorted.
 - A mask stretches with its object's box, so cropping a masked picture moves the mask with the

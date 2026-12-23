@@ -64,7 +64,7 @@ export function editText(
   box.addEventListener("blur", finish);
   box.addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if (event.key === "Escape" || (event.key === "Enter" && event.metaKey)) box.blur();
+    if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) box.blur();
   });
   stage.append(box);
   place(view);

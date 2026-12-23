@@ -99,7 +99,7 @@ export class Layers {
     };
     line.onclick = (e) => {
       if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
-      this.run({ cmd: "select", id: row.id, add: e.shiftKey || e.metaKey });
+      this.run({ cmd: "select", id: row.id, add: e.shiftKey || e.metaKey || e.ctrlKey });
     };
     line.ondragstart = (e) => e.dataTransfer!.setData("text/flare-node", String(row.id));
     line.ondragover = (e) => {

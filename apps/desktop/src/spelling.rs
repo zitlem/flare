@@ -4,6 +4,7 @@ use serde::Serialize;
 
 /// A word the checker does not know. Places are in UTF-16 units, as the interface counts.
 #[derive(Debug, Serialize, PartialEq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct Mistake {
     pub start: usize,
     pub length: usize,

@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "setup": "npm install && cargo install wasm-bindgen-cli --version 0.2.130 --root ../.tools --locked",
-    "wasm": "cargo build --release -p flare-wasm --target wasm32-unknown-unknown && ../.tools/bin/wasm-bindgen --target web --out-dir src/pkg ../target/wasm32-unknown-unknown/release/flare_wasm.wasm",
+    "wasm": "node scripts/wasm.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "build": "npm run wasm && npm run typecheck && vite build",
     "start": "npm run build && cargo run --release -p flare",
-    "app": "npm run build && cd .. && CI=true ui/node_modules/.bin/tauri build",
+    "app": "npm run build && node scripts/app.mjs",
     "licenses": "node scripts/licenses.mjs",
     "check": "npm run build && cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo clippy -p flare-wasm --target wasm32-unknown-unknown -- -D warnings && cargo test && npm test && npm run licenses"
   },
