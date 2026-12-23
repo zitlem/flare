@@ -7,7 +7,16 @@ export const PANELS: [id: string, name: string][] = [
   ["history-box", "History"],
 ];
 
-export type Arrangement = { side: "left" | "right"; width: number; order: string[]; hidden: string[] };
+/** Where a floating panel's top left is in the window. */
+export type Place = { x: number; y: number };
+
+export type Arrangement = {
+  side: "left" | "right";
+  width: number;
+  order: string[];
+  hidden: string[];
+  floating: Record<string, Place>;
+};
 
 const [NARROW, WIDE] = [220, 560];
 
@@ -20,6 +29,11 @@ export function tidy(saved: Partial<Arrangement>): Arrangement {
     width: Math.round(Math.min(WIDE, Math.max(NARROW, Number(saved.width) || 262))),
     order: [...order, ...known.filter((id) => !order.includes(id))],
     hidden: (saved.hidden ?? []).filter((id) => known.includes(id)),
+    floating: Object.fromEntries(
+      Object.entries(saved.floating ?? {})
+        .filter(([id, at]) => known.includes(id) && at !== null && typeof at === "object")
+        .map(([id, at]) => [id, { x: Math.max(0, Number(at.x) || 0), y: Math.max(0, Number(at.y) || 0) }]),
+    ),
   };
 }
 

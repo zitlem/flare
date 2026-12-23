@@ -5,6 +5,7 @@ import { button, check, h, number, select } from "./dom";
 import { AUTO_SHAPES } from "./auto-shapes";
 import { BRUSHES } from "./brushes";
 import { curveEditor } from "./curve-editor";
+import { added, removed, tidySwatches } from "./swatch-list";
 import { EFFECTS } from "./effects";
 import { inUnit, pixelsPer, type Unit } from "./units";
 import type { TextRange } from "./text-editor";
@@ -73,6 +74,7 @@ function paintEditor(
           return swatch;
         }),
       ),
+      savedSwatches(paint.color, (color) => apply({ type: "solid", color })),
     );
     return box;
   }
@@ -98,6 +100,37 @@ function paintEditor(
       apply({ ...paint, stops: [...stops, { offset: 0.5, color: stops[0].color }] }),
     ),
   );
+  return box;
+}
+
+const SWATCH_STORE = "flare.swatches";
+
+/** The person's own colors. The last button adds the current one; Option-click removes. */
+function savedSwatches(current: Color, apply: (color: Color) => void): HTMLElement {
+  const read = () => {
+    try {
+      return tidySwatches(JSON.parse(localStorage.getItem(SWATCH_STORE) ?? "[]"));
+    } catch {
+      return [];
+    }
+  };
+  const box = h("div", { className: "swatches" });
+  const write = (list: Color[]) => {
+    localStorage.setItem(SWATCH_STORE, JSON.stringify(list));
+    draw();
+  };
+  const draw = () => {
+    box.replaceChildren(
+      ...read().map((color) => {
+        const swatch = h("button", { title: `${hex(color)} · Option-click removes` });
+        swatch.style.background = css(color);
+        swatch.addEventListener("click", (e) => (e.altKey ? write(removed(read(), color)) : apply(color)));
+        return swatch;
+      }),
+      button("+", "Save the current color as a swatch", () => write(added(read(), current))),
+    );
+  };
+  draw();
   return box;
 }
 

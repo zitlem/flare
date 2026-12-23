@@ -153,3 +153,7 @@ dialog.floating { position: fixed; top: 48px; right: 320px; left: auto; margin: 
   #print-area .sheet:last-child { break-after: auto; }
   #print-area canvas { display: block; width: 100%; max-width: 100%; max-height: 100vh; object-fit: contain; object-position: top left; }
 }
+.floating-panel { position: fixed; z-index: 15; width: 262px; max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 40%); }
+.floating-panel section, .floating-panel details { border-bottom: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.floating-panel details { display: block; }
+.float-title { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; background: var(--raised); cursor: move; touch-action: none; }

@@ -25,7 +25,7 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   distribute, order, layers and sublayers, unlimited undo with a history list and undo and redo
   buttons.
 - **Paint:** solid fills and strokes; linear, radial, ellipse, rectangle, cone, contour, satin,
-  starburst, bars, folds, ripples, waves and pinch gradients, with handles on the canvas; opacity, eyedropper, swatches, dashes,
+  starburst, bars, folds, ripples, waves and pinch gradients, with handles on the canvas; opacity, eyedropper, swatches, your own saved swatches, dashes,
   caps, joins, arrowheads, blend modes, live shadow, glow, blur, color adjust, bevels, emboss, solid shadow, levels, curves,
   hue and saturation, color fill, sharpen, noise and motion, radial and zoom blur, and the
   layer styles stroke, gradient and pattern overlay, satin and spread; curves are drawn by dragging, saved styles.
@@ -100,9 +100,9 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
 - Canvases over 16,384 pixels a side or about 67 million pixels get a smaller preview, and
   cannot be exported at full size.
 - Groups and sublayers nest at most 24 deep.
-- Saved swatches, automatic updates and notarization are not built.
-- From 2.0, only the Windows installer is not built (it needs a Windows machine). Panels can be
-  rearranged but not floated as separate windows.
+- Notarization is not built.
+- From 2.0, only the Windows installer is not built (it needs a Windows machine). Panels float inside
+  Flare's window, not as separate system windows.
 - Distort works on vector objects, which become plain paths. Convert text to a path first;
   pictures cannot be distorted.
 - A mask stretches with its object's box, so cropping a masked picture moves the mask with the
