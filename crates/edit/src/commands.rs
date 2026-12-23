@@ -255,6 +255,11 @@ pub enum Command {
         #[serde(default)]
         selection_only: bool,
     },
+    /// The steps between the selected instances of one symbol.
+    Tween {
+        steps: u32,
+        to_states: bool,
+    },
     SetBlend {
         blend: Blend,
     },
@@ -996,6 +1001,7 @@ impl Session {
                     }
                 });
             }
+            Command::Tween { steps, to_states } => self.tween(steps, to_states),
             Command::SetBlend { blend } => self.change_selected("Blend mode", |n| n.blend = blend),
             Command::SetEffects { effects } => {
                 let effects: Vec<Effect> = effects.into_iter().take(8).collect();

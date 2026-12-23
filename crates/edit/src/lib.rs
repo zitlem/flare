@@ -16,6 +16,7 @@ mod state;
 mod tests;
 mod tools;
 mod transform;
+mod tween;
 
 pub use commands::{Align, Arrange, Command};
 pub use history::History;

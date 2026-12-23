@@ -1021,3 +1021,39 @@ fn replace_reaches_every_page_and_undoes_at_once() {
     });
     assert_eq!(s.selection().len(), 1);
 }
+
+#[test]
+fn tweening_fills_states_with_the_steps_between() {
+    let mut s = Session::new(flare_model::Document::new(200.0, 100.0));
+    s.set_tool(Tool::Rect);
+    stroke(&mut s, (10.0, 10.0), (30.0, 30.0));
+    s.run(Command::MakeSymbol { name: "Dot".into() });
+    let first = s.selection()[0];
+    s.run(Command::Duplicate);
+    let second = s.selection()[0];
+    s.run(Command::SetX { value: 110.0 });
+    s.run(Command::SetOpacity { value: 0.0 });
+    s.run(Command::Select {
+        id: first,
+        add: true,
+    });
+    assert_eq!(s.selection(), &[second, first]);
+    s.run(Command::Tween {
+        steps: 3,
+        to_states: true,
+    });
+    assert_eq!(s.document().state_count(), 5);
+    let place = |s: &mut Session, state: usize| {
+        s.run(Command::GoToState { index: state });
+        let layer = &s.document().layers[0];
+        assert_eq!(layer.children().len(), 1);
+        let node = &layer.children()[0];
+        let x = s.document().world_bounds(node.id).unwrap().x0;
+        (x.round(), node.opacity)
+    };
+    assert_eq!(place(&mut s, 0), (10.0, 1.0));
+    assert_eq!(place(&mut s, 2), (60.0, 0.5));
+    assert_eq!(place(&mut s, 4), (110.0, 0.0));
+    s.undo();
+    assert_eq!(s.document().state_count(), 1);
+}

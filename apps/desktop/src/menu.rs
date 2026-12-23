@@ -77,6 +77,7 @@ const MODIFY: &[Line] = &[
     Some(("make-symbol", "Make Symbol…", "")),
     Some(("place-symbol", "Place Symbol…", "")),
     Some(("make-button", "Make Button…", "")),
+    Some(("tween", "Tween Instances…", "")),
     Some(("add-mask", "Add Bitmap Mask", "")),
     Some(("new-bitmap", "New Bitmap", "")),
     Some(("flatten-bitmap", "Flatten Selection to Bitmap", "")),

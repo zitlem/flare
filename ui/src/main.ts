@@ -301,6 +301,18 @@ async function makeSymbol() {
   if (answer) run({ cmd: "makeSymbol", name: answer.name });
 }
 
+async function tween() {
+  const answer = await ask(
+    "Tween instances",
+    [
+      { key: "steps", label: "Steps", value: "5" },
+      { key: "to", label: "Put", value: "states", options: [["states", "Each in its own state"], ["here", "All on this state"]] },
+    ],
+    "Tween",
+  );
+  if (answer) await run({ cmd: "tween", steps: Math.max(0, Math.round(Number(answer.steps) || 0)), toStates: answer.to === "states" });
+}
+
 async function makeButton() {
   const answer = await ask("Make button", [{ key: "name", label: "Name", value: "Button", type: "text" }], "Make");
   if (answer) await run({ cmd: "makeButton", name: answer.name });
@@ -854,6 +866,7 @@ const commands: Record<string, () => void> = {
   find: () => findPanel(run, (message) => (status.textContent = message)),
   spelling: () => void checkSpelling().catch(report),
   "make-button": () => void makeButton().catch(report),
+  tween: () => void tween().catch(report),
   "export-table": () => void exportWebSlices("table").catch(report),
   "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),
