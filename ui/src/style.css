@@ -166,3 +166,23 @@ dialog.floating { position: fixed; top: 48px; right: 320px; left: auto; margin: 
 dialog.floating.wide { max-width: 640px; }
 dialog textarea { font: 12px ui-monospace, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); }
 .output { max-height: 120px; overflow: auto; margin: 0; white-space: pre-wrap; font-size: 12px; color: var(--dim); }
+
+/* The side bar: its top row, tabs, floating, and sections that close up. */
+#panel-bar { order: -3; display: flex; align-items: center; gap: 2px; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+#panel-bar span { flex: 1; align-self: stretch; }
+#panel-bar button { font-size: 11px; padding: 1px 7px; }
+#panel-tabs { order: -2; display: flex; border-bottom: 1px solid var(--line); }
+#panel-tabs[hidden] { display: none; }
+#panel-tabs button { flex: 1; border-radius: 0; border-bottom: 2px solid transparent; }
+#panel-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); }
+/* The page list stays above the panel a tab shows. */
+#panel:has(.on-tab) > #pages { order: -1 !important; }
+#panel > .off-tab { display: none; }
+#panel > details.on-tab > summary { display: none; }
+#panel.loose { position: fixed; top: 72px; bottom: auto; z-index: 14; max-height: calc(100vh - 120px); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 40%); }
+#panel.loose > #panel-bar { cursor: move; position: sticky; top: 0; z-index: 1; background: var(--panel); touch-action: none; }
+.panel-loose #panel-grip { display: none; }
+section h3 { cursor: pointer; }
+section > :first-child h3::before, section > h3:first-child::before { content: "▾ "; color: var(--dim); }
+section.collapsed > :first-child h3::before, section.collapsed > h3:first-child::before { content: "▸ "; }
+section.collapsed > :not(:first-child) { display: none; }

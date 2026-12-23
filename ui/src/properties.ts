@@ -215,7 +215,7 @@ export function properties(
       h(
         "section",
         {},
-        h("h3", {}, s.count > 1 ? t("{count} objects", { count: s.count }) : s.name || word(s.kind)),
+        h("h3", { "data-key": "object" }, s.count > 1 ? t("{count} objects", { count: s.count }) : s.name || word(s.kind)),
         row(length("X", s.x, (value) => run({ cmd: "setX", value })), length("Y", s.y, (value) => run({ cmd: "setY", value }))),
         row(
           length("W", s.width, (value) => run({ cmd: "setWidth", value })),

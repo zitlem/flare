@@ -817,5 +817,14 @@
   "{name} colouring": "{name} para colorear",
   "Colouring page": "Página para colorear",
   "Flare drawing (editable)": "Dibujo de Flare (editable)",
-  "Save As": "Guardar como"
+  "Save As": "Guardar como",
+  "Float": "Flotar",
+  "Tabs": "Pestañas",
+  "Put the panels back at the side": "Volver a poner los paneles al lado",
+  "Float the panels over the drawing": "Paneles flotando sobre el dibujo",
+  "Show the panels as tabs": "Mostrar los paneles como pestañas",
+  "Docking": "Anclaje",
+  "Docked": "Anclados",
+  "Layout": "Disposición",
+  "Stacked": "Apilados"
 }

@@ -817,5 +817,14 @@
   "{name} colouring": "{name} раскраска",
   "Colouring page": "Раскраска",
   "Flare drawing (editable)": "Рисунок Flare (редактируемый)",
-  "Save As": "Сохранить как"
+  "Save As": "Сохранить как",
+  "Float": "Открепить",
+  "Tabs": "Вкладки",
+  "Put the panels back at the side": "Вернуть панели сбоку",
+  "Float the panels over the drawing": "Панели поверх рисунка",
+  "Show the panels as tabs": "Показывать панели вкладками",
+  "Docking": "Крепление",
+  "Docked": "Закреплены",
+  "Layout": "Вид панелей",
+  "Stacked": "Друг под другом"
 }

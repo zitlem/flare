@@ -3,7 +3,7 @@
 import { t } from "./i18n.ts";
 import { ask, popup, type Field } from "./dialogs";
 import { h } from "./dom";
-import { type Arrangement, move, PANELS, tidy } from "./panel-order";
+import { type Arrangement, move, PANELS, TABBED, tidy } from "./panel-order";
 
 const STORE = "flare.panels";
 
@@ -35,6 +35,85 @@ function show(a: Arrangement) {
       panel.append(section);
       window.remove();
     }
+  }
+  showLayout(a, panel);
+}
+
+/** Tabs, and the whole side bar docked or floating. */
+function showLayout(a: Arrangement, panel: HTMLElement) {
+  panel.classList.toggle("loose", a.loose);
+  document.getElementById("middle")!.classList.toggle("panel-loose", a.loose);
+  // Without a place of its own it keeps to the right edge.
+  panel.style.left = a.loose && a.at ? `${Math.min(a.at.x, innerWidth - 80)}px` : "";
+  panel.style.top = a.loose && a.at ? `${Math.min(a.at.y, innerHeight - 80)}px` : "";
+  panel.style.right = a.loose && !a.at ? "14px" : "";
+
+  const here = a.order.filter((id) => TABBED.includes(id) && !a.hidden.includes(id) && !(id in a.floating));
+  const tab = here.includes(a.tab) ? a.tab : here[0];
+  for (const id of TABBED) {
+    const section = document.getElementById(id)!;
+    section.classList.toggle("off-tab", a.tabs && here.includes(id) && id !== tab);
+    // A tab shows what it holds, so it has nothing to open.
+    if (a.tabs && id === tab && section instanceof HTMLDetailsElement) section.open = true;
+    section.classList.toggle("on-tab", a.tabs && id === tab);
+  }
+
+  const strip = document.getElementById("panel-tabs")!;
+  strip.hidden = !a.tabs;
+  strip.replaceChildren(
+    ...here.map((id) => {
+      const name = PANELS.find(([other]) => other === id)![1];
+      const button = h("button", { textContent: name, onclick: () => keep({ ...saved(), tab: id }) });
+      button.setAttribute("aria-selected", String(id === tab));
+      return button;
+    }),
+  );
+  document.getElementById("panel-tabs-toggle")!.setAttribute("aria-pressed", String(a.tabs));
+  const float = document.getElementById("panel-float")!;
+  float.textContent = a.loose ? t("Dock") : t("Float");
+  float.title = a.loose ? t("Put the panels back at the side") : t("Float the panels over the drawing");
+}
+
+/** The row at the top of the side bar. Drag it to move floating panels. */
+function panelBar(panel: HTMLElement) {
+  const tabs = h("button", { id: "panel-tabs-toggle", textContent: t("Tabs"), title: t("Show the panels as tabs") });
+  tabs.onclick = () => {
+    const now = saved();
+    keep({ ...now, tabs: !now.tabs });
+  };
+  const float = h("button", { id: "panel-float" });
+  float.onclick = () => {
+    const now = saved();
+    keep({ ...now, loose: !now.loose, at: null });
+  };
+  const bar = h("div", { id: "panel-bar" }, h("span", {}), tabs, float);
+  bar.addEventListener("pointerdown", (down) => {
+    if (!saved().loose || (down.target as Element).closest("button")) return;
+    bar.setPointerCapture(down.pointerId);
+    const from = panel.getBoundingClientRect();
+    const drag = (e: PointerEvent) =>
+      keep(tidy({ ...saved(), at: { x: from.left + e.clientX - down.clientX, y: from.top + e.clientY - down.clientY } }));
+    bar.addEventListener("pointermove", drag);
+    bar.addEventListener("lostpointercapture", () => bar.removeEventListener("pointermove", drag), { once: true });
+  });
+  panel.prepend(bar, h("div", { id: "panel-tabs" }));
+}
+
+/** The heading that opens and closes a section: one in its first line. */
+function headingOf(section: Element): HTMLElement | null {
+  const first = section.firstElementChild;
+  if (!first) return null;
+  return first.matches("h3") ? (first as HTMLElement) : first.querySelector("h3");
+}
+
+const keyOf = (heading: HTMLElement) => heading.dataset.key ?? heading.textContent ?? "";
+
+/** Closes up the sections that were left closed. The panels are rebuilt often. */
+function closeSections() {
+  const closed = saved().collapsed;
+  for (const section of document.querySelectorAll("#panel section, .floating-panel section")) {
+    const heading = headingOf(section);
+    if (heading) section.classList.toggle("collapsed", closed.includes(keyOf(heading)));
   }
 }
 
@@ -79,7 +158,20 @@ function keep(a: Arrangement) {
 
 /** Restores the panels and adds the edge that resizes them. */
 export function setUpPanels() {
+  panelBar(document.getElementById("panel")!);
   show(saved());
+  new MutationObserver(closeSections).observe(document.getElementById("properties")!, { childList: true });
+  // Clicking a section's heading closes it up or opens it.
+  document.addEventListener("click", (e) => {
+    const heading = e.target instanceof Element ? e.target.closest<HTMLElement>("#panel h3, .floating-panel h3") : null;
+    const section = heading?.closest("section");
+    if (!heading || !section || headingOf(section) !== heading) return;
+    const now = saved();
+    const key = keyOf(heading);
+    const collapsed = now.collapsed.includes(key) ? now.collapsed.filter((k) => k !== key) : [...now.collapsed, key];
+    keep({ ...now, collapsed });
+    closeSections();
+  });
   // Right-clicking a panel's heading floats it.
   for (const [id, name] of PANELS) {
     document.getElementById(id)!.addEventListener("contextmenu", (e) => {
@@ -112,6 +204,8 @@ export async function arrangePanels() {
   ];
   const fields: Field[] = [
     { key: "side", label: t("Side"), value: now.side, options: [["right", t("Right")], ["left", t("Left")]] },
+    { key: "loose", label: t("Docking"), value: now.loose ? "yes" : "no", options: [["no", t("Docked")], ["yes", t("Floating")]] },
+    { key: "tabs", label: t("Layout"), value: now.tabs ? "yes" : "no", options: [["no", t("Stacked")], ["yes", t("Tabs")]] },
     ...PANELS.map(([id, name]) => ({
       key: id,
       label: name,
@@ -133,5 +227,5 @@ export async function arrangePanels() {
       .filter((id) => answer[id] === "floating")
       .map((id, i) => [id, now.floating[id] ?? { x: 60 + i * 40, y: 80 + i * 40 }]),
   );
-  keep(tidy({ ...now, side: answer.side as Arrangement["side"], order, hidden, floating }));
+  keep(tidy({ ...now, side: answer.side as Arrangement["side"], loose: answer.loose === "yes", at: null, tabs: answer.tabs === "yes", order, hidden, floating }));
 }

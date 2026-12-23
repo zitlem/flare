@@ -17,7 +17,20 @@ export type Arrangement = {
   order: string[];
   hidden: string[];
   floating: Record<string, Place>;
+  /** The whole side bar floating over the canvas, and where; at the right edge if no place. */
+  loose: boolean;
+  at: Place | null;
+  /** One panel at a time, chosen by tabs, instead of all of them one above the other. */
+  tabs: boolean;
+  tab: string;
+  /** Headings of the sections that are closed up. */
+  collapsed: string[];
 };
+
+/** Panels that can be tabs. The page list is small and stays above them. */
+export const TABBED = ["properties", "layers-box", "history-box"];
+
+const place = (at: Partial<Place>): Place => ({ x: Math.max(0, Number(at.x) || 0), y: Math.max(0, Number(at.y) || 0) });
 
 const [NARROW, WIDE] = [220, 560];
 
@@ -33,8 +46,13 @@ export function tidy(saved: Partial<Arrangement>): Arrangement {
     floating: Object.fromEntries(
       Object.entries(saved.floating ?? {})
         .filter(([id, at]) => known.includes(id) && at !== null && typeof at === "object")
-        .map(([id, at]) => [id, { x: Math.max(0, Number(at.x) || 0), y: Math.max(0, Number(at.y) || 0) }]),
+        .map(([id, at]) => [id, place(at)]),
     ),
+    loose: saved.loose === true,
+    at: saved.at && typeof saved.at === "object" ? place(saved.at) : null,
+    tabs: saved.tabs === true,
+    tab: TABBED.includes(saved.tab ?? "") ? saved.tab! : TABBED[0],
+    collapsed: Array.isArray(saved.collapsed) ? saved.collapsed.filter((name) => typeof name === "string") : [],
   };
 }
 

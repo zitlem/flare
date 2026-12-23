@@ -817,5 +817,14 @@
   "{name} colouring": "{name} colouring",
   "Colouring page": "Colouring page",
   "Flare drawing (editable)": "Flare drawing (editable)",
-  "Save As": "Save As"
+  "Save As": "Save As",
+  "Float": "Float",
+  "Tabs": "Tabs",
+  "Put the panels back at the side": "Put the panels back at the side",
+  "Float the panels over the drawing": "Float the panels over the drawing",
+  "Show the panels as tabs": "Show the panels as tabs",
+  "Docking": "Docking",
+  "Docked": "Docked",
+  "Layout": "Layout",
+  "Stacked": "Stacked"
 }
