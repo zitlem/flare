@@ -10,9 +10,10 @@ use std::process::ExitCode;
 const USAGE: &str = "\
 Usage: flare-cli [options] FILE...
 
-Exports each file: .fl.png and .fw.png drawings, and PNG, JPEG, GIF and WebP pictures.
+Exports each file: .fl.png and .fw.png drawings; SVG, PSD, PDF and Illustrator files; and
+PNG, JPEG, GIF and WebP pictures.
 
-  --format F    png (default), jpg, webp, gif, agif (animated), svg or html
+  --format F    png (default), png8, jpg, webp, gif, agif (animated), svg, pdf, psd or html
   --scale N     size multiplier, from 0.1 to 10 (default 1)
   --quality N   JPEG quality, 1 to 100 (default 90)
   --out DIR     where to write (default: beside each file)
@@ -50,7 +51,11 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
         match arg.as_str() {
             "--format" => {
                 let format = value()?;
-                if !["png", "jpg", "webp", "gif", "agif", "svg", "html"].contains(&&*format) {
+                if ![
+                    "png", "png8", "jpg", "webp", "gif", "agif", "svg", "pdf", "psd", "html",
+                ]
+                .contains(&&*format)
+                {
                     return Err(format!("unknown format: {format}"));
                 }
                 options.format = format;
@@ -213,7 +218,9 @@ fn convert(
         }
         return Ok(());
     }
-    let ending = if options.format == "agif" {
+    let ending = if options.format == "png8" {
+        "png"
+    } else if options.format == "agif" {
         "gif"
     } else {
         &options.format
