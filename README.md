@@ -13,7 +13,8 @@ One-time setup, then start:
 - `npm run app` builds packages for the system it runs on into `target/release/bundle/`:
   `Flare.app` and a disk image on a Mac, NSIS and MSI installers on Windows, deb, rpm and
   AppImage on Linux. The "build packages" workflow builds all three when run by hand on
-  GitHub, the Mac one for Apple Silicon. The Windows and Linux ones have never been run.
+  GitHub, the Mac one for Apple Silicon. The Windows one has had a short
+  hand test; the Linux one has never been run.
 - `npm run check` runs the build, format, lint, tests and the licence check.
 
 The app is signed only ad hoc and is not notarized, so another Mac will warn before opening it.
@@ -111,7 +112,7 @@ reorders, hides and moves the side panels; drag their edge to resize them. 100% 
 - Automatic updates are built in but switched off until there are signing keys and somewhere
   to publish releases; see [docs/updates.md](docs/updates.md). Notarization is not built.
 - Panels float inside Flare's window, not as separate system windows. Spell checking is
-  only on macOS. Windows and Linux packages are configured but untested.
+  only on macOS. Windows has had little testing and Linux none.
 - Distort works on vector objects, which become plain paths. Convert text to a path first;
   pictures cannot be distorted.
 - A mask stretches with its object's box, so cropping a masked picture moves the mask with the
