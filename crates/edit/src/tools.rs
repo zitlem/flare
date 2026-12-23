@@ -63,12 +63,15 @@ pub enum Tool {
     /// Select a rectangle of pixels.
     Marquee,
     /// Draw an Auto Shape.
+    #[serde(rename = "autoShape")]
     AutoShape,
     /// Select pixels by drawing around them.
     Lasso,
     /// Select an oval of pixels.
+    #[serde(rename = "ovalMarquee")]
     OvalMarquee,
     /// Select pixels by clicking the corners of a polygon.
+    #[serde(rename = "polygonLasso")]
     PolygonLasso,
     /// Select connected pixels of like color.
     Wand,
