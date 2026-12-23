@@ -20,13 +20,13 @@ const percent = (key: string, label: string): Field => ({ key, label: `${label} 
 export const EFFECTS: Record<Effect["type"], Kind> = {
   shadow: {
     label: "Drop shadow",
-    start: () => ({ type: "shadow", dx: 6, dy: 6, blur: 4, color: black(128) }),
-    fields: [{ key: "dx", label: "X" }, { key: "dy", label: "Y" }, { key: "blur", label: "Blur" }],
+    start: () => ({ type: "shadow", dx: 6, dy: 6, blur: 4, color: black(128), spread: 0 }),
+    fields: [{ key: "dx", label: "X" }, { key: "dy", label: "Y" }, { key: "blur", label: "Blur" }, { key: "spread", label: "Spread" }],
   },
   glow: {
     label: "Glow",
-    start: () => ({ type: "glow", blur: 8, color: [255, 200, 40, 255] }),
-    fields: [{ key: "blur", label: "Blur" }],
+    start: () => ({ type: "glow", blur: 8, color: [255, 200, 40, 255], spread: 0 }),
+    fields: [{ key: "blur", label: "Blur" }, { key: "spread", label: "Spread" }],
   },
   blur: { label: "Gaussian blur", start: () => ({ type: "blur", radius: 4 }), fields: [{ key: "radius", label: "Radius" }] },
   innerShadow: {
@@ -98,22 +98,29 @@ export const EFFECTS: Record<Effect["type"], Kind> = {
     start: () => ({ type: "sharpen", amount: 0.5, radius: 1, threshold: 0 }),
     fields: [percent("amount", "Amount"), { key: "radius", label: "Radius" }, { key: "threshold", label: "Threshold" }],
   },
+  outline: {
+    label: "Stroke (layer style)",
+    start: () => ({ type: "outline", width: 3, position: "outside", color: [0, 0, 0, 255] }),
+    fields: [{ key: "width", label: "Width" }],
+  },
+  gradientOverlay: {
+    label: "Gradient overlay",
+    start: () => ({ type: "gradientOverlay", from: black(255), to: [255, 255, 255, 255], angle: 90, blend: "normal" }),
+    fields: [{ key: "angle", label: "Angle" }],
+  },
+  patternOverlay: {
+    label: "Pattern overlay",
+    start: () => ({ type: "patternOverlay", texture: "canvas", amount: 0.5 }),
+    fields: [percent("amount", "Amount")],
+  },
+  satin: {
+    label: "Satin",
+    start: () => ({ type: "satin", color: black(128), distance: 10, blur: 8, angle: 20 }),
+    fields: [{ key: "distance", label: "Distance" }, { key: "blur", label: "Size" }, { key: "angle", label: "Angle" }],
+  },
   noise: {
     label: "Add noise",
     start: () => ({ type: "noise", amount: 0.12, color: false }),
     fields: [percent("amount", "Amount"), { key: "color", label: "Color", check: true }],
   },
 };
-
-/** Curve points as text: "0,0 128,160 255,255". */
-export const pointsText = (points: [number, number][]) => points.map(([x, y]) => `${x},${y}`).join(" ");
-
-export function parsePoints(text: string): [number, number][] | null {
-  const out: [number, number][] = [];
-  for (const pair of text.trim().split(/\s+/)) {
-    const [x, y, extra] = pair.split(",").map(Number);
-    if (extra !== undefined || ![x, y].every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) return null;
-    out.push([x, y]);
-  }
-  return out.length >= 2 ? out : null;
-}

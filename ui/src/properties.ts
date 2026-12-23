@@ -2,7 +2,8 @@
 
 import { convert, css, hex, parse, SHAPES, SWATCHES } from "./color";
 import { button, check, h, number, select } from "./dom";
-import { EFFECTS, parsePoints, pointsText } from "./effects";
+import { curveEditor } from "./curve-editor";
+import { EFFECTS } from "./effects";
 import { inUnit, pixelsPer, type Unit } from "./units";
 import type { TextRange } from "./text-editor";
 import type { TextSpec, Color, Command, Effect, Line, Paint, State } from "./types";
@@ -333,6 +334,8 @@ function lineStyle(line: Line, run: Run): Node[] {
   ];
 }
 
+const TEXTURES = ["grain", "chalk", "canvas"];
+
 const BLENDS = [
   "normal", "multiply", "screen", "overlay", "darken", "lighten", "colorDodge", "colorBurn",
   "hardLight", "softLight", "difference", "exclusion", "hue", "saturation", "color", "luminosity",
@@ -362,16 +365,22 @@ function effectFields(effect: Effect, change: (part: object) => void): Node[] {
   }
   if (effect.type === "curves") {
     for (const channel of ["rgb", "red", "green", "blue"] as const) {
-      const input = h("input", { type: "text", value: pointsText(effect[channel]), title: "Points as in,out from 0 to 255" });
-      input.addEventListener("change", () => {
-        const points = parsePoints(input.value);
-        if (points) change({ [channel]: points });
-        else input.value = pointsText(effect[channel]);
-      });
-      out.push(h("label", { className: "field" }, h("span", {}, channel.toUpperCase()), input));
+      out.push(h("h3", {}, channel === "rgb" ? "All channels" : channel[0].toUpperCase() + channel.slice(1)));
+      out.push(curveEditor(effect[channel], (points) => change({ [channel]: points })));
     }
   }
-  if (effect.type === "colorFill") {
+  if (effect.type === "outline") {
+    const positions: [string, string][] = [["outside", "Outside"], ["center", "Centred"], ["inside", "Inside"]];
+    out.push(row(select(positions, effect.position, (position) => change({ position }))));
+  }
+  if (effect.type === "patternOverlay") {
+    const textures: [string, string][] = TEXTURES.map((t) => [t, t[0].toUpperCase() + t.slice(1)]);
+    out.push(row(select(textures, effect.texture, (texture) => change({ texture }))));
+  }
+  if (effect.type === "gradientOverlay") {
+    out.push(colorField(effect.from, (from) => change({ from })), colorField(effect.to, (to) => change({ to })));
+  }
+  if (effect.type === "colorFill" || effect.type === "gradientOverlay") {
     const modes = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "difference", "additive"];
     out.push(row(select(modes.map((m) => [m, m]), effect.blend, (blend) => change({ blend }))));
   }

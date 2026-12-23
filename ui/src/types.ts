@@ -43,8 +43,8 @@ export type Line = {
 };
 
 export type Effect =
-  | { type: "shadow"; dx: number; dy: number; blur: number; color: Color }
-  | { type: "glow"; blur: number; color: Color }
+  | { type: "shadow"; dx: number; dy: number; blur: number; color: Color; spread?: number }
+  | { type: "glow"; blur: number; color: Color; spread?: number }
   | { type: "blur"; radius: number }
   | { type: "innerShadow"; dx: number; dy: number; blur: number; color: Color }
   | { type: "bevel"; width: number; strength: number; angle: number }
@@ -60,7 +60,11 @@ export type Effect =
   | { type: "motionBlur"; distance: number; angle: number }
   | { type: "radialBlur" | "zoomBlur"; amount: number }
   | { type: "sharpen"; amount: number; radius: number; threshold: number }
-  | { type: "noise"; amount: number; color: boolean };
+  | { type: "noise"; amount: number; color: boolean }
+  | { type: "outline"; width: number; position: "inside" | "center" | "outside"; color: Color }
+  | { type: "gradientOverlay"; from: Color; to: Color; angle: number; blend: string }
+  | { type: "patternOverlay"; texture: string; amount: number }
+  | { type: "satin"; color: Color; distance: number; blur: number; angle: number };
 
 export type Tones = { low: number; high: number; gamma: number; outLow: number; outHigh: number };
 

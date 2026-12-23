@@ -225,6 +225,7 @@ fn shadows_follow_the_zoom() {
             dy: 0.0,
             blur: 0.0,
             color: Color::BLACK,
+            spread: 0.0,
         }]
     });
     for scale in [1.0, 2.0] {

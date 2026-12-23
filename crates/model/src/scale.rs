@@ -128,12 +128,32 @@ fn scale_style(style: &mut Style, k: f64) {
 
 fn scale_effect(effect: &mut Effect, k: f64) {
     match effect {
-        Effect::Shadow { dx, dy, blur, .. } | Effect::InnerShadow { dx, dy, blur, .. } => {
+        Effect::Shadow {
+            dx,
+            dy,
+            blur,
+            spread,
+            ..
+        } => {
+            *dx *= k;
+            *dy *= k;
+            *blur *= k;
+            *spread *= k;
+        }
+        Effect::InnerShadow { dx, dy, blur, .. } => {
             *dx *= k;
             *dy *= k;
             *blur *= k;
         }
-        Effect::Glow { blur, .. } => *blur *= k,
+        Effect::Glow { blur, spread, .. } => {
+            *blur *= k;
+            *spread *= k;
+        }
+        Effect::Outline { width, .. } => *width *= k,
+        Effect::Satin { distance, blur, .. } => {
+            *distance *= k;
+            *blur *= k;
+        }
         Effect::Blur { radius } => *radius *= k,
         Effect::Bevel { width, .. } => *width *= k,
         Effect::OuterBevel { width, .. } | Effect::Emboss { width, .. } => *width *= k,

@@ -2,7 +2,7 @@
 //! order its effects are listed, and put back.
 
 use flare_model::kurbo::{Point, Vec2};
-use flare_model::{Blend, Color, Effect, Tones};
+use flare_model::{Blend, Color, Effect, StrokeAlign, TEXTURE_SIDE, Texture, Tones};
 
 /// Straight (not premultiplied) colors from 0 to 1.
 pub(crate) struct Canvas {
@@ -200,7 +200,67 @@ fn noise(x: usize, y: usize, salt: u32) -> f32 {
     (v & 0xffff) as f32 / 65535.0
 }
 
+/// An overlay's color against the object's.
+fn mix(blend: Blend, b: f32, s: f32) -> f32 {
+    match blend {
+        Blend::Multiply => b * s,
+        Blend::Screen => b + s - b * s,
+        Blend::Darken => b.min(s),
+        Blend::Lighten => b.max(s),
+        Blend::Difference => (b - s).abs(),
+        Blend::Overlay if b <= 0.5 => 2.0 * b * s,
+        Blend::Overlay => 1.0 - 2.0 * (1.0 - b) * (1.0 - s),
+        Blend::Additive => (b + s).min(1.0),
+        _ => s,
+    }
+}
+
 impl Canvas {
+    /// The plane spread outward by a distance: each place takes the most found within it.
+    fn grown(&self, plane: &[f32], by: f64) -> Vec<f32> {
+        let by = by.min(64.0);
+        if by < 0.5 {
+            return plane.to_vec();
+        }
+        let r = by.ceil() as isize;
+        // The offsets of a disc.
+        let disc: Vec<(isize, isize, f32)> = (-r..=r)
+            .flat_map(|y| (-r..=r).map(move |x| (x, y)))
+            .filter_map(|(x, y)| {
+                let near = (by + 0.5 - (x as f64).hypot(y as f64)).clamp(0.0, 1.0);
+                (near > 0.0).then_some((x, y, near as f32))
+            })
+            .collect();
+        let (w, h) = (self.width, self.height);
+        let mut out = plane.to_vec();
+        for (i, &v) in plane.iter().enumerate() {
+            let (x, y) = (i % w, i / w);
+            // Only places with something less around them can spread.
+            let edge = v > 0.0
+                && (x == 0
+                    || y == 0
+                    || x + 1 == w
+                    || y + 1 == h
+                    || plane[i - 1] < v
+                    || plane[i + 1] < v
+                    || plane[i - w] < v
+                    || plane[i + w] < v);
+            if !edge {
+                continue;
+            }
+            for &(dx, dy, near) in &disc {
+                if let (Some(x), Some(y)) = (x.checked_add_signed(dx), y.checked_add_signed(dy))
+                    && x < w
+                    && y < h
+                {
+                    let to = &mut out[y * w + x];
+                    *to = to.max(v * near);
+                }
+            }
+        }
+        out
+    }
+
     fn alpha(&self) -> Vec<f32> {
         self.pixels.iter().map(|p| p[3]).collect()
     }
@@ -358,13 +418,19 @@ impl Canvas {
                 dy,
                 blur,
                 color,
+                spread,
             } => {
-                let mut cover = self.shifted(&self.alpha(), Vec2::new(px(dx), px(dy)), 0.0);
+                let grown = self.grown(&self.alpha(), size(spread));
+                let mut cover = self.shifted(&grown, Vec2::new(px(dx), px(dy)), 0.0);
                 self.blurred(&mut cover, size(blur));
                 self.under(&cover, parts(color));
             }
-            Effect::Glow { blur, color } => {
-                let mut cover = self.alpha();
+            Effect::Glow {
+                blur,
+                color,
+                spread,
+            } => {
+                let mut cover = self.grown(&self.alpha(), size(spread));
                 self.blurred(&mut cover, size(blur));
                 self.under(&cover, parts(color));
             }
@@ -476,6 +542,96 @@ impl Canvas {
                     [map(p[0]), map(p[1]), map(p[2]), p[3]]
                 });
             }
+            Effect::Outline {
+                width,
+                position,
+                color,
+            } => {
+                let width = size(width);
+                if width <= 0.0 {
+                    return;
+                }
+                let alpha = self.alpha();
+                let outside: Vec<f32> = alpha.iter().map(|a| 1.0 - a).collect();
+                let (out, inward) = match position {
+                    StrokeAlign::Outside => (width, 0.0),
+                    StrokeAlign::Inside => (0.0, width),
+                    StrokeAlign::Center => (width / 2.0, width / 2.0),
+                };
+                let grown = self.grown(&alpha, out);
+                // What is left after shrinking the shape.
+                let eaten = self.grown(&outside, inward);
+                let paint = parts(color);
+                for ((p, &g), &e) in self.pixels.iter_mut().zip(&grown).zip(&eaten) {
+                    let ring = (g - (1.0 - e)).clamp(0.0, 1.0);
+                    *p = over([paint[0], paint[1], paint[2], paint[3] * ring], *p);
+                }
+            }
+            Effect::GradientOverlay {
+                from,
+                to,
+                angle,
+                blend,
+            } => {
+                let along = toward(angle);
+                // Across the whole visible shape.
+                let width = self.width;
+                let place = |i: usize| (i % width) as f64 * along.x + (i / width) as f64 * along.y;
+                let (mut low, mut high) = (f64::MAX, f64::MIN);
+                for (i, p) in self.pixels.iter().enumerate() {
+                    if p[3] > 0.0 {
+                        low = low.min(place(i));
+                        high = high.max(place(i));
+                    }
+                }
+                let (a, b) = (parts(from), parts(to));
+                let span = (high - low).max(1.0);
+                for (i, p) in self.pixels.iter_mut().enumerate() {
+                    if p[3] > 0.0 {
+                        let t = ((place(i) - low) / span).clamp(0.0, 1.0) as f32;
+                        let c: [f32; 4] = std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t);
+                        for (v, over) in p.iter_mut().zip(c).take(3) {
+                            *v += (mix(blend, *v, over) - *v) * c[3];
+                        }
+                    }
+                }
+            }
+            Effect::PatternOverlay { texture, amount } => {
+                let tile = Texture {
+                    kind: texture,
+                    amount: f64::from(unit(amount)),
+                }
+                .tile();
+                let side = TEXTURE_SIDE as usize;
+                let width = self.width;
+                // The texture keeps its size in the drawing.
+                let step = 1.0 / scale.max(1e-6);
+                for (i, p) in self.pixels.iter_mut().enumerate() {
+                    if p[3] > 0.0 {
+                        let x = ((i % width) as f64 * step) as usize % side;
+                        let y = ((i / width) as f64 * step) as usize % side;
+                        let keep = 1.0 - f32::from(tile[y * side + x]) / 255.0;
+                        for v in p.iter_mut().take(3) {
+                            *v *= keep;
+                        }
+                    }
+                }
+            }
+            Effect::Satin {
+                color,
+                distance,
+                blur,
+                angle,
+            } => {
+                let by = toward(angle) * size(distance);
+                let alpha = self.alpha();
+                let mut a = self.shifted(&alpha, by, 0.0);
+                self.blurred(&mut a, size(blur));
+                let mut b = self.shifted(&alpha, -by, 0.0);
+                self.blurred(&mut b, size(blur));
+                let folds: Vec<f32> = a.iter().zip(&b).map(|(a, b)| (a - b).abs()).collect();
+                self.atop(&folds, parts(color));
+            }
             Effect::Invert => self.recolor(|p| [1.0 - p[0], 1.0 - p[1], 1.0 - p[2], p[3]]),
             Effect::HueSaturation {
                 hue,
@@ -538,19 +694,8 @@ impl Canvas {
             ),
             Effect::ColorFill { color, blend } => {
                 let c = parts(color);
-                let mix = |b: f32, s: f32| match blend {
-                    Blend::Multiply => b * s,
-                    Blend::Screen => b + s - b * s,
-                    Blend::Darken => b.min(s),
-                    Blend::Lighten => b.max(s),
-                    Blend::Difference => (b - s).abs(),
-                    Blend::Overlay if b <= 0.5 => 2.0 * b * s,
-                    Blend::Overlay => 1.0 - 2.0 * (1.0 - b) * (1.0 - s),
-                    Blend::Additive => (b + s).min(1.0),
-                    _ => s,
-                };
                 self.recolor(|p| {
-                    let map = |k: usize| p[k] + (mix(p[k], c[k]) - p[k]) * c[3];
+                    let map = |k: usize| p[k] + (mix(blend, p[k], c[k]) - p[k]) * c[3];
                     [map(0), map(1), map(2), p[3]]
                 });
             }
@@ -685,6 +830,52 @@ mod tests {
 
     fn at(c: &Canvas, x: usize, y: usize) -> [u8; 4] {
         c.pixels[y * 20 + x].map(|v| (v * 255.0).round() as u8)
+    }
+
+    #[test]
+    fn layer_style_effects_work_on_the_edge() {
+        let line = |position| {
+            after(Effect::Outline {
+                width: 2.0,
+                position,
+                color: Color([0, 0, 255, 255]),
+            })
+        };
+        let outside = line(StrokeAlign::Outside);
+        assert_eq!(at(&outside, 4, 10), [0, 0, 255, 255]);
+        assert_eq!(at(&outside, 10, 10), [102, 102, 102, 255]);
+        let inside = line(StrokeAlign::Inside);
+        assert_eq!(at(&inside, 5, 10), [0, 0, 255, 255]);
+        assert_eq!(at(&inside, 4, 10)[3], 0);
+        let fade = after(Effect::GradientOverlay {
+            from: Color([0, 0, 0, 255]),
+            to: Color([255, 255, 255, 255]),
+            angle: 0.0,
+            blend: Blend::Normal,
+        });
+        assert!(at(&fade, 5, 10)[0] < 10 && at(&fade, 14, 10)[0] > 245);
+        let spread = after(Effect::Shadow {
+            dx: 0.0,
+            dy: 0.0,
+            blur: 0.0,
+            color: Color([255, 0, 0, 255]),
+            spread: 3.0,
+        });
+        assert_eq!(at(&spread, 3, 10), [255, 0, 0, 255]);
+        for effect in [
+            Effect::PatternOverlay {
+                texture: flare_model::TextureKind::Canvas,
+                amount: 1.0,
+            },
+            Effect::Satin {
+                color: Color([0, 0, 0, 128]),
+                distance: 4.0,
+                blur: 2.0,
+                angle: 20.0,
+            },
+        ] {
+            after(effect);
+        }
     }
 
     #[test]

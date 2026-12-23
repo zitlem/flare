@@ -364,6 +364,9 @@ pub enum Effect {
         blur: f64,
         /// Shadow color.
         color: Color,
+        /// How far the shape is grown before softening.
+        #[serde(default)]
+        spread: f64,
     },
     /// A soft halo around the object.
     Glow {
@@ -371,6 +374,9 @@ pub enum Effect {
         blur: f64,
         /// Halo color.
         color: Color,
+        /// How far the shape is grown before softening.
+        #[serde(default)]
+        spread: f64,
     },
     /// The object itself out of focus.
     Blur {
@@ -511,6 +517,44 @@ pub enum Effect {
         /// Differences smaller than this, 0 to 255, are left alone.
         threshold: f64,
     },
+    /// A line along the edge of whatever the object shows.
+    Outline {
+        /// Line width.
+        width: f64,
+        /// Inside, centred on or outside the edge.
+        position: StrokeAlign,
+        /// Line color.
+        color: Color,
+    },
+    /// A two-color fade laid over the object.
+    GradientOverlay {
+        /// The color at the start.
+        from: Color,
+        /// The color at the end.
+        to: Color,
+        /// Direction in degrees anticlockwise from the right.
+        angle: f64,
+        /// How it mixes with the object.
+        blend: Blend,
+    },
+    /// A woven or grainy cloth over the object.
+    PatternOverlay {
+        /// Which texture.
+        texture: TextureKind,
+        /// From 0 to 1.
+        amount: f64,
+    },
+    /// Soft folds of light inside the shape, as on satin.
+    Satin {
+        /// Color of the folds; its alpha says how strong.
+        color: Color,
+        /// How far the two copies of the shape are set apart.
+        distance: f64,
+        /// Softness.
+        blur: f64,
+        /// Direction in degrees.
+        angle: f64,
+    },
     /// Random specks.
     Noise {
         /// 0 to 1.
@@ -553,8 +597,15 @@ impl Effect {
     /// How far outside the object the effect can paint.
     pub fn reach(&self) -> f64 {
         match *self {
-            Effect::Shadow { dx, dy, blur, .. } => dx.abs().max(dy.abs()) + blur.abs() * 3.0,
-            Effect::Glow { blur, .. } => blur.abs() * 3.0,
+            Effect::Shadow {
+                dx,
+                dy,
+                blur,
+                spread,
+                ..
+            } => dx.abs().max(dy.abs()) + blur.abs() * 3.0 + spread.abs(),
+            Effect::Glow { blur, spread, .. } => blur.abs() * 3.0 + spread.abs(),
+            Effect::Outline { width, .. } => width.abs(),
             Effect::Blur { radius } => radius.abs() * 3.0,
             Effect::OuterBevel { width, .. } | Effect::Emboss { width, .. } => width.abs() * 2.0,
             Effect::SolidShadow { distance, .. } => distance.abs(),
@@ -568,6 +619,10 @@ impl Effect {
     /// Whether the effect can only be worked out on the object's own pixels, as opposed to
     /// being painted while the object is drawn.
     pub fn needs_pixels(&self) -> bool {
+        // Spreading needs the pixels; a plain shadow or glow does not.
+        if let Effect::Shadow { spread, .. } | Effect::Glow { spread, .. } = self {
+            return *spread != 0.0;
+        }
         !matches!(
             self,
             Effect::Shadow { .. }

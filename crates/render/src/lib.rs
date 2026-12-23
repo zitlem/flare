@@ -510,6 +510,7 @@ fn filter(effect: &Effect, scale: f64) -> Option<Filter> {
             dy,
             blur,
             color: c,
+            ..
         } => FilterPrimitive::DropShadow {
             dx: px(dx),
             dy: px(dy),
@@ -517,7 +518,7 @@ fn filter(effect: &Effect, scale: f64) -> Option<Filter> {
             color: color(c),
             edge_mode: EdgeMode::None,
         },
-        Effect::Glow { blur, color: c } => FilterPrimitive::DropShadow {
+        Effect::Glow { blur, color: c, .. } => FilterPrimitive::DropShadow {
             dx: 0.0,
             dy: 0.0,
             std_deviation: soft(blur),

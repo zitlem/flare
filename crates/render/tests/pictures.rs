@@ -88,10 +88,12 @@ fn appearance() -> Document {
             dy: 5.0,
             blur: 3.0,
             color: Color([0, 0, 0, 140]),
+            spread: 0.0,
         },
         Effect::Glow {
             blur: 4.0,
             color: Color([0, 200, 120, 255]),
+            spread: 0.0,
         },
         Effect::Blur { radius: 2.0 },
         Effect::Bevel {

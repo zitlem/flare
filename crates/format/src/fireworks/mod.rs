@@ -743,6 +743,7 @@ impl<'a> Import<'a> {
                             dy,
                             blur,
                             color,
+                            spread: 0.0,
                         }
                     } else {
                         // The same offset, cast inward by what surrounds the shape.
@@ -763,6 +764,7 @@ impl<'a> Import<'a> {
                 Some("Glow") => effects.push(Effect::Glow {
                     blur: (number("GlowWidth") + number("ShadowBlur")) / 3.0,
                     color,
+                    spread: 0.0,
                 }),
                 Some("Inner Bevel") => effects.push(Effect::Bevel {
                     width: number("BevelWidth"),

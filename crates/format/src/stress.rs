@@ -34,6 +34,7 @@ fn rich() -> Document {
                 dy: 2.0,
                 blur: 2.0,
                 color: Color([0, 0, 0, 90]),
+                spread: 0.0,
             },
             Effect::InnerShadow {
                 dx: 1.0,

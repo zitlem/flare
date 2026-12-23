@@ -388,8 +388,9 @@ impl Svg<'_> {
                 dy,
                 blur,
                 color,
+                ..
             } => drop(dx, dy, blur, color),
-            Effect::Glow { blur, color } => drop(0.0, 0.0, blur, color),
+            Effect::Glow { blur, color, .. } => drop(0.0, 0.0, blur, color),
             Effect::Blur { radius } => {
                 format!("<feGaussianBlur stdDeviation=\"{}\"/>", n(radius.abs()))
             }
@@ -838,6 +839,7 @@ pub fn css(node: &Node) -> String {
                 dy,
                 blur,
                 color,
+                ..
             } => Some(format!(
                 "{}px {}px {}px {}",
                 n(dx),
@@ -845,7 +847,7 @@ pub fn css(node: &Node) -> String {
                 n(blur.abs() * 2.0),
                 css_color(color)
             )),
-            Effect::Glow { blur, color } => Some(format!(
+            Effect::Glow { blur, color, .. } => Some(format!(
                 "0 0 {}px {}",
                 n(blur.abs() * 2.0),
                 css_color(color)

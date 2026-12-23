@@ -25,7 +25,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Paint:** solid fills and strokes; linear, radial, ellipse, rectangle, cone, contour, satin,
   starburst, bars, folds, ripples, waves and pinch gradients, with handles on the canvas; opacity, eyedropper, swatches, dashes,
   caps, joins, arrowheads, blend modes, live shadow, glow, blur, color adjust, bevels, emboss, solid shadow, levels, curves,
-  hue and saturation, color fill, sharpen, noise and motion, radial and zoom blur, saved styles.
+  hue and saturation, color fill, sharpen, noise and motion, radial and zoom blur, and the
+  layer styles stroke, gradient and pattern overlay, satin and spread; curves are drawn by dragging, saved styles.
 - **Build up:** union, subtract, intersect and exclude that stay editable, masks, symbols, pages
   with a shared master page, outline stroke, soft brush edges, convert to path, text on a path, pattern fills,
   bevel, and masks you paint on any object.
