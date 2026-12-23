@@ -2,8 +2,10 @@
 //! slices as areas to click.
 
 use crate::{Error, Pixels};
-use flare_model::{Document, Slice};
+use flare_model::kurbo::Rect;
+use flare_model::{Color, Content, Document, Link, Node, NodeId, Shown, Slice};
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 /// One file to write: its name and contents.
 pub type File = (String, Vec<u8>);
@@ -61,7 +63,7 @@ pub(crate) fn area_link(
     title: &str,
     alt: &str,
     opens: &str,
-    area: flare_model::kurbo::Rect,
+    area: Rect,
     (w, h): (f64, f64),
 ) -> String {
     let mut extra = String::new();
@@ -78,6 +80,99 @@ pub(crate) fn area_link(
         area.width() / w * 100.0,
         area.height() / h * 100.0,
     )
+}
+
+/// The buttons of the current page: number, place on the canvas and link.
+fn buttons(document: &Document) -> Vec<(NodeId, Rect, Link)> {
+    fn walk(nodes: &[Arc<Node>], document: &Document, out: &mut Vec<(NodeId, Rect, Link)>) {
+        for node in nodes.iter().filter(|n| n.visible) {
+            if let (Some(link), Content::Instance { symbol, .. }) = (&node.button, &node.content) {
+                // Room for every state.
+                let to_world = document.world_transform(node.id);
+                let area = (0..3)
+                    .filter_map(|i| document.symbol_state(*symbol, i))
+                    .flatten()
+                    .filter_map(|n| n.bounds(to_world))
+                    .reduce(|a, b| a.union(b));
+                if let Some(area) = area {
+                    let area = area.inflate(4.0, 4.0).intersect(document.canvas()).expand();
+                    if area.width() >= 1.0 && area.height() >= 1.0 {
+                        out.push((node.id, area, link.clone()));
+                    }
+                }
+                continue;
+            }
+            walk(node.children(), document, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&document.layers, document, &mut out);
+    out.truncate(200);
+    out
+}
+
+/// A drawing of just one state of one button, cut to its place.
+fn button_picture(page: &Document, id: NodeId, state: usize, area: Rect) -> Option<Document> {
+    let mut node = page.node(id)?.clone();
+    let Content::Instance { symbol, shown } = &mut node.content else {
+        return None;
+    };
+    *shown = Shown(Arc::new(page.symbol_state(*symbol, state)?));
+    node.transform = page.world_transform(id);
+    let mut alone = page.clone();
+    alone.background = Color::CLEAR;
+    alone.set_master(false);
+    let layer = Node::new(u64::MAX, "Button", Content::layer(vec![Arc::new(node)]));
+    alone.layers = vec![Arc::new(layer)];
+    Some(crate::cropped(&alone, area))
+}
+
+fn rollover_html(
+    to: Option<&str>,
+    title: &str,
+    opens: &str,
+    area: Rect,
+    (w, h): (f64, f64),
+    pictures: &[(&str, String)],
+) -> String {
+    let style = format!(
+        "left:{:.3}%;top:{:.3}%;width:{:.3}%;height:{:.3}%",
+        area.x0 / w * 100.0,
+        area.y0 / h * 100.0,
+        area.width() / w * 100.0,
+        area.height() / h * 100.0,
+    );
+    let mut inside = String::new();
+    // Up goes last, so that the style sheet can reach it from the one before.
+    for wanted in ["over", "down", "up"] {
+        if let Some((class, name)) = pictures.iter().find(|p| p.0 == wanted) {
+            let alt = if *class == "up" {
+                escape(title)
+            } else {
+                String::new()
+            };
+            let _ = write!(
+                inside,
+                "<img class=\"{class}\" src=\"{}\" alt=\"{alt}\">",
+                escape(name)
+            );
+        }
+    }
+    let mut extra = String::new();
+    if !opens.is_empty() {
+        let _ = write!(extra, " target=\"{}\" rel=\"noopener\"", escape(opens));
+    }
+    match to {
+        Some(to) => format!(
+            "<a class=\"roll\" href=\"{}\" title=\"{}\"{extra} style=\"{style}\">{inside}</a>\n",
+            escape(to),
+            escape(title)
+        ),
+        None => format!(
+            "<span class=\"roll\" tabindex=\"0\" title=\"{}\" style=\"{style}\">{inside}</span>\n",
+            escape(title)
+        ),
+    }
 }
 
 /// The pages that become files: number, name and file name without ending. Symbols and the
@@ -116,10 +211,21 @@ pub fn prototype(
     for (index, name, file) in &pages {
         let mut page = document.clone();
         page.go_to_page(*index);
+        // Buttons are drawn apart, so the page's picture leaves them out.
+        let buttons = buttons(&page);
+        let without = |mut page: Document| {
+            for (id, ..) in &buttons {
+                page.update(*id, |n| n.visible = false);
+            }
+            page
+        };
+        // With rollovers the states are not an animation but the pictures to roll over to.
+        let rollover = page.slices.iter().any(|s| s.over.is_some());
+        let states = if rollover { 1 } else { page.state_count() };
         let mut frames = Vec::new();
-        for state in 0..page.state_count() {
+        for state in 0..states {
             page.go_to_state(state);
-            frames.push((picture(&page)?, page.delay));
+            frames.push((picture(&without(page.clone()))?, page.delay));
         }
         let (bytes, ending) = match frames.as_slice() {
             [(only, _)] => (crate::png(only)?, "png"),
@@ -134,13 +240,19 @@ pub fn prototype(
              <title>{}</title>\n<style>\nbody {{ margin: 0; display: flex; justify-content: center; }}\n\
              .page {{ position: relative; width: {w}px; max-width: 100%; }}\n\
              .page img {{ display: block; width: 100%; }}\n\
-             .page a {{ position: absolute; }}\n</style>\n</head>\n<body>\n<div class=\"page\">\n\
+             .page a, .page .roll {{ position: absolute; }}\n\
+             .page .roll img {{ position: absolute; left: 0; top: 0; height: 100%; }}\n\
+             .page .roll .over, .page .roll .down {{ visibility: hidden; }}\n\
+             .page .roll:hover .over, .page .roll:focus .over {{ visibility: visible; }}\n\
+             .page .roll:hover .up:not(:only-child), .page .roll:active .over ~ .up {{ visibility: hidden; }}\n\
+             .page .roll:active .down {{ visibility: visible; }}\n</style>\n</head>\n<body>\n<div class=\"page\">\n\
              <img src=\"{}\" alt=\"{}\">\n",
             escape(name),
             escape(&image),
             escape(name),
         );
         for Slice {
+            over,
             area,
             link,
             alt,
@@ -148,9 +260,67 @@ pub fn prototype(
             ..
         } in &page.slices
         {
-            if let Some(to) = target(link, &pages) {
+            if over.is_none()
+                && let Some(to) = target(link, &pages)
+            {
                 let _ = writeln!(html, "{}", area_link(&to, name, alt, opens, *area, (w, h)));
             }
+        }
+        page.go_to_state(0);
+        let mut rolls = 0;
+        // Buttons: a picture for each state, swapped by the style sheet alone.
+        for (id, area, link) in &buttons {
+            rolls += 1;
+            let mut names = Vec::new();
+            for (state, class) in ["up", "over", "down"].into_iter().enumerate() {
+                let Some(drawn) = button_picture(&page, *id, state, *area) else {
+                    continue;
+                };
+                let name = format!("{file}-button{rolls}-{class}.png");
+                files.push((name.clone(), crate::png(&picture(&drawn)?)?));
+                names.push((class, name));
+            }
+            let to = target(&link.link, &pages);
+            let title = if link.alt.is_empty() {
+                "Button"
+            } else {
+                &link.alt
+            };
+            html.push_str(&rollover_html(
+                to.as_deref(),
+                title,
+                &link.target,
+                *area,
+                (w, h),
+                &names,
+            ));
+        }
+        // Slice rollovers: another state's picture of the same part of the page.
+        for slice in page.slices.clone() {
+            let Some(over) = slice.over.map(|v| v as usize) else {
+                continue;
+            };
+            if over >= page.state_count() {
+                continue;
+            }
+            rolls += 1;
+            let mut other = page.clone();
+            other.go_to_state(over);
+            let area = slice.area.intersect(page.canvas());
+            let name = format!("{file}-roll{rolls}.png");
+            files.push((
+                name.clone(),
+                crate::png(&picture(&crate::cropped(&without(other), area))?)?,
+            ));
+            let to = target(&slice.link, &pages);
+            html.push_str(&rollover_html(
+                to.as_deref(),
+                &slice.alt,
+                &slice.target,
+                area,
+                (w, h),
+                &[("over", name)],
+            ));
         }
         html.push_str("</div>\n</body>\n</html>\n");
         files.push((format!("{file}.html"), html.into_bytes()));
@@ -183,6 +353,7 @@ mod tests {
                 hotspot: false,
                 alt: String::new(),
                 target: String::new(),
+                over: None,
             });
         }
         let blank = |d: &Document| {

@@ -84,6 +84,7 @@ export type Selection = {
   sides: number | null;
   points: number | null;
   inner: number | null;
+  button: { link: string; alt: string; target: string } | null;
   auto: [string, [number, number, number, number]] | null;
   painted: boolean;
   fill: Paint | null;
@@ -123,6 +124,7 @@ export type SliceRow = {
   alt: string;
   target: string;
   hotspot: boolean;
+  over: number | null;
   optimize: Optimize | null;
 };
 

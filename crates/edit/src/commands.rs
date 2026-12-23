@@ -115,6 +115,18 @@ pub enum Command {
         alt: Option<String>,
         target: Option<String>,
         hotspot: Option<bool>,
+        /// The state shown under the pointer; a negative number takes the rollover away.
+        over: Option<i64>,
+    },
+    /// Turns the selection into a button symbol with Up, Over and Down states.
+    MakeButton {
+        name: String,
+    },
+    /// Where the selected button leads.
+    SetButton {
+        link: Option<String>,
+        alt: Option<String>,
+        target: Option<String>,
     },
     DeleteSlice {
         index: usize,
@@ -577,6 +589,7 @@ impl Session {
                     hotspot: false,
                     alt: String::new(),
                     target: String::new(),
+                    over: None,
                 });
                 true
             }),
@@ -594,6 +607,7 @@ impl Session {
                 alt,
                 target,
                 hotspot,
+                over,
             } => self.edit("Link slice", |s| {
                 let Some(slice) = s.document.slices.get_mut(index) else {
                     return false;
@@ -604,6 +618,9 @@ impl Session {
                 slice.alt = alt.map_or(before.alt.clone(), tidy);
                 slice.target = target.map_or(before.target.clone(), tidy);
                 slice.hotspot = hotspot.unwrap_or(slice.hotspot);
+                if let Some(v) = over {
+                    slice.over = u32::try_from(v).ok().filter(|&v| v < 200);
+                }
                 *slice != before
             }),
             Command::SliceSelection { hotspot } => {
@@ -626,6 +643,7 @@ impl Session {
                         hotspot,
                         alt: String::new(),
                         target: String::new(),
+                        over: None,
                     });
                     true
                 });
@@ -947,6 +965,35 @@ impl Session {
                 let only = selection_only.then(|| self.selection.clone());
                 self.edit("Replace", |s| {
                     s.document.replace_all(&search, only.as_deref()) > 0
+                });
+            }
+            Command::MakeButton { name } => {
+                let name = if name.trim().is_empty() {
+                    "Button"
+                } else {
+                    name.trim()
+                };
+                self.make_symbol(name);
+                let [id] = self.selection[..] else {
+                    return;
+                };
+                if let Some(Content::Instance { symbol, .. }) =
+                    self.document.node(id).map(|n| &n.content)
+                {
+                    let symbol = *symbol;
+                    self.document.add_button_states(symbol);
+                    self.document
+                        .update(id, |n| n.button = Some(Default::default()));
+                }
+            }
+            Command::SetButton { link, alt, target } => {
+                self.change_selected("Button link", |n| {
+                    if let Some(button) = &mut n.button {
+                        let tidy = |v: &String| v.trim().chars().take(2000).collect::<String>();
+                        button.link = link.as_ref().map_or_else(|| button.link.clone(), tidy);
+                        button.alt = alt.as_ref().map_or_else(|| button.alt.clone(), tidy);
+                        button.target = target.as_ref().map_or_else(|| button.target.clone(), tidy);
+                    }
                 });
             }
             Command::SetBlend { blend } => self.change_selected("Blend mode", |n| n.blend = blend),

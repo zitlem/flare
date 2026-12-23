@@ -76,6 +76,7 @@ const MODIFY: &[Line] = &[
     Some(("add-slice", "Add Slice from Selection", "CmdOrCtrl+Shift+J")),
     Some(("make-symbol", "Make Symbol…", "")),
     Some(("place-symbol", "Place Symbol…", "")),
+    Some(("make-button", "Make Button…", "")),
     Some(("add-mask", "Add Bitmap Mask", "")),
     Some(("new-bitmap", "New Bitmap", "")),
     Some(("flatten-bitmap", "Flatten Selection to Bitmap", "")),

@@ -371,6 +371,7 @@ mod tests {
                 hotspot: false,
                 alt: String::new(),
                 target: String::new(),
+                over: None,
             });
         }
         d

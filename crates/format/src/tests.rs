@@ -288,3 +288,44 @@ fn paint_over_a_picture_is_saved() {
     let paint = back.document.node(id).unwrap().paint.clone().unwrap();
     assert_eq!(paint.pixels.get(1, 1), [0, 9, 0, 255]);
 }
+
+#[test]
+fn a_button_becomes_a_rollover_in_html() {
+    use flare_edit::{Command, Modifiers, Session, Tool};
+    use flare_model::kurbo::Point;
+    let mut s = Session::new(Document::new(60.0, 40.0));
+    s.set_tool(Tool::Rect);
+    let mods = Modifiers::default();
+    s.pointer_down(Point::new(10.0, 10.0), mods, 1.0);
+    s.pointer_move(Point::new(40.0, 30.0), mods, 1.0);
+    s.pointer_up(Point::new(40.0, 30.0), mods, 1.0);
+    s.run(Command::MakeButton { name: "Go".into() });
+    s.run(Command::SetButton {
+        link: Some("https://example.com".into()),
+        alt: None,
+        target: Some("_blank".into()),
+    });
+    let mut drawn = 0;
+    let files = crate::prototype(s.document(), |page| {
+        drawn += 1;
+        Ok(Pixels {
+            width: page.width as u32,
+            height: page.height as u32,
+            rgba: vec![0; (page.width * page.height) as usize * 4],
+        })
+    })
+    .unwrap();
+    let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect();
+    for name in [
+        "index.html",
+        "index-button1-up.png",
+        "index-button1-over.png",
+        "index-button1-down.png",
+    ] {
+        assert!(names.contains(&name), "{name} in {names:?}");
+    }
+    let html = files.iter().find(|f| f.0 == "index.html").unwrap();
+    let html = String::from_utf8(html.1.clone()).unwrap();
+    assert!(html.contains("class=\"roll\" href=\"https://example.com\""));
+    assert!(html.contains("target=\"_blank\""));
+}

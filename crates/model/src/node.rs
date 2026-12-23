@@ -64,6 +64,18 @@ pub struct TextOptions {
     pub smoothing: Smoothing,
 }
 
+/// Where something clicked leads.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Link {
+    /// A page name or an address.
+    pub link: String,
+    /// Words for those who cannot see it.
+    pub alt: String,
+    /// Where it opens.
+    pub target: String,
+}
+
 /// Text that can always be retyped.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TextSpec {
@@ -233,6 +245,9 @@ pub struct Node {
     /// Parts hidden by painting.
     #[serde(default)]
     pub mask: Option<crate::Mask>,
+    /// Set on an instance that is a button: where it leads.
+    #[serde(default)]
+    pub button: Option<Link>,
     /// Paint over a placed picture.
     #[serde(default)]
     pub paint: Option<crate::PaintLayer>,
@@ -258,6 +273,7 @@ impl Node {
             clip: false,
             mask: None,
             paint: None,
+            button: None,
             style_id: None,
             content,
         }

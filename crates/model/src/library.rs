@@ -75,16 +75,57 @@ fn any(node: &Node, wanted: &dyn Fn(&Node) -> bool) -> bool {
     wanted(node) || node.children().iter().any(|c| any(c, wanted))
 }
 
+/// The layers of state `index`, where the one being worked on is kept apart from the others.
+fn pick<'a>(
+    layers: &'a [Arc<Node>],
+    states: &'a [crate::Frame],
+    current: usize,
+    index: usize,
+) -> Option<&'a [Arc<Node>]> {
+    if index == current {
+        return Some(layers);
+    }
+    let at = index - usize::from(index > current);
+    states.get(at).map(|f| f.layers.as_slice())
+}
+
 impl Document {
-    /// The layers of a symbol, from whichever page holds it.
-    fn symbol_layers(&self, symbol: u32) -> Option<&[Arc<Node>]> {
+    /// The layers of one state of a symbol, as they are stored.
+    fn symbol_layers_at(&self, symbol: u32, index: usize) -> Option<&[Arc<Node>]> {
         if self.symbol == Some(symbol) {
-            return Some(&self.layers);
+            return pick(&self.layers, &self.states, self.state_index(), index);
         }
-        self.others
-            .iter()
-            .find(|p| p.symbol == Some(symbol))
-            .map(|p| p.layers.as_slice())
+        let page = self.others.iter().find(|p| p.symbol == Some(symbol))?;
+        let current = page.state.min(page.states.len());
+        pick(&page.layers, &page.states, current, index)
+    }
+
+    /// An instance shows its symbol's first state.
+    fn symbol_layers(&self, symbol: u32) -> Option<&[Arc<Node>]> {
+        self.symbol_layers_at(symbol, 0)
+    }
+
+    /// What one state of a symbol shows, with the instances inside it filled in. `None` if it
+    /// has no such state.
+    pub fn symbol_state(&self, symbol: u32, index: usize) -> Option<Vec<Arc<Node>>> {
+        let mut layers = self.symbol_layers_at(symbol, index)?.to_vec();
+        self.fill(&mut layers, 1);
+        Some(layers)
+    }
+
+    /// Gives a symbol its button states, Over and Down, as copies of its first.
+    pub fn add_button_states(&mut self, symbol: u32) {
+        let Some(at) = self.others.iter().position(|p| p.symbol == Some(symbol)) else {
+            return;
+        };
+        let first = self.others[at].layers.clone();
+        while self.others[at].states.len() < 2 {
+            let copy = first.iter().map(|l| Arc::new(self.duplicate(l))).collect();
+            self.others[at].states.push(crate::Frame {
+                layers: copy,
+                delay: crate::states::default_delay(),
+            });
+        }
     }
 
     /// Numbers and names of the symbols, in page order.

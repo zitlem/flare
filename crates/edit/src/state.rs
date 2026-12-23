@@ -23,6 +23,8 @@ pub struct SelectionInfo {
     pub sides: Option<u32>,
     pub points: Option<u32>,
     pub inner: Option<f64>,
+    /// Set for a button.
+    pub button: Option<flare_model::Link>,
     /// An Auto Shape's kind and settings.
     pub auto: Option<(flare_model::AutoShape, [f64; 4])>,
     pub painted: bool,
@@ -54,6 +56,8 @@ pub struct SliceRow {
     pub alt: String,
     /// Where the link opens.
     pub target: String,
+    /// The state shown under the pointer.
+    pub over: Option<u32>,
     /// Clicked only, not cut.
     pub hotspot: bool,
     /// Its own export settings.
@@ -252,6 +256,7 @@ impl Session {
                 Some(Geometry::Auto { shape, p, .. }) => Some((*shape, shape.usable(*p))),
                 _ => None,
             },
+            button: node.button.clone(),
             painted: style.is_some(),
             fill: style.and_then(|s| s.fill.clone()),
             stroke: stroke.map(|s| s.paint.clone()),
@@ -416,6 +421,7 @@ impl Session {
                     link: s.link.clone(),
                     alt: s.alt.clone(),
                     target: s.target.clone(),
+                    over: s.over,
                     hotspot: s.hotspot,
                     optimize: s.optimize.clone(),
                 })

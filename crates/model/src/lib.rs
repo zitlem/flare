@@ -32,7 +32,9 @@ pub use gradient::GradientShape;
 pub use kurbo;
 pub use library::{SavedStyle, Shown};
 pub use mask::{Mask, PaintLayer};
-pub use node::{Content, ImageSpec, Node, Smoothing, TextAlign, TextOptions, TextSpec, Vertical};
+pub use node::{
+    Content, ImageSpec, Link, Node, Smoothing, TextAlign, TextOptions, TextSpec, Vertical,
+};
 pub use optimize::{Optimize, Transparency};
 pub use pages::Page;
 pub use raster::{Raster, TILE};
@@ -87,6 +89,9 @@ pub struct Slice {
     /// Where the link opens, such as "_blank".
     #[serde(default)]
     pub target: String,
+    /// The state whose picture shows while the pointer is over it (a rollover), from 0.
+    #[serde(default)]
+    pub over: Option<u32>,
 }
 
 /// The bytes of a placed picture, exactly as they were imported.

@@ -869,6 +869,7 @@ fn a_hotspot_takes_the_selection_and_keeps_its_link() {
     s.pointer_up(Point::new(40.0, 30.0), Modifiers::default(), 1.0);
     s.run(Command::SliceSelection { hotspot: true });
     s.run(Command::LinkSlice {
+        over: None,
         index: 0,
         link: Some(" https://example.com ".into()),
         alt: Some("Home".into()),

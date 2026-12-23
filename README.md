@@ -42,6 +42,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   selection to a bitmap, nine-slice scaling of placed pictures. Selections, painting, filling
   and erasing also work on placed pictures: paint goes on a layer over the picture and erasing
   hides with a mask, so the picture itself is never changed. Oval marquee and polygon lasso.
+- **Buttons and behaviors:** button symbols with Up, Over and Down states and a link, and
+  rollovers on slices; HTML export swaps them with a style sheet, without scripts.
 - **Find and check:** Find and Replace over words, fonts, colors and links, on every page or
   in the selection; spell checking with the macOS checker and its dictionaries.
 - **Edit paths:** knife, join, reshape, skew, distort; distances to neighbours show while

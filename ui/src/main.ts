@@ -301,6 +301,11 @@ async function makeSymbol() {
   if (answer) run({ cmd: "makeSymbol", name: answer.name });
 }
 
+async function makeButton() {
+  const answer = await ask("Make button", [{ key: "name", label: "Name", value: "Button", type: "text" }], "Make");
+  if (answer) await run({ cmd: "makeButton", name: answer.name });
+}
+
 async function toolKeys() {
   const chosen = savedKeys();
   const answer = await ask(
@@ -848,6 +853,7 @@ const commands: Record<string, () => void> = {
   "add-slice": command({ cmd: "sliceSelection", hotspot: false }),
   find: () => findPanel(run, (message) => (status.textContent = message)),
   spelling: () => void checkSpelling().catch(report),
+  "make-button": () => void makeButton().catch(report),
   "export-table": () => void exportWebSlices("table").catch(report),
   "export-sprites": () => void exportWebSlices("sprites").catch(report),
   "export-html": () => void exportHtml().catch(report),

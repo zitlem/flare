@@ -146,6 +146,7 @@ export function properties(
     );
   }
   if (s?.auto) out.push(autoSection(s.auto, run));
+  if (s?.button) out.push(buttonSection(s.button, state.pages, run));
   if (state.tool === "reshape") out.push(reshapeOptions(state, run));
   if (!s) {
     out.push(
@@ -337,6 +338,27 @@ function textSection(text: TextSpec, run: Run, fonts: string[]) {
         return b;
       }),
     ),
+  );
+}
+
+/** Where the selected button leads. Its Up, Over and Down looks are the symbol's three states. */
+function buttonSection(button: { link: string; alt: string; target: string }, pages: string[], run: Run): HTMLElement {
+  const text = (key: "link" | "alt" | "target", placeholder: string) => {
+    const input = h("input", { type: "text", value: button[key], placeholder });
+    input.addEventListener("change", () => run({ cmd: "setButton", [key]: input.value }));
+    return input;
+  };
+  const link = text("link", "Link: page name or https://…");
+  link.setAttribute("list", "button-pages");
+  return h(
+    "section",
+    {},
+    h("h3", {}, "Button"),
+    link,
+    text("alt", "Alternate text"),
+    text("target", "Target, e.g. _blank"),
+    h("datalist", { id: "button-pages" }, ...pages.map((p) => h("option", { value: p.replace(/^◇ | ★$/g, "") }))),
+    h("p", { className: "hint" }, "Double-click the button to edit its states: 1 Up, 2 Over, 3 Down."),
   );
 }
 
@@ -560,7 +582,7 @@ function nineSlice(nine: [number, number, number, number], run: Run): HTMLElemen
 function sliceList(state: State, run: Run): HTMLElement {
   const box = h("section", {}, h("h3", {}, "Slices"));
   if (!state.slices.length) box.append(h("span", {}, "Drag on the canvas to make one."));
-  state.slices.forEach(({ name, width, height, link, alt, target: opens, hotspot }, index) => {
+  state.slices.forEach(({ name, width, height, link, alt, target: opens, hotspot, over }, index) => {
     const field = h("input", { type: "text", value: name, size: 10 });
     field.addEventListener("change", () => run({ cmd: "renameSlice", index, name: field.value.trim() }));
     box.append(row(field, h("span", {}, `${width}×${height}`), button("×", "Delete", () => run({ cmd: "deleteSlice", index }))));
@@ -575,7 +597,13 @@ function sliceList(state: State, run: Run): HTMLElement {
     box.append(
       row(to),
       row(text(alt, "Alternate text", "alt"), text(opens, "Target, e.g. _blank", "target")),
-      row(check("Hotspot (no cut)", hotspot, (value) => run({ cmd: "linkSlice", index, hotspot: value }))),
+      row(
+        check("Hotspot (no cut)", hotspot, (value) => run({ cmd: "linkSlice", index, hotspot: value })),
+        number("Rollover state", (over ?? -1) + 1, (v) => run({ cmd: "linkSlice", index, over: v >= 1 ? Math.round(v) - 1 : -1 }), {
+          min: "0",
+          title: "The state shown under the pointer in HTML export; 0 for none",
+        }),
+      ),
     );
   });
   const names = state.pages.map((p) => h("option", { value: p.replace(/^◇ | ★$/g, "") }));

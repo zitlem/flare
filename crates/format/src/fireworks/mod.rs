@@ -323,6 +323,7 @@ impl<'a> Import<'a> {
                     hotspot,
                     alt: String::new(),
                     target: String::new(),
+                    over: None,
                 });
                 self.warn("links of hotspots and slices (set them again)");
             }
