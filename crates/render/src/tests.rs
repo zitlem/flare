@@ -688,3 +688,32 @@ fn shaped_gradients_follow_their_shape() {
         shade(shape, 10, 30);
     }
 }
+
+#[test]
+fn kept_effect_results_follow_every_change() {
+    let mut d = Document::new(60.0, 60.0);
+    add(&mut d, red_box(20.0, 20.0), 20.0, 20.0);
+    let id = d.layers[0].children()[0].id;
+    let with = |d: &mut Document, effect: Effect| d.update(id, |n| n.effects = vec![effect]);
+    let picture = |r: &mut Renderer, d: &Document| r.export(d, &mut NoText, 1.0, None).unwrap().2;
+    // Whatever one renderer has kept, it draws what a new one draws.
+    let mut used = Renderer::new();
+    let streak = |distance| Effect::MotionBlur {
+        distance,
+        angle: 0.0,
+    };
+    let mut seen = Vec::new();
+    for distance in [4.0, 4.0, 12.0, 4.0] {
+        with(&mut d, streak(distance));
+        let drawn = picture(&mut used, &d);
+        assert_eq!(drawn, picture(&mut Renderer::new(), &d));
+        seen.push(drawn);
+    }
+    assert_eq!(seen[0], seen[3]);
+    assert_ne!(seen[0], seen[2]);
+    // The same effect on an object that changed.
+    d.update(id, |n| n.content = red_box(10.0, 20.0));
+    let narrower = picture(&mut used, &d);
+    assert_eq!(narrower, picture(&mut Renderer::new(), &d));
+    assert_ne!(narrower, seen[0]);
+}

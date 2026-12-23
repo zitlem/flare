@@ -105,6 +105,7 @@ pub struct Renderer {
     pictures: Pictures,
     /// Bitmap objects ready to paint, by node, with the version each was made from.
     bitmaps: Bitmaps,
+    effects: Effects,
 }
 
 impl Default for Renderer {
@@ -586,6 +587,50 @@ type Pictures = HashMap<(usize, Vec<u64>), Arc<Pixmap>>;
 
 type Bitmaps = HashMap<u64, ((u64, Vec<u64>), Arc<Pixmap>)>;
 
+/// The most bytes of object pictures kept so that their effects are not worked out again.
+const MOST_KEPT: usize = 64 << 20;
+
+/// What the effects of one object were last worked out from, and what came of it.
+struct Effected {
+    /// The object alone, before its effects.
+    from: Vec<u8>,
+    size: (u16, u16),
+    effects: Vec<Effect>,
+    scale: f64,
+    middle: Point,
+    ready: Arc<Pixmap>,
+}
+
+/// Results of effects that are worked out on pixels, by node. Looking one up compares all that
+/// it was made from, so it can never be stale.
+#[derive(Default)]
+struct Effects {
+    found: HashMap<NodeId, Effected>,
+    bytes: usize,
+}
+
+impl Effects {
+    fn keep(&mut self, id: NodeId, entry: Effected) {
+        // The picture before and the one after.
+        let size = entry.from.len() * 2;
+        if size > MOST_KEPT / 4 {
+            return;
+        }
+        if self.bytes + size > MOST_KEPT {
+            self.clear();
+        }
+        self.bytes += size;
+        if let Some(old) = self.found.insert(id, entry) {
+            self.bytes -= old.from.len() * 2;
+        }
+    }
+
+    fn clear(&mut self) {
+        self.found.clear();
+        self.bytes = 0;
+    }
+}
+
 /// Straight RGBA made ready to paint.
 fn pixmap(width: u32, height: u32, rgba: &[u8], adjust: &[[f64; 3]]) -> Option<Arc<Pixmap>> {
     let width = u16::try_from(width).ok()?;
@@ -604,12 +649,54 @@ fn pixmap(width: u32, height: u32, rgba: &[u8], adjust: &[[f64; 3]]) -> Option<A
     Some(Arc::new(pixmap))
 }
 
+/// The picture of an object with its effects worked out on it. It depends on nothing else.
+fn with_effects(
+    alone: &Pixmap,
+    effects: &[Effect],
+    scale: f64,
+    middle: Point,
+) -> Option<Arc<Pixmap>> {
+    let mut canvas = filters::Canvas {
+        width: alone.width().into(),
+        height: alone.height().into(),
+        pixels: alone
+            .data()
+            .iter()
+            .map(|p| {
+                let a = f32::from(p.a);
+                if p.a == 0 {
+                    [0.0; 4]
+                } else {
+                    [
+                        (f32::from(p.r) / a).min(1.0),
+                        (f32::from(p.g) / a).min(1.0),
+                        (f32::from(p.b) / a).min(1.0),
+                        a / 255.0,
+                    ]
+                }
+            })
+            .collect(),
+    };
+    for effect in effects {
+        canvas.apply(effect, scale, middle);
+    }
+    // Rounds as `f32::round` does, without the call that costs in WebAssembly.
+    let byte = |v: f32| {
+        let v = (v * 255.0).clamp(0.0, 255.0);
+        let whole = v as u8;
+        whole + u8::from(v - f32::from(whole) >= 0.5)
+    };
+    let rgba: Vec<u8> = canvas.pixels.iter().flat_map(|p| p.map(byte)).collect();
+    pixmap(alone.width().into(), alone.height().into(), &rgba, &[])
+}
+
 /// Everything needed while walking the document.
 struct Walk<'a> {
     context: &'a mut RenderContext,
     resources: &'a mut Resources,
     pictures: &'a mut Pictures,
     bitmaps: &'a mut Bitmaps,
+    effects: &'a mut Effects,
     document: &'a Document,
     text: &'a mut dyn Outlines,
     /// The part on screen, in buffer pixels.
@@ -876,6 +963,7 @@ impl Walk<'_> {
             resources: self.resources,
             pictures: self.pictures,
             bitmaps: self.bitmaps,
+            effects: self.effects,
             document: self.document,
             text: self.text,
             screen: Rect::new(0.0, 0.0, width.into(), height.into()),
@@ -889,38 +977,32 @@ impl Walk<'_> {
         context.flush();
         let mut pixmap = Pixmap::new(width, height);
         context.render(&mut pixmap, self.resources);
-        let mut canvas = filters::Canvas {
-            width: width.into(),
-            height: height.into(),
-            pixels: pixmap
-                .data()
-                .iter()
-                .map(|p| {
-                    let a = f32::from(p.a);
-                    if p.a == 0 {
-                        [0.0; 4]
-                    } else {
-                        [
-                            (f32::from(p.r) / a).min(1.0),
-                            (f32::from(p.g) / a).min(1.0),
-                            (f32::from(p.b) / a).min(1.0),
-                            a / 255.0,
-                        ]
-                    }
-                })
-                .collect(),
-        };
         let middle = bounds.center() - area.origin().to_vec2();
-        for effect in &node.effects {
-            canvas.apply(effect, scale, middle);
-        }
-        let rgba: Vec<u8> = canvas
-            .pixels
-            .iter()
-            .flat_map(|p| p.map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8))
-            .collect();
-        let Some(ready) = crate::pixmap(width.into(), height.into(), &rgba, &[]) else {
-            return;
+        let from = pixmap.data_as_u8_slice();
+        let kept = self.effects.found.get(&node.id).filter(|k| {
+            k.size == (width, height)
+                && k.scale.to_bits() == scale.to_bits()
+                && k.middle == middle
+                && k.effects == node.effects
+                && k.from == from
+        });
+        let ready = match kept {
+            Some(kept) => kept.ready.clone(),
+            None => {
+                let Some(ready) = with_effects(&pixmap, &node.effects, scale, middle) else {
+                    return;
+                };
+                let entry = Effected {
+                    from: from.to_vec(),
+                    size: (width, height),
+                    effects: node.effects.clone(),
+                    scale,
+                    middle,
+                    ready: ready.clone(),
+                };
+                self.effects.keep(node.id, entry);
+                ready
+            }
         };
         let mut layered = node.clone();
         layered.effects.clear();
@@ -1218,6 +1300,7 @@ impl Renderer {
             pixmap: Pixmap::new(1, 1),
             pictures: HashMap::new(),
             bitmaps: HashMap::new(),
+            effects: Effects::default(),
         }
     }
 
@@ -1316,6 +1399,7 @@ impl Renderer {
                         resources: &mut self.resources,
                         pictures: &mut self.pictures,
                         bitmaps: &mut self.bitmaps,
+                        effects: &mut self.effects,
                         document,
                         text,
                         screen: shown,
@@ -1352,6 +1436,7 @@ impl Renderer {
             resources: &mut self.resources,
             pictures: &mut self.pictures,
             bitmaps: &mut self.bitmaps,
+            effects: &mut self.effects,
             document,
             text,
             screen: Rect::new(0.0, 0.0, width.into(), height.into()),
@@ -1413,6 +1498,7 @@ impl Renderer {
     pub fn forget_pictures(&mut self) {
         self.pictures.clear();
         self.bitmaps.clear();
+        self.effects.clear();
     }
 }
 
