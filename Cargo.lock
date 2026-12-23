@@ -986,6 +986,7 @@ dependencies = [
  "gif",
  "image",
  "png",
+ "roxmltree",
  "serde",
  "serde_json",
  "zip",

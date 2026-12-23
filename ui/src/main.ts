@@ -784,7 +784,7 @@ async function pasteFiles(files: File[]) {
 }
 
 function choosePattern() {
-  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp" });
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp,image/svg+xml" });
   input.onchange = async () => {
     const file = input.files?.[0];
     if (file) await call("add_pattern", [new Uint8Array(await file.arrayBuffer())]);
@@ -793,7 +793,7 @@ function choosePattern() {
 }
 
 function chooseImage() {
-  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true });
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp,image/svg+xml", multiple: true });
   input.onchange = () => void placeFiles(input.files ?? []);
   input.click();
 }

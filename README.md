@@ -45,6 +45,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   Canvas size anchors the drawing to any of nine places; Image size scales the whole drawing,
   line widths, type and effects included, and everything stays editable. Sizes show in pixels, inches,
   centimeters, millimeters, points or picas, at a resolution saved in the file.
+- **Import:** SVG files open, or are placed, as editable shapes, paths, text, gradients,
+  groups and pictures.
 - **Files:** `.fl.png` (a normal PNG that keeps the editable drawing), PNG, JPEG, WebP and GIF
   export at any scale, SVG export, copy as SVG or CSS, autosave and recovery, recent files, paste from other apps. A file dropped on the tabs opens;
   dropped on a drawing it is placed in it.

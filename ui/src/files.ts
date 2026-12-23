@@ -38,4 +38,4 @@ export const copyText = (text: string) => invoke("copy_text", { text });
 export const quit = () => invoke("quit");
 
 /** A file name without the endings Flare and Fireworks use. */
-export const baseName = (name: string) => name.replace(/\.(fl\.png|fw\.png|png|jpe?g|gif|webp)$/i, "");
+export const baseName = (name: string) => name.replace(/\.(fl\.png|fw\.png|png|jpe?g|gif|webp|svg)$/i, "");

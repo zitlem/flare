@@ -14,12 +14,14 @@ mod quantize;
 mod slices;
 #[cfg(test)]
 mod stress;
+mod svg_import;
 #[cfg(test)]
 mod tests;
 mod web;
 
 pub use export::{cropped, export, export_optimized, web_prototype, web_slices};
 pub use prototype::{File, prototype};
+pub use svg_import::{import_svg, is_svg};
 pub use web::{css, svg};
 
 use flare_model::{
@@ -500,6 +502,20 @@ fn flat(asset: ImageAsset, name: &str) -> Document {
 pub fn open(bytes: Vec<u8>, file_name: &str) -> Result<Opened, Error> {
     let mut warnings = Vec::new();
     let lower = file_name.to_lowercase();
+    if is_svg(&bytes) {
+        let (document, missing) = import_svg(&bytes)?;
+        if !missing.is_empty() {
+            warnings.push(format!(
+                "Imported from SVG. Not carried over, or only roughly: {}.",
+                missing.join("; ")
+            ));
+        }
+        return Ok(Opened {
+            document,
+            kind: Kind::Picture,
+            warnings,
+        });
+    }
     if let Some((_, data)) = chunks(&bytes).find(|c| c.0 == CHUNK) {
         match load(data) {
             Ok((document, preview)) => {

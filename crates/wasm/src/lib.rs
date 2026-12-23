@@ -194,6 +194,12 @@ impl Engine {
         let Some(session) = self.sessions.get_mut(&id) else {
             return Ok(());
         };
+        if flare_format::is_svg(&bytes) {
+            let (drawing, _) = flare_format::import_svg(&bytes).map_err(error)?;
+            place_drawing(session, &drawing, name);
+            measure(session, &mut self.text);
+            return Ok(());
+        }
         let asset = decode(bytes).map_err(error)?;
         let (w, h) = (f64::from(asset.width), f64::from(asset.height));
         let canvas = session.document().canvas();
@@ -513,6 +519,56 @@ impl Engine {
             None => Vec::new(),
         }
     }
+}
+
+/// Gives every picture in a node, and inside it, its number in another document.
+fn renumber(node: &mut Node, numbers: &HashMap<u32, u32>) {
+    if let Content::Image { image } = &mut node.content
+        && let Some(&new) = numbers.get(&image.image)
+    {
+        image.image = new;
+    }
+    if let Some(children) = node.children_mut() {
+        for child in children {
+            renumber(std::sync::Arc::make_mut(child), numbers);
+        }
+    }
+}
+
+/// Places another drawing's objects as one group in the middle of the canvas.
+fn place_drawing(session: &mut Session, drawing: &Document, name: &str) {
+    let middle = session.middle();
+    let document = session.document_mut();
+    let numbers: HashMap<u32, u32> = drawing
+        .images
+        .iter()
+        .map(|(&old, asset)| {
+            let new = document.images.keys().next_back().map_or(1, |k| k + 1);
+            document.images.insert(new, asset.clone());
+            (old, new)
+        })
+        .collect();
+    let mut children = Vec::new();
+    for node in drawing.layers.iter().flat_map(|l| l.children()) {
+        let mut copy = document.duplicate(node);
+        renumber(&mut copy, &numbers);
+        children.push(std::sync::Arc::new(copy));
+    }
+    if children.is_empty() {
+        return;
+    }
+    let mut group = document.new_node(
+        name,
+        Content::Group {
+            children,
+            layer: false,
+        },
+    );
+    group.transform = Affine::translate((
+        (middle.x - drawing.width / 2.0).round(),
+        (middle.y - drawing.height / 2.0).round(),
+    ));
+    session.place("Import SVG", vec![group]);
 }
 
 /// For each file, the length of its name, the name, the length of its contents and the
