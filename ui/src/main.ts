@@ -21,6 +21,7 @@ import { editText, type Editor, type TextRange } from "./text-editor";
 import { arrangePanels, setUpPanels } from "./panels";
 import { applyShortcuts, editShortcuts, menuItem } from "./shortcuts";
 import { artText, setUpLibrary } from "./library";
+import { keepSettings } from "./settings";
 import { customize, painting, stopPainting } from "./customize";
 import { DECOR, PAPERS, PPI, template, TEMPLATES } from "./templates";
 import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
@@ -1122,9 +1123,15 @@ function placeArt(svg: string, name: string, at?: { x: number; y: number }, scen
   const [x, y] = at ? inDocument({ clientX: at.x, clientY: at.y }, doc.view) : [NaN, NaN];
   setTool("select");
   const [cx, cy] = scene ? [doc.width / 2, doc.height / 2] : [x, y];
+  // A texture is a picture; everything else is shapes.
+  if (svg.startsWith("data:")) {
+    const bytes = Uint8Array.from(atob(svg.slice(svg.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+    return void call("place_image", [bytes, name]);
+  }
   void call("place_art", [new TextEncoder().encode(svg), name, cx, cy]).then(() => (scene ? run({ cmd: "arrange", to: "back" }) : undefined));
 }
 
+keepSettings();
 const addToLibrary = setUpLibrary(element("library"), stage, placeArt, () => {
   const state = current()?.state;
   return state ? { width: state.width, height: state.height } : undefined;
@@ -1138,9 +1145,9 @@ async function addSelectionToLibrary() {
   const answer = await ask(t("Add to Library"), [{ key: "name", label: t("Name"), value: doc.state?.selection?.name || t("Picture"), type: "text" }]);
   if (!answer) return;
   try {
-    addToLibrary(answer.name, svg);
+    await addToLibrary(answer.name, svg);
   } catch {
-    await choose(t("Library"), t("There is no room left. Remove some of your own pieces."), [t("OK")]);
+    await choose(t("Library"), t("Could not save"), [t("OK")]);
   }
 }
 

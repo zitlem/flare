@@ -1,11 +1,11 @@
 // The Library panel: clipart to tap or drag onto the drawing. Holding a piece that has
 // several views offers them.
 
-import { CATEGORIES, covering, keepArt, type Piece, pieces, savedArt } from "./clipart.ts";
+import { type Category, categoryName, covering, earlierPieces, type Piece, pieces } from "./clipart.ts";
 import { popup } from "./dialogs";
-import { download, downloaded, drawing } from "./store";
+import { catalog, download, drawing, files, keepPiece, MINE, removePiece } from "./store";
 import { h } from "./dom";
-import { t } from "./i18n.ts";
+import { language, t } from "./i18n.ts";
 
 /** `at` is where it was dropped in the window; without it, the middle of the view. */
 type Place = (svg: string, name: string, at?: { x: number; y: number }, scene?: boolean) => void;
@@ -14,12 +14,22 @@ type Place = (svg: string, name: string, at?: { x: number; y: number }, scene?: 
 const STARTER = import.meta.glob("./starter/*/*.svg", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 
 let PIECES: Piece[] = pieces(STARTER);
+/** The categories as the repository lists them; empty until something is downloaded. */
+let CATALOG: Category[] = [];
+/** The files of the person's own pieces. */
+let OWN: string[] = [];
 
 /** Takes in what has been downloaded. A source is a file's address or a stored key. */
 async function refresh() {
-  const files: Record<string, string> = { ...STARTER };
-  for (const key of await downloaded()) files[`./starter/${key}.svg`] = `store:${key}`;
-  PIECES = pieces(files);
+  const found = await files();
+  const art: Record<string, string> = { ...STARTER };
+  for (const path of found) {
+    if (path.startsWith(`${MINE}/`)) continue;
+    art[`./starter/${path.replace(/\.\w+$/, "")}.svg`] = `store:${path}`;
+  }
+  OWN = found.filter((path) => path.startsWith(`${MINE}/`));
+  CATALOG = await catalog();
+  PIECES = pieces(art, CATALOG.filter((c) => c.turned).map((c) => c.category));
 }
 
 /** How long a press must last to count as holding. */
@@ -28,12 +38,15 @@ const HOLD = 450;
 const read = async (source: string) =>
   source.startsWith("store:") ? drawing(source.slice(6)) : (await fetch(source)).text();
 
+const address = (stored: string) =>
+  stored.startsWith("data:") ? stored : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(stored)}`;
+
 /** Puts a drawing in a picture, once it is near enough to be seen. */
 function picture(source: string, alt: string): HTMLImageElement {
   const image = h("img", { alt, draggable: false });
   const load = async () => {
     image.src = source.startsWith("store:")
-      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await read(source))}`
+      ? address(await read(source))
       : source;
   };
   const watch = new IntersectionObserver((seen) => {
@@ -51,6 +64,8 @@ export async function artText(id: string): Promise<string> {
   return piece ? read(piece.views[0][1]) : "";
 }
 
+const ownName = (path: string) => path.slice(path.indexOf("/") + 1).replace(/\.\w+$/, "");
+
 export function setUpLibrary(
   list: HTMLElement,
   stage: HTMLElement,
@@ -58,7 +73,14 @@ export function setUpLibrary(
   canvas: () => { width: number; height: number } | undefined,
 ) {
   const search = h("input", { type: "text", placeholder: t("Search clipart") });
-  const all: [string, string][] = [["", t("All")], ["mine", t("Mine")], ...CATEGORIES.map(([id, name]) => [id, t(name)] as [string, string])];
+  /** The buttons: what the repository lists, and any folder it does not. */
+  const all = (): [string, string][] => {
+    const listed: [string, string][] = CATALOG.map((c) => [c.category, categoryName(c, language())]);
+    const others: [string, string][] = [...new Set(PIECES.map((p) => p.category))]
+      .filter((id) => !CATALOG.some((c) => c.category === id))
+      .map((id) => [id, t(id[0].toUpperCase() + id.slice(1))]);
+    return [["", t("All")], ["mine", t("Mine")], ...listed, ...others];
+  };
   let chosen = "";
   const chips = h("div", { className: "chips" });
   const choose = (id: string) => {
@@ -124,7 +146,7 @@ export function setUpLibrary(
   }
 
   function item(name: string, url: string, source: () => Promise<string>, more?: { piece?: Piece; remove?: () => void }) {
-    const scene = more?.piece?.category === "scenes";
+    const scene = CATALOG.some((c) => c.category === more?.piece?.category && c.scene);
     const button = h("button", { className: "art", title: name }, picture(url, name));
     const several = (more?.piece?.views.length ?? 0) > 1;
     button.classList.toggle("several", several);
@@ -166,7 +188,7 @@ export function setUpLibrary(
   function show() {
     // Only categories that have something in them.
     chips.replaceChildren(
-      ...all
+      ...all()
         .filter(([id]) => id === "" || id === "mine" || PIECES.some((p) => p.category === id))
         .map(([id, name]) => {
           const b = h("button", { textContent: name, onclick: () => choose(id) });
@@ -176,15 +198,11 @@ export function setUpLibrary(
     );
     const words = search.value.trim().toLowerCase();
     const matches = (name: string) => name.toLowerCase().includes(words);
-    const mine = savedArt();
-    const own = chosen === "" || chosen === "mine" ? mine.filter((art) => matches(art.name)) : [];
+    const own = chosen === "" || chosen === "mine" ? OWN.filter((path) => matches(ownName(path))) : [];
     grid.replaceChildren(
-      ...own.map((art) =>
-        item(art.name, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(art.svg)}`, () => Promise.resolve(art.svg), {
-          remove: () => {
-            keepArt(mine.filter((other) => other !== art));
-            show();
-          },
+      ...own.map((path) =>
+        item(ownName(path), `store:${path}`, () => read(`store:${path}`), {
+          remove: () => void removePiece(path).then(refresh).then(show),
         }),
       ),
       ...PIECES.filter((p) => (chosen === "" || chosen === p.category) && matches(t(p.name))).map((p) =>
@@ -193,13 +211,19 @@ export function setUpLibrary(
     );
   }
   show();
-  void refresh().then(() => {
+  // Pieces an earlier version kept inside the app become files.
+  const moveEarlier = async () => {
+    for (const piece of earlierPieces().reverse()) await keepPiece(piece.name, piece.svg);
+    localStorage.removeItem("flare.clipart");
+  };
+  void moveEarlier().then(refresh).then(() => {
     if (PIECES.length > Object.keys(STARTER).length) fetching.textContent = t("Update clipart");
     show();
   });
   /** Adds a piece of the person's own. */
-  return (name: string, svg: string) => {
-    keepArt([{ name, svg }, ...savedArt()]);
+  return async (name: string, svg: string) => {
+    await keepPiece(name, svg);
+    await refresh();
     show();
   };
 }

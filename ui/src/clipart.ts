@@ -1,28 +1,23 @@
 // Clipart names and views, and the pieces a person has saved. No page is needed, so tests
 // can run it.
 
-export const CATEGORIES: [folder: string, name: string][] = [
-  ["people", "People"],
-  ["work", "People at work"],
-  ["animals", "Animals"],
-  ["fantasy", "Dinosaurs and fantasy"],
-  ["nature", "Nature"],
-  ["seasons", "Seasons and weather"],
-  ["food", "Food and home"],
-  ["school", "School"],
-  ["sports", "Sports and hobbies"],
-  ["music", "Music"],
-  ["vehicles", "Vehicles"],
-  ["construction", "Construction"],
-  ["holidays", "Holidays"],
-  ["church", "Church"],
-  ["bible", "Bible stories"],
-  ["storybook", "Storybook"],
-  ["letters", "Letters and numbers"],
-  ["shapes", "Bubbles and shapes"],
-  ["frames", "Frames"],
-  ["scenes", "Scenes"],
-];
+/** What the repository says about a category. */
+export type Category = {
+  category: string;
+  name: Record<string, string>;
+  kind?: string;
+  /** Its pieces fill the canvas and go behind. */
+  scene?: boolean;
+  /** Its pieces are offered turned a little first. */
+  turned?: boolean;
+};
+
+/** The kinds of content this Flare can use. Others are left alone. */
+export const KINDS = ["clipart", "texture"];
+
+/** The category's name in `language`, or the nearest thing to one. */
+export const categoryName = (c: Category, language: string) =>
+  c.name?.[language] ?? c.name?.en ?? c.category[0].toUpperCase() + c.category.slice(1);
 
 /** A scene cut to the shape of a canvas and sized to cover it. */
 export function covering(svg: string, width: number, height: number): string {
@@ -60,7 +55,7 @@ export function lettering(id: string): { name: string; place: string } | null {
 }
 
 /** "art/people/princess--side.svg" is the side view of the princess, one of the people. */
-export function pieces(files: Record<string, string>): Piece[] {
+export function pieces(files: Record<string, string>, turned: string[] = []): Piece[] {
   const found = new Map<string, Piece>();
   for (const [path, url] of Object.entries(files)) {
     const [, category, file] = /([^/]+)\/([^/]+)\.svg$/.exec(path) ?? [];
@@ -75,7 +70,7 @@ export function pieces(files: Record<string, string>): Piece[] {
   }
   for (const piece of found.values()) {
     // A machine seen head-on is hard to make out, so it is offered turned a little first.
-    const order = ["vehicles", "construction"].includes(piece.category) || /saurus|ceratops|^sled$/.test(piece.id)
+    const order = turned.includes(piece.category) || /saurus|ceratops|^sled$/.test(piece.id)
       ? ["threequarter", "side", "front", "back"]
       : VIEWS;
     piece.views.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
@@ -98,16 +93,12 @@ export function fitted(svg: string, x: number, y: number, width: number, height:
 
 export type Saved = { name: string; svg: string };
 
-const STORE = "flare.clipart";
-
-export function savedArt(): Saved[] {
+/** Pieces an earlier version kept inside the app, to be moved into files. */
+export function earlierPieces(): Saved[] {
   try {
-    const list = JSON.parse(localStorage.getItem(STORE) ?? "[]") as Saved[];
-    return list.filter((s) => typeof s?.name === "string" && typeof s.svg === "string");
+    const list = JSON.parse(localStorage.getItem("flare.clipart") ?? "[]") as Saved[];
+    return list.filter((p) => typeof p?.name === "string" && typeof p.svg === "string");
   } catch {
     return [];
   }
 }
-
-/** Throws when there is no more room. */
-export const keepArt = (list: Saved[]) => localStorage.setItem(STORE, JSON.stringify(list));

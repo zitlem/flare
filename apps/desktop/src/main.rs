@@ -6,6 +6,7 @@
 
 mod files;
 mod fonts;
+mod home;
 mod menu;
 mod spelling;
 mod updates;
@@ -21,7 +22,16 @@ fn send<R: tauri::Runtime>(app: &impl tauri::Manager<R>, id: &str) {
 fn main() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_clipboard_manager::init());
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("settings")
+                .js_init_script(home::settings_script())
+                .build(),
+        )
+        .setup(|app| {
+            home::move_old(app.handle());
+            Ok(())
+        });
     #[cfg(feature = "updates")]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     let result = builder
@@ -45,6 +55,10 @@ fn main() {
             files::pick_folder,
             files::write_in_folder,
             files::quit,
+            home::data_list,
+            home::data_read,
+            home::data_write,
+            home::data_remove,
             menu::menu_shortcuts,
             menu::set_shortcuts,
             spelling::check_spelling,

@@ -84,7 +84,8 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Art:** File > New from Template starts a card, invitation, poster or flyer on Letter or A4. The
   Library panel holds clipart to click or drag onto the page, and keeps your own pieces; Download
   clipart fetches the full set from [Crayon Box](https://github.com/zitlem/crayon-box) once,
-  and it then works offline. Modify >
+  and it then works offline. Clipart, your own
+  pieces, settings, recent files and autosaves are kept in a `Flare` folder in your home folder. Modify >
   Picture to Shapes traces a picture into editable shapes with
   [VTracer](https://github.com/visioncortex/vtracer) (MIT or Apache-2.0).
 

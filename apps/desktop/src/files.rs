@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use tauri_plugin_clipboard_manager::ClipboardExt as _;
 use tauri_plugin_dialog::DialogExt as _;
 
@@ -59,7 +59,7 @@ fn chosen(path: &Path) -> Chosen {
 }
 
 /// Writes a whole file or leaves the old one: a temporary file is written, then renamed.
-fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
+pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     use std::io::Write as _;
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".flare-tmp");
@@ -74,7 +74,7 @@ fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
 }
 
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
-    let folder = app.path().app_data_dir().map_err(text)?;
+    let folder = crate::home::folder(app)?;
     std::fs::create_dir_all(folder.join("autosave")).map_err(text)?;
     Ok(folder)
 }
@@ -236,7 +236,7 @@ fn decode_header(value: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn header(request: &Request, name: &str) -> Option<String> {
+pub fn header(request: &Request, name: &str) -> Option<String> {
     request
         .headers()
         .get(name)

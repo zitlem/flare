@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { CATEGORIES, covering, fitted, lettering, pieces } from "../src/clipart.ts";
+import { categoryName, covering, fitted, lettering, pieces } from "../src/clipart.ts";
 import { DECOR, PAPERS, template, TEMPLATES } from "../src/templates.ts";
 
-const art = (name: string) => CATEGORIES.map(([folder]) => new URL(`../src/starter/${folder}/${name}.svg`, import.meta.url));
+const FOLDERS = ["animals", "holidays", "nature", "storybook"];
+const art = (name: string) => FOLDERS.map((folder) => new URL(`../src/starter/${folder}/${name}.svg`, import.meta.url));
 
 test("every template is a page of the paper's size, on every paper", () => {
   for (const [kind] of TEMPLATES) {
@@ -49,4 +50,11 @@ test("letters are called by themselves and keep the alphabet's order", () => {
   const names = ["russian_zhe", "russian_yo", "russian_ya", "russian_a", "english_b", "number_7"].map((id) => lettering(id)!);
   assert.deepEqual(names.sort((a, b) => a.place.localeCompare(b.place)).map((n) => n.name), ["B", "А", "Ё", "Ж", "Я", "7"]);
   assert.equal(lettering("oak_tree"), null);
+});
+
+test("a category is named in the person's language, or as nearly as it can be", () => {
+  const c = { category: "textures", name: { en: "Textures", ru: "Текстуры" } };
+  assert.equal(categoryName(c, "ru"), "Текстуры");
+  assert.equal(categoryName(c, "es"), "Textures");
+  assert.equal(categoryName({ category: "models", name: {} }, "en"), "Models");
 });

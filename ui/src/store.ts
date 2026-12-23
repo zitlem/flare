@@ -1,42 +1,69 @@
-// Downloaded clipart, kept on this computer so that it works without the internet. Each
-// drawing is a record of its own, read only when it is shown or placed.
+// Clipart kept as ordinary files in Flare/Clipart in the home folder: a folder for each
+// downloaded category, and "Mine" for the person's own pieces.
+
+import { invoke } from "@tauri-apps/api/core";
+import { type Category, KINDS } from "./clipart.ts";
 
 const HOME = "https://raw.githubusercontent.com/zitlem/crayon-box/main/";
 
-type Index = { packs: { category: string; version: string; bytes: number }[] };
+/** The folder of the person's own pieces. */
+export const MINE = "Mine";
 
-let opened: Promise<IDBDatabase> | null = null;
+type Pack = Category & { version: string; bytes: number };
+type Index = { packs: Pack[]; extras?: Pack[] };
+/** What was downloaded: the categories, each one's version, and the files that came in it. */
+type Record_ = { categories: Category[]; versions: Record<string, string>; files: Record<string, string[]> };
 
-function open(): Promise<IDBDatabase> {
-  opened ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("flare-clipart", 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("art");
-      request.result.createObjectStore("versions");
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  return opened;
+const PICTURE = /\.(png|jpe?g|webp)$/i;
+export const usableFile = (name: string) => /\.svg$/i.test(name) || PICTURE.test(name);
+
+/** Every clipart file, as "category/name.ext". */
+export const files = async () => (await invoke<string[]>("data_list")).filter(usableFile);
+
+const bytesOf = async (path: string) =>
+  new Uint8Array(await invoke<ArrayBuffer>("data_read", { path: `Clipart/${path}` }));
+
+const write = (path: string, data: Uint8Array) =>
+  invoke("data_write", data, { headers: { path: encodeURIComponent(`Clipart/${path}`) } });
+
+const remove = (path: string) => invoke("data_remove", { path: `Clipart/${path}` });
+
+/** A drawing as SVG text, or a picture as a data address. */
+export async function drawing(path: string): Promise<string> {
+  const bytes = await bytesOf(path);
+  if (!PICTURE.test(path)) return new TextDecoder().decode(bytes);
+  const type = path.toLowerCase().endsWith("png") ? "png" : path.toLowerCase().endsWith("webp") ? "webp" : "jpeg";
+  let binary = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return `data:image/${type};base64,${btoa(binary)}`;
 }
 
-const done = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-
-const table = async (name: string, mode: IDBTransactionMode = "readonly") =>
-  (await open()).transaction(name, mode).objectStore(name);
-
-/** What has been downloaded, as "category/name" keys. */
-export async function downloaded(): Promise<string[]> {
-  return (await done((await table("art")).getAllKeys())) as string[];
+async function record(): Promise<Record_> {
+  try {
+    const saved = JSON.parse(new TextDecoder().decode(await bytesOf("catalog.json"))) as Partial<Record_>;
+    return { categories: saved.categories ?? [], versions: saved.versions ?? {}, files: saved.files ?? {} };
+  } catch {
+    return { categories: [], versions: {}, files: {} };
+  }
 }
 
-export async function drawing(key: string): Promise<string> {
-  return ((await done((await table("art")).get(key))) as string | undefined) ?? "";
+/** The categories downloaded, in the order the repository lists them. */
+export const catalog = async () => (await record()).categories;
+
+/** A file name made from a piece's name, safe on every system. */
+export const fileName = (name: string) =>
+  name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/^[.\s]+|[.\s]+$/g, "").slice(0, 80) || "Picture";
+
+/** Saves one of the person's own pieces, never over another. */
+export async function keepPiece(name: string, svg: string) {
+  const taken = new Set((await files()).map((f) => f.toLowerCase()));
+  const base = fileName(name);
+  let path = `${MINE}/${base}.svg`;
+  for (let n = 2; taken.has(path.toLowerCase()); n++) path = `${MINE}/${base} ${n}.svg`;
+  await write(path, new TextEncoder().encode(svg));
 }
+
+export const removePiece = (path: string) => remove(path);
 
 async function get(path: string): Promise<unknown> {
   const answer = await fetch(HOME + path, { cache: "no-cache" });
@@ -44,29 +71,56 @@ async function get(path: string): Promise<unknown> {
   return answer.json();
 }
 
-/** Fetches every category that is new or has changed. Returns how many were. */
+/** A downloaded file's name and contents, or null if it is not something Flare keeps. */
+function unpack(name: string, value: unknown): [string, Uint8Array] | null {
+  if (!/^[\w-]+$/.test(name) || typeof value !== "string") return null;
+  if (value.startsWith("<")) return [`${name}.svg`, new TextEncoder().encode(value)];
+  const picture = /^data:image\/(png|jpeg|webp);base64,/.exec(value);
+  if (!picture) return null;
+  const bytes = Uint8Array.from(atob(value.slice(picture[0].length)), (c) => c.charCodeAt(0));
+  return [`${name}.${picture[1] === "jpeg" ? "jpg" : picture[1]}`, bytes];
+}
+
+/** Fetches every category that is new or has changed, and removes what earlier downloads
+ * brought that is gone. Files a person added are left alone. Returns how many changed. */
 export async function download(progress: (done: number, of: number) => void): Promise<number> {
-  const { packs } = (await get("index.json")) as Index;
-  const wanted = [];
-  for (const pack of packs) {
-    if (!/^[a-z]+$/.test(pack.category)) continue;
-    const have = await done((await table("versions")).get(pack.category));
-    if (have !== pack.version) wanted.push(pack);
-  }
+  const index = (await get("index.json")) as Index;
+  const packs = [...index.packs, ...(index.extras ?? [])].filter(
+    (p) => /^[a-z0-9_-]+$/.test(p.category) && p.category !== MINE.toLowerCase() && KINDS.includes(p.kind ?? "clipart"),
+  );
+  const had = await record();
+  const present = new Set(await files());
+  // A category is fetched again if it changed or any of its files is missing.
+  const wanted = packs.filter(
+    (p) => had.versions[p.category] !== p.version || (had.files[p.category] ?? []).some((f) => !present.has(f)),
+  );
+  const keep = () => write("catalog.json", new TextEncoder().encode(JSON.stringify(had)));
+  const drop = async (paths: string[]) => {
+    for (const path of paths) await remove(path);
+  };
   for (const [at, pack] of wanted.entries()) {
     progress(at, wanted.length);
-    const { files } = (await get(`packs/${pack.category}.json`)) as { files: Record<string, string> };
-    const art = await table("art", "readwrite");
-    // What the category had before is replaced.
-    art.delete(IDBKeyRange.bound(`${pack.category}/`, `${pack.category}/\uffff`));
-    for (const [name, svg] of Object.entries(files)) {
-      if (/^[\w-]+$/.test(name) && typeof svg === "string") art.put(svg, `${pack.category}/${name}`);
+    const found = (await get(`packs/${pack.category}.json`)) as { files: Record<string, unknown> };
+    const came: string[] = [];
+    for (const [name, value] of Object.entries(found.files)) {
+      const file = unpack(name, value);
+      if (!file) continue;
+      const path = `${pack.category}/${file[0]}`;
+      await write(path, file[1]);
+      came.push(path);
     }
-    await new Promise<void>((resolve, reject) => {
-      art.transaction.oncomplete = () => resolve();
-      art.transaction.onerror = () => reject(art.transaction.error);
-    });
-    await done((await table("versions", "readwrite")).put(pack.version, pack.category));
+    await drop((had.files[pack.category] ?? []).filter((path) => !came.includes(path)));
+    had.files[pack.category] = came;
+    had.versions[pack.category] = pack.version;
+    had.categories = packs.filter((p) => had.versions[p.category]);
+    await keep();
   }
+  for (const gone of Object.keys(had.files).filter((c) => !packs.some((p) => p.category === c))) {
+    await drop(had.files[gone]);
+    delete had.files[gone];
+    delete had.versions[gone];
+  }
+  had.categories = packs;
+  await keep();
   return wanted.length;
 }
