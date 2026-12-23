@@ -4,10 +4,11 @@
 
 mod tree;
 
-use flare_model::kurbo::{Affine, Point, Rect, Shape as _};
+use flare_model::kurbo::{Affine, Point, Rect, Shape as _, Vec2};
 use flare_model::{
-    Anchor, Blend, Color, Content, Document, Effect, Geometry, GradientStop, Node, Paint, Path,
-    Raster, RunStyle, Stroke, StrokeAlign, Style, SubPath, TextAlign, TextRun, TextSpec,
+    Anchor, Blend, Color, Content, Document, Effect, Geometry, GradientStop, Mask, Node, Paint,
+    Path, Raster, RunStyle, Shown, Slice, Stroke, StrokeAlign, Style, SubPath, TextAlign, TextRun,
+    TextSpec,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read as _;
@@ -21,6 +22,9 @@ const TILE_DATA: usize = 76;
 /// The most pixels all bitmaps of a file may hold together (1 GB).
 const MOST_PIXELS: u64 = 1 << 28;
 const MOST_PAGES: usize = 500;
+const MOST_SLICES: usize = 1000;
+/// Symbols inside symbols are followed this far.
+const DEEPEST_SYMBOL: usize = 8;
 
 /// The chunks of a PNG: name and contents.
 pub(crate) type Chunk<'a> = ([u8; 4], &'a [u8]);
@@ -31,6 +35,14 @@ struct Import<'a> {
     tiles: HashMap<u32, &'a [u8]>,
     pixels_left: u64,
     warnings: BTreeSet<String>,
+    /// Symbol definitions by the file's own number for them.
+    masters: HashMap<&'a str, List<'a>>,
+    /// Symbols built so far, in the order they will be numbered: name, size and objects.
+    symbols: Vec<(String, f64, f64, Vec<Arc<Node>>)>,
+    /// For each definition met: its number and where its own origin went, or `None` while it
+    /// is being built.
+    placed: HashMap<&'a str, Option<(u32, Point)>>,
+    depth: usize,
 }
 
 /// The editable document of a Fireworks file, or `None` if it has no object tree that can be
@@ -65,6 +77,17 @@ pub(crate) fn import<'a>(
         tiles,
         pixels_left: MOST_PIXELS,
         warnings: BTreeSet::new(),
+        masters: master
+            .list("MSL")
+            .map(|l| {
+                l.lists("MST")
+                    .filter_map(|m| Some((m.text("MSN")?, m)))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        symbols: Vec::new(),
+        placed: HashMap::new(),
+        depth: 0,
     };
     for (index, page) in pages.iter().enumerate() {
         if index > 0 {
@@ -78,6 +101,9 @@ pub(crate) fn import<'a>(
             document.rename_page(name.into());
         }
         import.page(*page);
+    }
+    for (name, width, height, nodes) in import.symbols {
+        import.document.add_symbol(&name, width, height, nodes);
     }
     import.document.go_to_page(0);
     import.document.repair();
@@ -190,13 +216,24 @@ fn as_rectangle(subpaths: &[SubPath]) -> Option<Rect> {
     (upright && b.x > a.x && c.y > b.y).then(|| Rect::from_points(a, c))
 }
 
-impl Import<'_> {
+/// How far past its box a node's lines and effects can reach.
+fn spill(node: &Node) -> f64 {
+    let line = node
+        .style()
+        .and_then(|s| s.stroke.as_ref())
+        .map_or(0.0, Stroke::reach);
+    let effects: f64 = node.effects.iter().map(Effect::reach).sum();
+    let inside = node.children().iter().map(|c| spill(c)).fold(0.0, f64::max);
+    line + effects + inside
+}
+
+impl<'a> Import<'a> {
     fn warn(&mut self, what: impl Into<String>) {
         self.warnings.insert(what.into());
     }
 
     /// Fills the current page with a page's layers and states.
-    fn page(&mut self, page: List) {
+    fn page(&mut self, page: List<'a>) {
         let layers: Vec<List> = page
             .list("LYL")
             .map(|l| l.lists("LAY").collect())
@@ -208,6 +245,7 @@ impl Import<'_> {
             .max()
             .unwrap_or(1)
             .clamp(1, flare_model::MAX_STATES);
+        self.slices(&layers);
         for state in 0..states {
             if state > 0 {
                 self.document.add_state();
@@ -223,7 +261,142 @@ impl Import<'_> {
         self.document.go_to_state(0);
     }
 
-    fn layer(&mut self, layer: List, state: usize) -> Option<Arc<Node>> {
+    /// Hotspots and slices both become slices, which export and lead somewhere when clicked.
+    fn slices(&mut self, layers: &[List]) {
+        let (mut slices, mut hotspots) = (0, 0);
+        for layer in layers.iter().filter(|l| l.flag("URL").unwrap_or(false)) {
+            let elements = layer
+                .list("CLL")
+                .and_then(|c| c.list("CEL"))
+                .and_then(|c| c.list("ELM"));
+            for (_, element) in elements.into_iter().flat_map(List::children) {
+                let side = |tag| element.number(tag);
+                let (Some(left), Some(top), Some(right), Some(bottom)) =
+                    (side("LFT"), side("TOP"), side("RIT"), side("BOT"))
+                else {
+                    self.warn("some hotspots or slices");
+                    continue;
+                };
+                if self.document.slices.len() >= MOST_SLICES {
+                    self.warn("some hotspots or slices");
+                    break;
+                }
+                // Only a slice has a number of its own.
+                let name = if element.text("MSN").is_some() {
+                    slices += 1;
+                    format!("Slice {slices}")
+                } else {
+                    hotspots += 1;
+                    format!("Hotspot {hotspots}")
+                };
+                self.document.slices.push(Slice {
+                    name,
+                    area: Rect::new(left, top, right, bottom).abs(),
+                    link: String::new(),
+                });
+                self.warn("links of hotspots and slices (set them again)");
+            }
+        }
+    }
+
+    /// The symbol a definition becomes, building it the first time.
+    fn symbol(&mut self, id: &'a str) -> Option<(u32, Point)> {
+        if let Some(known) = self.placed.get(id) {
+            return *known;
+        }
+        let master = *self.masters.get(id)?;
+        if self.depth >= DEEPEST_SYMBOL {
+            return None;
+        }
+        self.placed.insert(id, None);
+        self.depth += 1;
+        let layers: Vec<Arc<Node>> = master
+            .list("LYL")
+            .into_iter()
+            .flat_map(|l| l.lists("LAY"))
+            .filter_map(|l| self.layer(l, 0))
+            .collect();
+        self.depth -= 1;
+        // One layer is not worth keeping as a layer.
+        let mut nodes = match layers.as_slice() {
+            [only] => only.children().to_vec(),
+            _ => layers,
+        };
+        // The file places the objects around an origin; a symbol starts at zero.
+        let area = nodes
+            .iter()
+            .filter_map(|n| n.bounds(Affine::IDENTITY))
+            .reduce(|a, b| a.union(b))
+            .unwrap_or(Rect::ZERO);
+        for node in &mut nodes {
+            let node = Arc::make_mut(node);
+            node.transform = Affine::translate(-area.origin().to_vec2()) * node.transform;
+        }
+        let name = master.text("UNM").unwrap_or("Symbol").to_owned();
+        self.symbols
+            .push((name, area.width(), area.height(), nodes));
+        let made = Some((u32::try_from(self.symbols.len()).ok()?, area.origin()));
+        self.placed.insert(id, made);
+        made
+    }
+
+    fn instance(&mut self, element: List<'a>) -> Option<Node> {
+        let Some((symbol, origin)) = element.text("MSN").and_then(|id| self.symbol(id)) else {
+            self.warn("some symbol instances");
+            return None;
+        };
+        let name = self
+            .symbols
+            .get(symbol as usize - 1)
+            .map_or_else(|| "Symbol".into(), |s| s.0.clone());
+        let shown = Shown::default();
+        let mut node = self
+            .document
+            .new_node(&name, Content::Instance { symbol, shown });
+        node.transform = matrix(element.list("MTX")) * Affine::translate(origin.to_vec2());
+        Some(node)
+    }
+
+    /// Hides what an image mask hides: dark parts of the picture, and everything outside it.
+    fn image_mask(&mut self, group: &Node, mask: &Node) -> Option<Mask> {
+        let Content::Bitmap {
+            width,
+            height,
+            pixels,
+        } = &mask.content
+        else {
+            return None;
+        };
+        let margin = spill(group).min(500.0) + 2.0;
+        let mut made = Mask::new(group.own_box()?, margin)?;
+        let (w, h) = (made.pixels.width(), made.pixels.height());
+        let area = u64::from(w) * u64::from(h);
+        self.pixels_left = self.pixels_left.checked_sub(area)?;
+        let source = pixels.to_rgba();
+        let into = mask.transform.inverse();
+        let mut hidden = vec![0u8; usize::try_from(area * 4).ok()?];
+        for (index, out) in hidden.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (x, y) = (index as u32 % w, index as u32 / w);
+            let centre = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+            let at = into * (made.area.origin() + centre);
+            let inside =
+                at.x >= 0.0 && at.y >= 0.0 && at.x < f64::from(*width) && at.y < f64::from(*height);
+            let shown = inside
+                .then(|| (at.y as usize * *width as usize + at.x as usize) * 4)
+                .and_then(|i| source.get(i..i + 4))
+                .map_or(0, |p| {
+                    // How bright the pixel is, thinned by how see-through it is.
+                    let [r, g, b, a] = [p[0], p[1], p[2], p[3]].map(u32::from);
+                    let bright = (r * 299 + g * 587 + b * 114 + 500) / 1000;
+                    (bright * a + 127) / 255
+                });
+            out[3] = 255 - shown.min(255) as u8;
+        }
+        made.pixels = Raster::from_rgba(w, h, &hidden);
+        Some(made)
+    }
+
+    fn layer(&mut self, layer: List<'a>, state: usize) -> Option<Arc<Node>> {
         let cel = layer.list("CLL").and_then(|c| {
             // A layer shared by all states has one cel.
             c.lists("CEL").nth(state).or_else(|| c.lists("CEL").next())
@@ -231,9 +404,6 @@ impl Import<'_> {
         let elements = cel.and_then(|c| c.list("ELM"));
         // The web layer holds hotspots and slices, not pictures.
         if layer.flag("URL").unwrap_or(false) {
-            if elements.is_some_and(|e| e.children().next().is_some()) {
-                self.warn("hotspots and slices");
-            }
             return None;
         }
         let children = self.elements(elements);
@@ -245,7 +415,7 @@ impl Import<'_> {
     }
 
     /// The objects of a list, back to front. The file has the front one first.
-    fn elements(&mut self, list: Option<List>) -> Vec<Arc<Node>> {
+    fn elements(&mut self, list: Option<List<'a>>) -> Vec<Arc<Node>> {
         let Some(list) = list else {
             return Vec::new();
         };
@@ -256,13 +426,31 @@ impl Import<'_> {
             .collect()
     }
 
-    fn element(&mut self, tag: &[u8; 3], element: List) -> Option<Node> {
+    fn element(&mut self, tag: &[u8; 3], element: List<'a>) -> Option<Node> {
         let mut node = match tag {
             b"PTH" => self.shape(element)?,
             b"TXT" => self.text(element)?,
             b"IMG" => self.bitmap(element)?,
+            b"ALS" => self.instance(element)?,
             b"GRP" => {
-                let children = self.elements(element.list("ELM"));
+                let mut children = self.elements(element.list("ELM"));
+                // A mask group keeps its mask in front: 1 hides by brightness, 2 by outline.
+                let kind = element.whole("GRT").unwrap_or(0);
+                let mut dropped = false;
+                let mask = match kind {
+                    1 => children.pop(),
+                    2 if children.last().is_some_and(|m| m.outline().is_none()) => {
+                        self.warn("masks made of text or groups");
+                        children.pop();
+                        dropped = true;
+                        None
+                    }
+                    0 | 2 => None,
+                    _ => {
+                        self.warn("some mask settings (check masked groups)");
+                        None
+                    }
+                };
                 let mut node = self.document.new_node(
                     "Group",
                     Content::Group {
@@ -270,9 +458,17 @@ impl Import<'_> {
                         layer: false,
                     },
                 );
-                if element.whole("GRT").unwrap_or(0) != 0 {
-                    node.clip = true;
-                    self.warn("some mask settings (check masked groups)");
+                node.clip = kind == 2
+                    && !dropped
+                    && node
+                        .children()
+                        .last()
+                        .is_some_and(|m| m.outline().is_some());
+                if let Some(mask) = mask {
+                    node.mask = self.image_mask(&node, &mask);
+                    if node.mask.is_none() {
+                        self.warn("some image masks");
+                    }
                 }
                 node
             }

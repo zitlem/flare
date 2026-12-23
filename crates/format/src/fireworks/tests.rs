@@ -258,3 +258,57 @@ fn an_inner_shadow_comes_over() {
     // The sample's line has a soft brush, which is warned about; the effect is not.
     assert!(!warnings.join(" ").contains("effect"), "{warnings:?}");
 }
+
+#[test]
+fn symbols_stay_symbols() {
+    let (mut document, warnings) = drawing("50-symbol");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(document.symbols(), [(1, "Badge".to_owned())]);
+    let corners: Vec<(f64, f64)> = objects(&document)
+        .iter()
+        .filter(|n| matches!(n.content, Content::Instance { symbol: 1, .. }))
+        .filter_map(|n| n.bounds(Affine::IDENTITY))
+        .map(|b| (b.x0.round(), b.y0.round()))
+        .collect();
+    assert_eq!(corners, [(20.0, 20.0), (110.0, 70.0)]);
+    // The symbol itself is there to edit.
+    assert!(document.go_to_page(1));
+    assert_eq!((document.width, document.height), (50.0, 40.0));
+}
+
+#[test]
+fn a_scaled_instance_keeps_its_size() {
+    let (document, _) = drawing("51-symbol-scaled");
+    let bounds = objects(&document)[0].bounds(Affine::IDENTITY).unwrap();
+    assert_eq!(
+        (bounds.width().round(), bounds.height().round()),
+        (105.0, 90.0)
+    );
+}
+
+#[test]
+fn hotspots_and_slices_become_slices() {
+    for (name, expected) in [("52-hotspots", "Hotspot 1"), ("53-slices", "Slice 1")] {
+        let (document, warnings) = drawing(name);
+        let found: Vec<(&str, Rect)> = document
+            .slices
+            .iter()
+            .map(|s| (s.name.as_str(), s.area))
+            .collect();
+        assert_eq!(
+            found,
+            [(expected, Rect::new(20.0, 20.0, 90.0, 60.0))],
+            "{name}"
+        );
+        assert!(warnings.join(" ").contains("links"), "{name}: {warnings:?}");
+    }
+}
+
+#[test]
+fn both_kinds_of_mask_come_over() {
+    let (vector, _) = drawing("54-vector-mask");
+    assert!(objects(&vector)[0].clip);
+    let (image, _) = drawing("55-bitmap-mask");
+    let group = objects(&image)[0];
+    assert!(group.mask.is_some() && group.children().len() == 1);
+}
