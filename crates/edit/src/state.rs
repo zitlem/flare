@@ -153,6 +153,10 @@ pub struct State {
     pub brush_soft: f64,
     /// The next Auto Shape.
     pub auto_shape: flare_model::AutoShape,
+    /// Sides of the next polygon.
+    pub next_sides: u32,
+    /// Points of the next star.
+    pub next_points: u32,
     pub hardness: f64,
     pub tolerance: u8,
     pub reshape_size: f64,
@@ -414,6 +418,8 @@ impl Session {
             brush_size: set.brush_size,
             brush_soft: set.brush.soft,
             auto_shape: set.auto,
+            next_sides: set.sides,
+            next_points: set.points,
             hardness: set.hardness,
             tolerance: set.tolerance,
             reshape_size: set.reshape_size,

@@ -5,6 +5,7 @@ use flare_model::{Content, Document, Geometry, NodeId};
 const NONE: Modifiers = Modifiers {
     shift: false,
     alt: false,
+    locked: false,
 };
 
 fn session() -> Session {
@@ -1223,4 +1224,27 @@ fn a_motion_makes_frames_and_a_second_piece_shares_them() {
     s.run(Command::Undo);
     s.run(Command::Undo);
     assert_eq!(s.document().state_count(), 1);
+}
+
+#[test]
+fn locked_proportions_hold_when_a_handle_is_dragged() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (100.0, 100.0), (200.0, 150.0));
+    s.set_tool(Tool::Select);
+    let locked = Modifiers {
+        locked: true,
+        ..NONE
+    };
+    // A corner, then a side.
+    for (from, to) in [
+        ((200.0, 150.0), (300.0, 160.0)),
+        ((300.0, 150.0), (350.0, 150.0)),
+    ] {
+        s.pointer_down(from.into(), locked, 1.0);
+        s.pointer_move(to.into(), locked, 1.0);
+        s.pointer_up(to.into(), locked, 1.0);
+        let b = bounds(&s, id);
+        assert!((b.width() / b.height() - 2.0).abs() < 1e-6, "{b:?}");
+        assert!(b.width() > 150.0, "{b:?}");
+    }
 }

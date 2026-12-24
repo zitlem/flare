@@ -16,7 +16,7 @@ import type { TextSpec, Color, Command, Effect, Line, Paint, State } from "./typ
 type Run = (command: Command) => void;
 
 const LOCK = "flare.lockProportions";
-const locked = () => localStorage.getItem(LOCK) === "1";
+export const locked = () => localStorage.getItem(LOCK) === "1";
 
 function colorField(color: Color, apply: (color: Color) => void): HTMLElement {
   const picker = h("input", { type: "color", value: hex(color) });
@@ -182,6 +182,13 @@ export function properties(
         select(AUTO_SHAPES.map(([id, name]) => [id, name]), state.autoShape, (autoShape) => run({ cmd: "setSettings", autoShape })),
       ),
     );
+  }
+  // Before anything is drawn; a selected polygon or star has its own box above.
+  if (state.tool === "polygon" && s?.sides == null) {
+    out.push(h("section", {}, h("h3", {}, t("Polygon")), number(t("Sides"), state.nextSides, (v) => run({ cmd: "setSides", value: Math.round(v) }))));
+  }
+  if (state.tool === "star" && s?.points == null) {
+    out.push(h("section", {}, h("h3", {}, t("Star")), number(t("Points"), state.nextPoints, (v) => run({ cmd: "setPoints", value: Math.round(v) }))));
   }
   if (s?.auto) out.push(autoSection(s.auto, run));
   if (s?.button) out.push(buttonSection(s.button, state.pages, run));

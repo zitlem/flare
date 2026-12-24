@@ -1,4 +1,5 @@
 import { chooseLanguage, language, LANGUAGES, t, translateMessage, translatePage } from "./i18n.ts";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { findPanel, spellingPanel, type Mistake } from "./find";
@@ -11,7 +12,7 @@ import { button, check, h, number, select } from "./dom";
 import * as Files from "./files";
 import { defaultFamily, families, listFonts, loadFont, USUAL } from "./fonts";
 import { Layers } from "./layers";
-import { properties } from "./properties";
+import { locked, properties } from "./properties";
 import * as Ants from "./ants";
 import { drawRuler, RULER } from "./rulers";
 import { sizeDialog } from "./size-dialog";
@@ -58,7 +59,6 @@ const canvas = element<HTMLCanvasElement>("canvas");
 let tabs: Tabs.Tabs<Doc> = { items: [], active: null };
 let nextId = 1;
 let untitled = 1;
-let samples = 1;
 let tool = "select";
 let pixelPreview = false;
 let dark = true;
@@ -230,7 +230,7 @@ function showState(doc: Doc, lists: boolean) {
   // Rebuilding the panel would take the keyboard away, so only do it when it differs.
   const key = JSON.stringify([doc.id, state.selection, state.fill, state.stroke, state.strokeWidth, state.width,
     state.height, state.background, state.grid, state.showGrid, state.snapGrid, state.snap, families.length, state.tool, state.brushSize, state.hardness,
-    state.tolerance, state.brushSoft, state.autoShape, picked, state.reshapeSize, state.retouch, state.strength, state.heal, state.pixelSelection, state.slices, state.ppi, unit]);
+    state.tolerance, state.brushSoft, state.autoShape, state.nextSides, state.nextPoints, picked, state.reshapeSize, state.retouch, state.strength, state.heal, state.pixelSelection, state.slices, state.ppi, unit]);
   if (key !== shownPanel && !(state.dragging && !state.selection)) {
     shownPanel = key;
     element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked, unit, {
@@ -789,6 +789,11 @@ async function closeTab(id: number) {
   show(Tabs.close(tabs, id));
 }
 
+async function about() {
+  const text = t("Version {version}", { version: await getVersion() });
+  await choose(t("About Flare"), `${text}\nAGPL-3.0-or-later\ngithub.com/zitlem/flare`, [t("OK")]);
+}
+
 let quitting = false;
 
 async function quit() {
@@ -1043,7 +1048,7 @@ const command = (c: Command) => () => void run(c);
 
 const commands: Record<string, () => void> = {
   new: () => void newDocument(),
-  "open-sample": () => void open(t("Sample {number}", { number: samples++ }), 4000, 3000, 1000),
+  about: () => void about().catch(report),
   open: () => void openFiles().catch(report),
   "open-recent": () => void openRecent().catch(report),
   save: () => {
@@ -1302,7 +1307,7 @@ function pointer(phase: number, event: MouseEvent) {
   const doc = current();
   if (!doc) return;
   const [x, y] = inDocument(event, doc.view);
-  call("pointer", [phase, x, y, event.shiftKey, event.altKey, doc.view.zoom]);
+  call("pointer", [phase, x, y, event.shiftKey, event.altKey, locked(), doc.view.zoom]);
 }
 
 async function eyedrop(event: PointerEvent) {
@@ -1346,6 +1351,15 @@ for (const type of ["pointerup", "pointercancel"] as const) {
 }
 stage.addEventListener("dblclick", (event) => {
   if (!LOCAL.has(tool) && !(event.target instanceof HTMLTextAreaElement)) pointer(3, event);
+});
+
+// The web view's own menu (Back, Refresh, Print) belongs to a browser, not to Flare. Text fields
+// keep it for cut and paste.
+addEventListener("contextmenu", (event) => {
+  const at = event.target;
+  if (!(at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && ["text", "search", "number"].includes(at.type)))) {
+    event.preventDefault();
+  }
 });
 
 stage.addEventListener("contextmenu", (event) => {

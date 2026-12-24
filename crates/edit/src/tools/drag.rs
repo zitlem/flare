@@ -329,7 +329,7 @@ impl Session {
         };
         let mut kx = factor(corner.0, local.x, handle.x, anchor.x);
         let mut ky = factor(corner.1, local.y, handle.y, anchor.y);
-        if mods.shift {
+        if mods.shift || mods.locked {
             let k = if corner.0 == 0.5 {
                 ky.abs()
             } else if corner.1 == 0.5 {

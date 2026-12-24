@@ -90,6 +90,9 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
   Picture to Shapes traces a picture into editable shapes with
   [VTracer](https://github.com/visioncortex/vtracer) (MIT or Apache-2.0).
 
+- **Animate:** frames show in a strip under the canvas; Modify > Add Motion makes a selection bounce,
+  sway, pulse, spin, fly in or fade. Save As writes an animated GIF or PNG, or an MP4.
+
 ## Controls
 
 | Action | How |

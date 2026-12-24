@@ -162,6 +162,8 @@ export type State = {
   brushSize: number;
   brushSoft: number;
   autoShape: string;
+  nextSides: number;
+  nextPoints: number;
   hardness: number;
   tolerance: number;
   reshapeSize: number;

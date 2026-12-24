@@ -93,6 +93,8 @@ pub struct Modifiers {
     pub shift: bool,
     /// Duplicate, draw from the center, or break a smooth point.
     pub alt: bool,
+    /// Proportions are locked, so a resize keeps them.
+    pub locked: bool,
 }
 
 /// A handle of the selection box, as fractions of it: (0, 0) top left, (1, 1) bottom right.

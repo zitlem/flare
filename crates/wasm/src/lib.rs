@@ -70,12 +70,13 @@ impl Engine {
         y: f64,
         shift: bool,
         alt: bool,
+        locked: bool,
         zoom: f64,
     ) {
         let Some(session) = self.sessions.get_mut(&id) else {
             return;
         };
-        let (p, mods) = (Point::new(x, y), Modifiers { shift, alt });
+        let (p, mods) = (Point::new(x, y), Modifiers { shift, alt, locked });
         if !(x.is_finite() && y.is_finite() && zoom > 0.0) {
             return;
         }

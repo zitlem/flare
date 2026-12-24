@@ -12,7 +12,8 @@ const QUIT: Line = Some(("quit", "Quit Flare", "CmdOrCtrl+Q"));
 const UPDATES: Line = Some(("check-updates", "Check for Updates…", ""));
 /// Offered only by builds that can update themselves.
 const UPDATING: bool = cfg!(feature = "updates");
-/// The Mac has an application menu; elsewhere the same things are under Help.
+/// The Mac has an application menu, which holds Quit; elsewhere Quit ends the File menu and
+/// the rest is under Help.
 const APP_MENU: &str = if cfg!(target_os = "macos") {
     "Flare"
 } else {
@@ -22,7 +23,6 @@ const APP_MENU: &str = if cfg!(target_os = "macos") {
 const FILE: &[Line] = &[
     Some(("new", "New…", "CmdOrCtrl+N")),
     Some(("new-template", "New from Template…", "")),
-    Some(("open-sample", "New Sample Drawing", "CmdOrCtrl+Shift+N")),
     Some(("open", "Open…", "CmdOrCtrl+O")),
     Some(("open-recent", "Open Recent…", "CmdOrCtrl+Shift+O")),
     None,
@@ -154,10 +154,18 @@ pub struct Shortcut {
 /// Every item whose shortcut can be changed.
 #[tauri::command]
 pub fn menu_shortcuts() -> Vec<Shortcut> {
-    let app_lines: &[Line] = if UPDATING { &[UPDATES, QUIT] } else { &[QUIT] };
-    let groups: [(&str, &[Line]); 7] = [
+    let mac = cfg!(target_os = "macos");
+    let app_lines: &[Line] = match (mac, UPDATING) {
+        (true, true) => &[UPDATES, QUIT],
+        (true, false) => &[QUIT],
+        (false, true) => &[UPDATES],
+        (false, false) => &[],
+    };
+    let file_end: &[Line] = if mac { &[] } else { &[QUIT] };
+    let groups: [(&str, &[Line]); 8] = [
         (APP_MENU, app_lines),
         ("File", FILE),
+        ("File", file_end),
         ("Edit", EDIT),
         ("Edit", EDIT_MORE),
         ("Modify", MODIFY),
@@ -293,7 +301,8 @@ fn build_with<R: Runtime>(
         ],
     )?;
     let menu = Menu::with_items(app, &[&file, &edit, &modify, &view, &window])?;
-    let about = PredefinedMenuItem::about(app, Some(said(words, "About Flare")), None)?;
+    // Our own, since the standard About item does nothing on Windows and Linux.
+    let about = MenuItem::with_id(app, "about", said(words, "About Flare"), true, None::<&str>)?;
     let quit = item(
         app,
         ("quit", "Quit Flare", "CmdOrCtrl+Q"),
@@ -313,9 +322,9 @@ fn build_with<R: Runtime>(
     if let Some(updates) = &updates {
         top.append(updates)?;
     }
-    top.append(&PredefinedMenuItem::separator(app)?)?;
     // Hiding applications is something only the Mac does.
     if mac {
+        top.append(&PredefinedMenuItem::separator(app)?)?;
         top.append(&PredefinedMenuItem::services(app, None)?)?;
         top.append(&PredefinedMenuItem::separator(app)?)?;
         top.append(&PredefinedMenuItem::hide(app, None)?)?;
@@ -323,10 +332,12 @@ fn build_with<R: Runtime>(
         top.append(&PredefinedMenuItem::show_all(app, None)?)?;
         top.append(&PredefinedMenuItem::separator(app)?)?;
     }
-    top.append(&quit)?;
     if mac {
+        top.append(&quit)?;
         menu.prepend(&top)?;
     } else {
+        file.append(&PredefinedMenuItem::separator(app)?)?;
+        file.append(&quit)?;
         menu.append(&top)?;
     }
     Ok(menu)
