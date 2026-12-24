@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { categoryName, covering, fitted, lettering, pieces } from "../src/clipart.ts";
 import { DECOR, PAPERS, template, TEMPLATES } from "../src/templates.ts";
-
-const FOLDERS = ["animals", "holidays", "nature", "storybook"];
-const art = (name: string) => FOLDERS.map((folder) => new URL(`../src/starter/${folder}/${name}.svg`, import.meta.url));
 
 test("every template is a page of the paper's size, on every paper", () => {
   for (const [kind] of TEMPLATES) {
@@ -17,9 +13,6 @@ test("every template is a page of the paper's size, on every paper", () => {
   }
 });
 
-test("every piece a template is decorated with is there", () => {
-  for (const name of Object.values(DECOR).flat()) assert.ok(art(name).some((url) => existsSync(url)), name);
-});
 
 test("files become pieces with their views in order, and fit a box", () => {
   const found = pieces({

@@ -55,6 +55,7 @@ fn main() {
             files::pick_folder,
             files::write_in_folder,
             files::quit,
+            files::startup_files,
             home::data_list,
             home::data_read,
             home::data_write,

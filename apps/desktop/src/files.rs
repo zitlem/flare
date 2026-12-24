@@ -265,6 +265,20 @@ pub async fn write_file(
     Ok(())
 }
 
+/// The files named when Flare was started, which the page may then read and save.
+#[tauri::command]
+pub async fn startup_files(allowed: State<'_, Allowed>) -> Result<Vec<Chosen>, String> {
+    Ok(std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .map(|path| {
+            allow(&allowed, &path);
+            chosen(&path)
+        })
+        .collect())
+}
+
 #[tauri::command]
 pub async fn recent_files(
     app: AppHandle,

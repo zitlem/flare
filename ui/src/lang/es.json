@@ -910,5 +910,8 @@
   "Downloading {at} of {of}…": "Descargando {at} de {of}…",
   "Clipart downloaded.": "Clipart descargado.",
   "Your clipart is up to date.": "Tu clipart está al día.",
-  "Could not download. Check the internet connection and try again.": "No se pudo descargar. Comprueba la conexión e inténtalo de nuevo."
+  "Could not download. Check the internet connection and try again.": "No se pudo descargar. Comprueba la conexión e inténtalo de nuevo.",
+  "Lock proportions": "Bloquear proporciones",
+  "Transparent background": "Fondo transparente",
+  "Download clipart in the Library panel to decorate templates.": "Descarga el clipart en el panel Biblioteca para decorar las plantillas."
 }

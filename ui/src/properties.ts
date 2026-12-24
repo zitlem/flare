@@ -15,6 +15,9 @@ import type { TextSpec, Color, Command, Effect, Line, Paint, State } from "./typ
 
 type Run = (command: Command) => void;
 
+const LOCK = "flare.lockProportions";
+const locked = () => localStorage.getItem(LOCK) === "1";
+
 function colorField(color: Color, apply: (color: Color) => void): HTMLElement {
   const picker = h("input", { type: "color", value: hex(color) });
   const text = h("input", { type: "text", value: hex(color), size: 8, className: "hex" });
@@ -194,7 +197,16 @@ export function properties(
           button(t("Image size…"), t("Make the whole drawing larger or smaller"), sizes.imageSize),
           button(t("Canvas size…"), t("Add or take away room around the drawing"), sizes.canvasSize),
         ),
-        colorField(state.background, (color) => run({ cmd: "setBackground", color })),
+        // A colour picked for a see-through canvas fills it.
+        colorField(state.background, (color) => {
+          const [r, g, b, a] = color;
+          const filled = !state.background[3] && !a ? 255 : a;
+          run({ cmd: "setBackground", color: [r, g, b, filled] });
+        }),
+        check(t("Transparent background"), !state.background[3], (clear) => {
+          const [r, g, b] = state.background;
+          run({ cmd: "setBackground", color: [r, g, b, clear ? 0 : 255] });
+        }),
         row(
           button(t("Fit canvas"), t("Fit the canvas to what is on it"), () => run({ cmd: "trimCanvas" })),
           button(t("Clear guides"), t("Remove all guides"), () => run({ cmd: "clearGuides" })),
@@ -218,9 +230,12 @@ export function properties(
         h("h3", { "data-key": "object" }, s.count > 1 ? t("{count} objects", { count: s.count }) : s.name || word(s.kind)),
         row(length("X", s.x, (value) => run({ cmd: "setX", value })), length("Y", s.y, (value) => run({ cmd: "setY", value }))),
         row(
-          length("W", s.width, (value) => run({ cmd: "setWidth", value })),
-          length("H", s.height, (value) => run({ cmd: "setHeight", value })),
+          length("W", s.width, (value) =>
+            run(locked() && s.width > 0 ? { cmd: "setSize", width: value, height: (s.height * value) / s.width } : { cmd: "setWidth", value })),
+          length("H", s.height, (value) =>
+            run(locked() && s.height > 0 ? { cmd: "setSize", width: (s.width * value) / s.height, height: value } : { cmd: "setHeight", value })),
         ),
+        check(t("Lock proportions"), locked(), (keep) => localStorage.setItem(LOCK, keep ? "1" : "")),
         row(
           s.count === 1 && number(t("Angle"), s.angle, (value) => run({ cmd: "setAngle", value })),
           number(t("Opacity"), s.opacity * 100, (v) => run({ cmd: "setOpacity", value: v / 100 })),

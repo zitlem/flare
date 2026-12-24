@@ -1111,6 +1111,7 @@ async function newFromTemplate() {
   const name = TEMPLATES.find(([id]) => id === answer.kind)![1];
   const decor = await Promise.all((DECOR[answer.kind] ?? []).map(async (id) => [id, await artText(id)]));
   const bytes = new TextEncoder().encode(template(answer.kind, answer.paper, Object.fromEntries(decor)));
+  if (decor.some(([, svg]) => !svg)) status.textContent = t("Download clipart in the Library panel to decorate templates.");
   await openBytes(bytes, `${name}.svg`);
   const [width, height] = PAPERS[answer.paper];
   run({ cmd: "setCanvas", width, height, ppi: PPI });
@@ -1313,6 +1314,11 @@ for (const [id, vertical] of [["ruler-x", false], ["ruler-y", true]] as const) {
   });
 }
 
+// On Windows, Alt on its own moves to the menu bar, which would take an Alt-drag with it.
+for (const type of ["keydown", "keyup"] as const) {
+  addEventListener(type, (event) => event.key === "Alt" && event.preventDefault(), true);
+}
+
 // Ahead of the page's other keys, and of the browser's own such as Ctrl+R.
 addEventListener(
   "keydown",
@@ -1430,6 +1436,10 @@ async function start() {
   await listFonts()
     .then(() => loadFont(core, (textFont = defaultFamily(families))))
     .catch(report);
-  if (!(await recover().catch(report))) await open(t("Untitled {number}", { number: untitled++ }), 1920, 1080, 0);
+  // Started with a file, as by "Open with". Recovery waits for an ordinary start, since
+  // another copy of Flare may still be working on what it saved.
+  const given = await Files.startupFiles().catch(() => []);
+  for (const file of given) await openPath(file);
+  if (!given.length && !(await recover().catch(report))) await open(t("Untitled {number}", { number: untitled++ }), 1920, 1080, 0);
 }
 void start();

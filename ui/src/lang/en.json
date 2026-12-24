@@ -910,5 +910,8 @@
   "Downloading {at} of {of}…": "Downloading {at} of {of}…",
   "Clipart downloaded.": "Clipart downloaded.",
   "Your clipart is up to date.": "Your clipart is up to date.",
-  "Could not download. Check the internet connection and try again.": "Could not download. Check the internet connection and try again."
+  "Could not download. Check the internet connection and try again.": "Could not download. Check the internet connection and try again.",
+  "Lock proportions": "Lock proportions",
+  "Transparent background": "Transparent background",
+  "Download clipart in the Library panel to decorate templates.": "Download clipart in the Library panel to decorate templates."
 }

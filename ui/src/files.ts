@@ -10,6 +10,7 @@ export const pickSave = (name: string, extension: string) =>
   invoke<Chosen | null>("pick_save", { name, extension });
 export const readFile = async (path: string) => new Uint8Array(await invoke<ArrayBuffer>("read_file", { path }));
 export const recentFiles = () => invoke<Chosen[]>("recent_files");
+export const startupFiles = () => invoke<Chosen[]>("startup_files");
 
 /** With `remember`, the file joins the recent list. */
 export const writeFile = (path: string, data: Uint8Array, remember: boolean) =>

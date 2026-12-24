@@ -910,5 +910,8 @@
   "Downloading {at} of {of}…": "Скачивание {at} из {of}…",
   "Clipart downloaded.": "Клипарт скачан.",
   "Your clipart is up to date.": "Клипарт уже последний.",
-  "Could not download. Check the internet connection and try again.": "Не удалось скачать. Проверьте интернет и попробуйте ещё раз."
+  "Could not download. Check the internet connection and try again.": "Не удалось скачать. Проверьте интернет и попробуйте ещё раз.",
+  "Lock proportions": "Сохранять пропорции",
+  "Transparent background": "Прозрачный фон",
+  "Download clipart in the Library panel to decorate templates.": "Скачайте клипарт в панели «Библиотека», чтобы украсить шаблоны."
 }

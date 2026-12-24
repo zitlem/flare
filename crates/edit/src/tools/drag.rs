@@ -41,6 +41,9 @@ impl Session {
                 {
                     self.selection = drag.selection.clone();
                     self.duplicate_selection(Vec2::ZERO);
+                } else if mods.alt {
+                    // Pressed after the drag began: what moves from here on is a copy.
+                    self.duplicate_selection(Vec2::ZERO);
                 }
                 let mut by = p - start;
                 if mods.shift {

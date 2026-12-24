@@ -215,6 +215,11 @@ pub enum Command {
     SetHeight {
         value: f64,
     },
+    /// Both sides at once, for a size typed with the proportions locked.
+    SetSize {
+        width: f64,
+        height: f64,
+    },
     SetAngle {
         value: f64,
     },
@@ -796,6 +801,9 @@ impl Session {
             Command::SetHeight { value } => {
                 self.edit("Size", |s| s.set_size(None, Some(sane(value))))
             }
+            Command::SetSize { width, height } => self.edit("Size", |s| {
+                s.set_size(Some(sane(width)), Some(sane(height)))
+            }),
             Command::SetAngle { value } => self.edit("Rotate", |s| {
                 let [id] = s.selection[..] else {
                     return false;

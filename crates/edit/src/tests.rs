@@ -1158,3 +1158,34 @@ fn recoloring_keeps_shades_and_can_be_reset() {
     s.run(Command::ResetColors);
     assert_eq!(color(&s, dress), Color(pink));
 }
+
+#[test]
+fn alt_pressed_during_a_drag_moves_a_copy() {
+    let mut s = session();
+    let first = draw(&mut s, Tool::Rect, (10.0, 10.0), (60.0, 60.0));
+    s.set_tool(Tool::Select);
+    let alt = Modifiers { alt: true, ..NONE };
+    s.pointer_down((30.0, 30.0).into(), NONE, 1.0);
+    s.pointer_move((80.0, 30.0).into(), NONE, 1.0);
+    s.pointer_move((200.0, 30.0).into(), alt, 1.0);
+    s.pointer_move((210.0, 30.0).into(), alt, 1.0);
+    s.pointer_up((210.0, 30.0).into(), alt, 1.0);
+    let copy = s.selection()[0];
+    assert_ne!(copy, first);
+    assert_eq!(bounds(&s, first).x0, 10.0);
+    assert_eq!(bounds(&s, copy).x0, 190.0);
+    s.run(Command::Undo);
+    assert!(s.document().node(copy).is_none());
+}
+
+#[test]
+fn a_size_can_be_given_as_both_sides_at_once() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (10.0, 10.0), (110.0, 60.0));
+    s.run(Command::SetSize {
+        width: 200.0,
+        height: 100.0,
+    });
+    let b = bounds(&s, id);
+    assert_eq!((b.width(), b.height()), (200.0, 100.0));
+}

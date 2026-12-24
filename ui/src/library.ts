@@ -10,10 +10,7 @@ import { language, t } from "./i18n.ts";
 /** `at` is where it was dropped in the window; without it, the middle of the view. */
 type Place = (svg: string, name: string, at?: { x: number; y: number }, scene?: boolean) => void;
 
-// A few pieces come with Flare, for the templates; the rest are downloaded.
-const STARTER = import.meta.glob("./starter/*/*.svg", { query: "?url", import: "default", eager: true }) as Record<string, string>;
-
-let PIECES: Piece[] = pieces(STARTER);
+let PIECES: Piece[] = [];
 /** The categories as the repository lists them; empty until something is downloaded. */
 let CATALOG: Category[] = [];
 /** The files of the person's own pieces. */
@@ -22,10 +19,10 @@ let OWN: string[] = [];
 /** Takes in what has been downloaded. A source is a file's address or a stored key. */
 async function refresh() {
   const found = await files();
-  const art: Record<string, string> = { ...STARTER };
+  const art: Record<string, string> = {};
   for (const path of found) {
     if (path.startsWith(`${MINE}/`)) continue;
-    art[`./starter/${path.replace(/\.\w+$/, "")}.svg`] = `store:${path}`;
+    art[`./art/${path.replace(/\.\w+$/, "")}.svg`] = `store:${path}`;
   }
   OWN = found.filter((path) => path.startsWith(`${MINE}/`));
   CATALOG = await catalog();
@@ -60,6 +57,7 @@ function picture(source: string, alt: string): HTMLImageElement {
 
 /** The text of a piece's front view, by its file name. */
 export async function artText(id: string): Promise<string> {
+  if (!PIECES.length) await refresh();
   const piece = PIECES.find((p) => p.id === id);
   return piece ? read(piece.views[0][1]) : "";
 }
@@ -217,7 +215,7 @@ export function setUpLibrary(
     localStorage.removeItem("flare.clipart");
   };
   void moveEarlier().then(refresh).then(() => {
-    if (PIECES.length > Object.keys(STARTER).length) fetching.textContent = t("Update clipart");
+    if (PIECES.length) fetching.textContent = t("Update clipart");
     show();
   });
   /** Adds a piece of the person's own. */
