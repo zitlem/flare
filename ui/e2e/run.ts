@@ -268,6 +268,24 @@ async function main() {
     await dismiss();
   });
 
+  await test("keeping the printed size scales the drawing with the resolution", async () => {
+    await fresh();
+    await shape();
+    await call("menu", { id: "image-size" });
+    const list = async () => (await call("ui", { action: "list" })) as { ref: number; label: string }[];
+    const set = async (start: string, value: unknown) =>
+      call("ui", { action: "set", ref: (await list()).find((c) => c.label.startsWith(start))!.ref, value });
+    await set("Keep the printed size", true);
+    await set("Pixels/inch", 192);
+    await call("ui", { action: "click", ref: (await list()).find((c) => c.label === "OK")!.ref });
+    await sleep(300);
+    const state = await inspect();
+    check(state.width === 800 && state.height === 600, `${state.width} by ${state.height}`);
+    await call("menu", { id: "image-size" });
+    await set("Keep the printed size", false);
+    await dismiss();
+  });
+
   await test("the page grid window is filled in and closes", async () => {
     await fresh();
     await call("menu", { id: "page-grid" });

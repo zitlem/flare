@@ -21,6 +21,7 @@ export const NOT_FOR_AGENTS: Record<string, string> = {
   save: "may open a system window; use the file tool",
   "save-as": "opens a system window; use the file tool",
   print: "opens a system window",
+  "recover-closed": "holds work the person closed without saving",
   "export-slices": "opens a system window; use the file tool, exportFolder slices",
   "export-table": "opens a system window; use the file tool, exportFolder table",
   "export-sprites": "opens a system window; use the file tool, exportFolder sprites",

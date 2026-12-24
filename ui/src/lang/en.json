@@ -1078,5 +1078,20 @@
   "Right-click a box to delete its picture or to remove the box.": "Right-click a box to delete its picture or to remove the box.",
   "In the Layers panel, use the arrows to reorder. Right-click a row for more.": "In the Layers panel, use the arrows to reorder. Right-click a row for more.",
   "Saving and exporting": "Saving and exporting",
-  "Save keeps everything editable. Save As also makes a finished picture, PDF or SVG.": "Save keeps everything editable. Save As also makes a finished picture, PDF or SVG."
+  "Save keeps everything editable. Save As also makes a finished picture, PDF or SVG.": "Save keeps everything editable. Save As also makes a finished picture, PDF or SVG.",
+  "Recover Closed Drawings…": "Recover Closed Drawings…",
+  "Closed without saving": "Closed without saving",
+  "Keep them for": "Keep them for",
+  "Do not keep": "Do not keep",
+  "1 day": "1 day",
+  "7 days": "7 days",
+  "30 days": "30 days",
+  "90 days": "90 days",
+  "Until I delete them": "Until I delete them",
+  "Nothing is being kept.": "Nothing is being kept.",
+  "Today": "Today",
+  "{count} days ago": "{count} days ago",
+  "Open": "Open",
+  "Keep the printed size": "Keep the printed size",
+  "Transparent": "Transparent"
 }

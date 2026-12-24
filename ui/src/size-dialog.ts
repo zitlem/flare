@@ -16,6 +16,8 @@ export type Size = {
   allPages: boolean;
   /** Degrees to turn the drawing by first. */
   rotate: number;
+  /** The drawing is to print at the same size at the new pixels per inch. */
+  keepPrint: boolean;
 };
 
 export type Options = {
@@ -38,6 +40,7 @@ export type Options = {
 };
 
 const LAST = "flare.lastSize";
+const KEEP_PRINT = "flare.keepPrintSize";
 
 const ROWS = ["top", "middle", "bottom"];
 const COLUMNS = ["left", "center", "right"];
@@ -60,6 +63,10 @@ export function sizeDialog(options: Options): Promise<Size | null> {
   const result = h("p", { className: "message" });
   const only = h("input", { type: "checkbox", checked: true });
   const constrain = h("input", { type: "checkbox", checked: true });
+  // Only a drawing that already exists has a printed size to keep.
+  const offersKeep = Boolean(options.anchored || options.scaling);
+  const keepPrint = h("input", { type: "checkbox", checked: localStorage.getItem(KEEP_PRINT) === "1" });
+  keepPrint.addEventListener("change", () => localStorage.setItem(KEEP_PRINT, keepPrint.checked ? "1" : ""));
 
   /** Pixels in one of the unit, for a side that was `whole` pixels. */
   const per = (whole: number, at = ppi) => (unit === "%" ? whole / 100 : pixelsPer(unit, at));
@@ -103,11 +110,13 @@ export function sizeDialog(options: Options): Promise<Size | null> {
     const next = Number(ppiBox.value);
     if (!(next >= 1 && next <= 10_000)) return;
     // In a physical unit the typed size is meant, so the pixels follow.
-    const scale = per(1, next) / per(1);
+    // In pixels the numbers stay, unless the printed size is to be kept.
+    const scale = offersKeep && keepPrint.checked && unit === "px" ? next / ppi : per(1, next) / per(1);
     width *= scale;
     height *= scale;
     ppi = next;
-    summary();
+    if (scale !== 1 && unit === "px") show();
+    else summary();
   });
   const choices: [string, string][] = options.scaling ? [...NAMES, ["%", t("Percent")]] : NAMES;
   const units = select(choices, unit, (value) => {
@@ -194,6 +203,7 @@ export function sizeDialog(options: Options): Promise<Size | null> {
       !options.scaling && h("button", { type: "button", textContent: t("⇄ Swap width and height"), onclick: swap }),
       field(t("Units"), units),
       field(t("Pixels/inch"), ppiBox),
+      offersKeep && h("label", { className: "check" }, keepPrint, t("Keep the printed size")),
       result,
       options.anchored &&
         h("div", { className: "field" }, h("span", {}, t("Anchor")), h("div", { className: "anchor" }, ...spots)),
@@ -234,6 +244,7 @@ export function sizeDialog(options: Options): Promise<Size | null> {
         unit: chosenUnit,
         allPages: Boolean(options.pages) && !only.checked,
         rotate: Number(rotate.value),
+        keepPrint: offersKeep && keepPrint.checked,
       });
     });
   });

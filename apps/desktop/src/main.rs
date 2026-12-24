@@ -4,6 +4,7 @@
 // Without this Windows opens a terminal window beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod discarded;
 mod files;
 mod fonts;
 mod home;
@@ -61,6 +62,10 @@ fn main() {
             files::autosave_remove,
             files::autosave_list,
             files::autosave_read,
+            discarded::discarded_keep,
+            discarded::discarded_list,
+            discarded::discarded_read,
+            discarded::discarded_remove,
             files::copy_picture,
             files::copy_text,
             files::pick_folder,

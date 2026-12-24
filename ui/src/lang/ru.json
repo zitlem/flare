@@ -1078,5 +1078,20 @@
   "Right-click a box to delete its picture or to remove the box.": "Правый щелчок по рамке: удалить картинку или саму рамку.",
   "In the Layers panel, use the arrows to reorder. Right-click a row for more.": "В панели слоёв меняйте порядок стрелками. Остальное — по правому щелчку.",
   "Saving and exporting": "Сохранение и экспорт",
-  "Save keeps everything editable. Save As also makes a finished picture, PDF or SVG.": "«Сохранить» оставляет всё редактируемым. «Сохранить как» делает и готовую картинку, PDF или SVG."
+  "Save keeps everything editable. Save As also makes a finished picture, PDF or SVG.": "«Сохранить» оставляет всё редактируемым. «Сохранить как» делает и готовую картинку, PDF или SVG.",
+  "Recover Closed Drawings…": "Восстановить закрытые рисунки…",
+  "Closed without saving": "Закрытые без сохранения",
+  "Keep them for": "Хранить",
+  "Do not keep": "Не хранить",
+  "1 day": "1 день",
+  "7 days": "7 дней",
+  "30 days": "30 дней",
+  "90 days": "90 дней",
+  "Until I delete them": "Пока не удалю",
+  "Nothing is being kept.": "Ничего не хранится.",
+  "Today": "Сегодня",
+  "{count} days ago": "дней назад: {count}",
+  "Open": "Открыть",
+  "Keep the printed size": "Сохранить размер при печати",
+  "Transparent": "Прозрачный"
 }

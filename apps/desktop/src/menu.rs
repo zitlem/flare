@@ -25,6 +25,7 @@ const FILE: &[Line] = &[
     Some(("new-template", "New from Template…", "")),
     Some(("open", "Open…", "CmdOrCtrl+O")),
     Some(("open-recent", "Open Recent…", "CmdOrCtrl+Shift+O")),
+    Some(("recover-closed", "Recover Closed Drawings…", "")),
     None,
     Some(("save", "Save", "CmdOrCtrl+S")),
     Some(("save-as", "Save As…", "CmdOrCtrl+Shift+S")),

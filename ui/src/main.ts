@@ -3,6 +3,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { findTool, showHelp } from "./help";
+import { forget, keepDays, keepDiscarded, pickDiscarded, read as readDiscarded, tidy as tidyDiscarded } from "./discarded";
 import { listen } from "@tauri-apps/api/event";
 import { findPanel, spellingPanel, type Mistake } from "./find";
 import { print, type PrintPage } from "./print";
@@ -790,9 +791,30 @@ async function closeTab(id: number) {
     ]);
     if (answer === t("Cancel") || (answer === t("Save") && !(await save(doc)))) return;
   }
-  Files.autosaveRemove(doc.key).catch(report);
+  await discard(doc).catch(report);
   core.call("close", [id]).catch(report);
   show(Tabs.close(tabs, id));
+}
+
+/** Lets go of a closed drawing's recovery copy. One that was never saved is put aside for a
+ * while first, in case closing it was a mistake. */
+async function discard(doc: Doc) {
+  if (dirty(doc) && keepDays() > 0) {
+    const bytes = await core.call<Uint8Array>("autosave", [doc.id]);
+    await Files.autosaveWrite(doc.key, doc.name, doc.path, bytes);
+    await keepDiscarded(doc.key);
+  }
+  await Files.autosaveRemove(doc.key);
+}
+
+async function recoverClosed() {
+  const kept = await pickDiscarded();
+  if (!kept) return;
+  const { doc } = await openBytes(await readDiscarded(kept.key), `${kept.name}.fl.png`);
+  // Unsaved until the person saves it; its recovery copy takes over from the kept one.
+  Object.assign(doc, { saved: -1 });
+  tabNames();
+  await forget(kept.key);
 }
 
 async function about() {
@@ -815,7 +837,7 @@ async function quit() {
       if (answer === t("Cancel")) return;
       if (answer === t("Save all")) for (const doc of unsaved) if (!(await save(doc))) return;
     }
-    for (const doc of tabs.items) await Files.autosaveRemove(doc.key);
+    for (const doc of tabs.items) await discard(doc).catch(report);
     await Files.quit();
   } finally {
     quitting = false;
@@ -842,7 +864,9 @@ async function recover() {
     t("Flare stopped with unsaved work: {names}", { names: found.map((f) => f.name).join(", ") }),
     [t("Recover"), t("Discard"), t("Not now")],
   );
-  if (answer === t("Discard")) for (const f of found) await Files.autosaveRemove(f.key);
+  if (answer === t("Discard")) {
+    for (const f of found) await keepDiscarded(f.key).catch(() => Files.autosaveRemove(f.key));
+  }
   if (answer !== t("Recover")) return false;
   for (const f of found) {
     try {
@@ -928,8 +952,14 @@ async function canvasSize() {
   });
   if (!size) return;
   setUnit(size.unit);
-  const { width, height, ppi, anchor, allPages, rotate } = size;
+  const { width, height, ppi, anchor, allPages, rotate, keepPrint } = size;
   if (rotate) await run({ cmd: "rotateCanvas", degrees: rotate });
+  // To print the same size at another resolution, the artwork grows or shrinks with it.
+  const now = current()?.state;
+  if (keepPrint && now && ppi !== now.ppi) {
+    const by = ppi / now.ppi;
+    await run({ cmd: "imageSize", width: Math.round(now.width * by), height: Math.round(now.height * by), ppi, allPages });
+  }
   run({ cmd: "setCanvas", width, height, ppi, anchor, allPages });
 }
 
@@ -1216,6 +1246,7 @@ const commands: Record<string, () => void> = {
   "canvas-size": () => void canvasSize(),
   "page-grid": () => void pageGrid().catch(report),
   "find-tool": () => void openFinder().catch(report),
+  "recover-closed": () => void recoverClosed().catch(report),
   help: () => showHelp(),
   fullscreen: () => void toggleFullScreen().catch(report),
   "canvas-right": command({ cmd: "rotateCanvas", degrees: 90 }),
@@ -1921,6 +1952,7 @@ async function start() {
   // Started with a file, as by "Open with". Recovery waits for an ordinary start, since
   // another copy of Flare may still be working on what it saved.
   const given = await Files.startupFiles().catch(() => []);
+  void tidyDiscarded().catch(report);
   for (const file of given) await openPath(file);
   if (!given.length && !(await recover().catch(report))) await open(t("Untitled {number}", { number: untitled++ }), 1920, 1080, 0);
 }

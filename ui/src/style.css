@@ -256,3 +256,11 @@ dialog.help { width: min(560px, 92vw); }
 dialog.help .topics { max-height: 60vh; overflow-y: auto; }
 dialog.help h4 { margin: 12px 0 4px; }
 dialog.help p { margin: 4px 0; }
+
+dialog.discarded { width: min(480px, 92vw); }
+.kept { max-height: 50vh; overflow-y: auto; margin-bottom: 8px; }
+.kept .row { flex-wrap: nowrap; padding: 3px 0; }
+.kept .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.clear-paint { width: 22px; height: 20px; border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(to top right, transparent 46%, #e53935 46% 54%, transparent 54%), repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 0 0 / 8px 8px; }
+.clear-paint[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }

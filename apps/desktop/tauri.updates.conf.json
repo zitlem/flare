@@ -1,10 +1,14 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "bundle": { "createUpdaterArtifacts": true },
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
   "plugins": {
     "updater": {
-      "pubkey": "PUT THE PUBLIC KEY HERE",
-      "endpoints": ["https://github.com/zitlem/flare/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY5MzM5MDc4RkM2OUE2MEEKUldRS3BtbjhlSkF6K2JRZnJBUTJYL3BpUUE1Q0FCQVl2bGJ6cENNaE1Qdkg3dzNxSVp1aUI3eFQK",
+      "endpoints": [
+        "https://github.com/zitlem/flare/releases/download/updates/latest.json"
+      ],
       "requireSignedVersion": true
     }
   }

@@ -36,6 +36,14 @@ function colorField(color: Color, apply: (color: Color) => void): HTMLElement {
   return h("div", { className: "color" }, picker, text, alpha, "%");
 }
 
+/** One press for no paint, shown as the checkerboard of see-through. */
+function clear(paint: Paint | null, apply: (paint: Paint | null) => void): HTMLElement {
+  const swatch = button("", t("Transparent"), () => apply(null));
+  swatch.className = "clear-paint";
+  swatch.setAttribute("aria-pressed", String(!paint));
+  return swatch;
+}
+
 function paintEditor(
   title: string,
   paint: Paint | null,
@@ -43,7 +51,7 @@ function paintEditor(
   pattern?: () => void,
 ): HTMLElement {
   const kinds: [string, string][] = [
-    ["none", t("None")], ["solid", t("Solid")], ["linear", t("Linear")], ["radial", t("Radial")], ...SHAPES,
+    ["none", t("Transparent")], ["solid", t("Solid")], ["linear", t("Linear")], ["radial", t("Radial")], ...SHAPES,
   ];
   const box = h(
     "section",
@@ -52,6 +60,7 @@ function paintEditor(
       "div",
       { className: "row" },
       h("h3", {}, title),
+      clear(paint, apply),
       select(
         pattern ? [...kinds, ["pattern", t("Pattern…")]] : kinds,
         paint?.type === "shaped" ? paint.shape : (paint?.type ?? "none"),
