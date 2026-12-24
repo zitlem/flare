@@ -108,5 +108,12 @@
   "trimCanvas": {"about": "Fit the canvas to the drawing", "example": {"cmd": "trimCanvas"}},
   "addGuide": {"about": "Add a ruler guide", "example": {"cmd": "addGuide", "vertical": true, "position": 100}},
   "clearGuides": {"about": "Remove guides", "example": {"cmd": "clearGuides"}},
+  "pageGrid": {"about": "Divide the page into columns and rows with guides, inside a margin and apart by a gap", "example": {"cmd": "pageGrid", "columns": 3, "rows": 2, "margin": 20, "gap": 10}},
+  "stickerSheet": {"about": "Placeholders in rows and columns over an area [x,y,w,h] or the whole page; changes the selected sheet. Give columns and rows, or cellWidth and cellHeight", "example": {"cmd": "stickerSheet", "layout": {"columns": 3, "rows": 4, "margin": 20, "gap": 10, "shape": "rounded"}}},
+  "makePlaceholder": {"about": "Turn the selected shapes into empty placeholders", "example": {"cmd": "makePlaceholder"}},
+  "fillSlot": {"about": "Move an object into a placeholder, fitted to it (numbers from inspect)", "example": {"cmd": "fillSlot", "slot": 3, "from": 2}},
+  "setSlotFit": {"about": "Show the whole picture (fit) or cover the placeholder (fill)", "example": {"cmd": "setSlotFit", "fit": "fill"}},
+  "emptyPlaceholder": {"about": "Take the pictures out of the selected placeholders", "example": {"cmd": "emptyPlaceholder"}},
+  "fillAll": {"about": "Copy one picture into every empty placeholder of the sheet", "example": {"cmd": "fillAll"}},
   "setSettings": {"about": "Grid and snapping", "example": {"cmd": "setSettings", "showGrid": false, "snap": true}}
 }

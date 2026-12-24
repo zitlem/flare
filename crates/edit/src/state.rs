@@ -41,6 +41,8 @@ pub struct SelectionInfo {
     pub nine: Option<[f64; 4]>,
     pub has_mask: bool,
     pub painting_mask: bool,
+    /// Set for a placeholder or a sticker sheet.
+    pub holder: Option<flare_model::Holder>,
 }
 
 /// A slice or hotspot as the panel lists it.
@@ -172,6 +174,11 @@ pub struct State {
 }
 
 fn kind(node: &Node) -> &'static str {
+    match node.holder {
+        Some(flare_model::Holder::Slot { .. }) => return "placeholder",
+        Some(flare_model::Holder::Sheet { .. }) => return "sticker sheet",
+        None => {}
+    }
     match &node.content {
         Content::Shape { geometry, .. } => match geometry {
             Geometry::Rect { .. } => "rectangle",
@@ -273,6 +280,7 @@ impl Session {
             style_id: node.style_id,
             has_mask: node.mask.is_some(),
             painting_mask: self.painting_mask(node.id),
+            holder: node.holder,
             nine: match &node.content {
                 Content::Image { image } => Some(image.nine.unwrap_or_default()),
                 _ => None,

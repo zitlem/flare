@@ -60,7 +60,7 @@ impl Session {
                 }
                 "Change path"
             }
-            Kind::Resize(_) => "Resize",
+            Kind::Resize(_) | Kind::ResizeOne { .. } => "Resize",
             Kind::Rotate => "Rotate",
             Kind::Radius { .. } => "Corner radius",
             Kind::AutoHandle { .. } => "Shape handle",

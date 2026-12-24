@@ -191,8 +191,8 @@ section.collapsed > :not(:first-child) { display: none; }
 
 #library { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 #library input { flex: 1; }
-#art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
-.art { height: 72px; padding: 4px; background: #d9d9de; touch-action: none; }
+#art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--art, 72px), 100%), 1fr)); gap: 4px; }
+.art { height: var(--art, 72px); padding: 4px; background: #d9d9de; touch-action: none; }
 .art:hover { background: #fff; }
 .art img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 
@@ -202,7 +202,9 @@ section.collapsed > :not(:first-child) { display: none; }
 .art.several { position: relative; }
 .art.several::after { content: "\25E2"; position: absolute; right: 2px; bottom: 0; font-size: 9px; color: #555; }
 .views-popup { position: fixed; z-index: 30; display: flex; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 40%); }
-.views-popup .art { width: 84px; flex: none; }
+.views-popup .art { width: clamp(84px, var(--art, 72px), 160px); height: clamp(72px, var(--art, 72px), 160px); flex: none; }
+.art-size { display: flex; align-items: center; gap: 6px; color: var(--dim); }
+#library .art-size input { min-width: 0; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 3px; }
 .chips button { font-size: 11px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; }
@@ -226,3 +228,9 @@ section.collapsed > :not(:first-child) { display: none; }
   font-family: monospace;
   user-select: text;
 }
+
+#drop-target { position: absolute; z-index: 5; pointer-events: none; border: 2px solid var(--accent); background: rgb(74 144 226 / 18%); border-radius: 4px; }
+.art-ghost { position: fixed; z-index: 40; width: 96px; height: 96px; margin: -48px 0 0 -48px; object-fit: contain; opacity: 0.6; pointer-events: none; }
+.sheet-preview { width: 100%; height: 150px; margin-top: 8px; }
+.sheet-preview rect { fill: rgb(74 144 226 / 25%); stroke: var(--accent); vector-effect: non-scaling-stroke; }
+.field[hidden] { display: none; }

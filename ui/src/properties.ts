@@ -148,7 +148,7 @@ export function properties(
   pattern: () => void,
   picked: TextRange | null = null,
   unit: Unit,
-  sizes: { imageSize: () => void; canvasSize: () => void },
+  sizes: { imageSize: () => void; canvasSize: () => void; pageGrid: () => void },
   hose: () => void = () => {},
 ): Node[] {
   /** A number box for a length, shown and typed in the chosen unit. */
@@ -218,6 +218,7 @@ export function properties(
           button(t("Fit canvas"), t("Fit the canvas to what is on it"), () => run({ cmd: "trimCanvas" })),
           button(t("Clear guides"), t("Remove all guides"), () => run({ cmd: "clearGuides" })),
         ),
+        row(button(t("Page grid…"), t("Divide the page into columns and rows"), sizes.pageGrid)),
       ),
       h(
         "section",

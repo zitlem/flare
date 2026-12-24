@@ -19,6 +19,49 @@ impl Session {
         }
     }
 
+    /// The box of each item when several are selected, to show which they are.
+    pub(super) fn item_frames(&self) -> Vec<(NodeId, Frame)> {
+        if self.selection.len() < 2 {
+            return Vec::new();
+        }
+        self.selection
+            .iter()
+            .filter_map(|&id| {
+                let frame = Frame {
+                    rect: self.document.node(id)?.local_box()?,
+                    to_world: self.document.world_transform(id),
+                };
+                Some((id, frame))
+            })
+            .collect()
+    }
+
+    /// The corner of one item's own box at `p`. Small items and large selections have no
+    /// handles, which would leave nowhere to take hold of them to move.
+    pub(super) fn item_corner(&self, p: Point, zoom: f64) -> Option<(NodeId, Corner)> {
+        self.item_frames()
+            .into_iter()
+            .rev()
+            .filter(|(_, frame)| self.item_has_handles(frame, zoom))
+            .find_map(|(id, frame)| {
+                let corner = CORNERS
+                    .iter()
+                    .find(|&&c| frame.at(c).distance(p) * zoom <= GRAB)?;
+                Some((id, *corner))
+            })
+    }
+
+    pub(super) fn item_has_handles(&self, frame: &Frame, zoom: f64) -> bool {
+        /// More than this and the handles cover the drawing.
+        const MOST: usize = 30;
+        /// Shortest side on screen.
+        const LEAST: f64 = 24.0;
+        let side = |a: (f64, f64), b: (f64, f64)| frame.at(a).distance(frame.at(b)) * zoom;
+        self.selection.len() <= MOST
+            && side((0.0, 0.0), (1.0, 0.0)) >= LEAST
+            && side((0.0, 0.0), (0.0, 1.0)) >= LEAST
+    }
+
     /// The selected path node, if exactly one shape is selected.
     pub(super) fn path_target(&self) -> Option<(NodeId, Path, Affine)> {
         let [id] = self.selection[..] else {

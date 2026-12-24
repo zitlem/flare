@@ -98,7 +98,22 @@ export type Selection = {
   nine: [number, number, number, number] | null;
   hasMask: boolean;
   paintingMask: boolean;
+  holder: Holder | null;
 };
+
+export type SheetLayout = {
+  margin: number;
+  gap: number;
+  shape: "rectangle" | "rounded" | "circle";
+  columns: number;
+  rows: number;
+  cellWidth: number;
+  cellHeight: number;
+};
+
+export type Holder =
+  | { type: "slot"; width: number; height: number; shape: string; fit: "fit" | "fill" }
+  | { type: "sheet"; width: number; height: number; layout: SheetLayout };
 
 export type LayerRow = {
   id: number;

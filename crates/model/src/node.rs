@@ -257,6 +257,9 @@ pub struct Node {
     /// How it looked before it was recolored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<Box<Original>>,
+    /// Set on a group that is a placeholder or a sticker sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder: Option<crate::Holder>,
     /// What it is.
     pub content: Content,
 }
@@ -290,6 +293,7 @@ impl Node {
             button: None,
             style_id: None,
             original: None,
+            holder: None,
             content,
         }
     }
@@ -346,6 +350,9 @@ impl Node {
 
     /// The outline that cuts out a clipping group, in the group's own coordinates.
     pub fn clip_path(&self) -> Option<BezPath> {
+        if let Some(cut) = self.holder.and_then(|h| h.outline()) {
+            return Some(cut);
+        }
         let mask = self.children().last().filter(|_| self.clip)?;
         mask.outline().map(|o| mask.transform * o)
     }
@@ -353,7 +360,8 @@ impl Node {
     /// The children that are painted: all but the mask of a clipping group.
     pub fn painted_children(&self) -> &[Arc<Node>] {
         let all = self.children();
-        if self.clip_path().is_some() {
+        // A placeholder is cut by its own outline, not by a child.
+        if self.holder.is_none() && self.clip_path().is_some() {
             &all[..all.len() - 1]
         } else {
             all
@@ -369,6 +377,9 @@ impl Node {
 
     /// The box of the content in the node's own coordinates; `None` for an empty group.
     pub fn local_box(&self) -> Option<Rect> {
+        if let Some(holder) = &self.holder {
+            return Some(holder.area());
+        }
         match &self.content {
             Content::Shape { geometry, .. } => Some(geometry.local_box()),
             Content::Text { text, .. } if text.along.is_some() => {
@@ -409,6 +420,9 @@ impl Node {
     /// Box after placing the node with `parent` as the outer transform.
     pub fn bounds(&self, parent: Affine) -> Option<Rect> {
         let to_world = parent * self.transform;
+        if let Some(holder) = &self.holder {
+            return Some(to_world.transform_rect_bbox(holder.area()));
+        }
         match &self.content {
             // Exact for curves: transform the outline, not its box.
             Content::Shape { .. } | Content::Boolean { .. } => {
@@ -433,6 +447,10 @@ impl Node {
     /// True if the document point touches what the node paints.
     pub fn hit(&self, point: Point, tolerance: f64, parent: Affine) -> bool {
         let to_world = parent * self.transform;
+        // All of a placeholder can be clicked, filled or empty.
+        if let Some(outline) = self.holder.and_then(|h| h.outline()) {
+            return (to_world * outline).winding(point) != 0;
+        }
         match &self.content {
             Content::Shape { style, .. } | Content::Boolean { style, .. } => {
                 let Some(outline) = self.outline() else {

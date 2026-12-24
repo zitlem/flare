@@ -31,6 +31,12 @@ pub(crate) fn resize_local(node: &mut Node, old: Rect, new: (Point, Point)) {
     );
     let place = Affine::translate(origin.to_vec2()) * Affine::scale_non_uniform(flip_x, flip_y);
     let top_left = old.origin().to_vec2();
+    // A placeholder or sheet changes its box; its contents are then fitted to it.
+    if let Some(holder) = &mut node.holder {
+        holder.resize(size.width, size.height);
+        node.transform *= Affine::translate(origin.to_vec2()) * Affine::translate(-top_left);
+        return;
+    }
     match &mut node.content {
         Content::Shape { geometry, .. } => {
             geometry.resize(size);
@@ -81,7 +87,8 @@ pub(crate) fn apply_world(document: &mut Document, id: NodeId, by: Affine) {
             && axis_aligned(node.transform)
             && node.transform.as_coeffs()[0] > 0.0
             && node.transform.as_coeffs()[3] > 0.0
-            && matches!(node.content, Content::Shape { .. } | Content::Image { .. });
+            && (node.holder.is_some()
+                || matches!(node.content, Content::Shape { .. } | Content::Image { .. }));
         match node.local_box().filter(|_| resizable) {
             Some(old) => {
                 let [a, _, _, d, e, f] = node.transform.as_coeffs();

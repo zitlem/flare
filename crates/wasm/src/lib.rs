@@ -396,6 +396,51 @@ impl Engine {
         Ok(())
     }
 
+    /// The placeholder at a document point, as `[number, x0, y0, x1, y1]`; empty if none.
+    pub fn slot_at(&self, id: u32, x: f64, y: f64) -> Vec<f64> {
+        self.sessions
+            .get(&id)
+            .and_then(|s| s.slot_at(Point::new(x, y)))
+            .map_or_else(Vec::new, |(slot, b)| {
+                vec![slot as f64, b.x0, b.y0, b.x1, b.y1]
+            })
+    }
+
+    /// Puts a picture or piece of art into a placeholder, as one step to undo. With `slot` 0
+    /// it goes into the chosen one, and false means there is none.
+    pub fn fill_slot(
+        &mut self,
+        id: u32,
+        slot: f64,
+        bytes: Vec<u8>,
+        name: &str,
+    ) -> Result<bool, JsError> {
+        let Some(session) = self.sessions.get(&id) else {
+            return Ok(false);
+        };
+        let slot = if slot > 0.0 {
+            Some(slot as NodeId)
+        } else {
+            session.chosen_slot()
+        };
+        let Some(slot) = slot else {
+            return Ok(false);
+        };
+        let before = session.selection().to_vec();
+        let mark = session.mark();
+        self.place_image(id, bytes, name)?;
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return Ok(false);
+        };
+        let Some(&placed) = session.selection().first() else {
+            return Ok(false);
+        };
+        session.fill_placeholder(slot, placed, before);
+        session.join_steps("Fill placeholder", mark);
+        measure(session, &mut self.text);
+        Ok(true)
+    }
+
     /// Replaces the selected picture with shapes traced from it: `colors` of them, or only
     /// the dark lines with 0. `shaded` fills with gradients where the picture changes evenly.
     pub fn trace(

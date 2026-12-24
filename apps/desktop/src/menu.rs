@@ -69,6 +69,13 @@ const ALIGN: &[Line] = &[
 const MODIFY: &[Line] = &[
     Some(("image-size", "Image Size…", "")),
     Some(("canvas-size", "Canvas Size…", "")),
+    Some(("page-grid", "Page Grid…", "")),
+    Some(("sticker-sheet", "Sticker Sheet…", "")),
+    Some(("make-placeholder", "Use as Placeholder", "")),
+    Some(("fit-picture", "Fit Picture in Placeholder", "")),
+    Some(("fill-box", "Fill Placeholder with Picture", "")),
+    Some(("fill-all", "Fill All Placeholders", "")),
+    Some(("empty-placeholder", "Empty Placeholder", "")),
     Some(("trim-canvas", "Trim Canvas", "CmdOrCtrl+Alt+T")),
     None,
     Some(("group", "Group", "CmdOrCtrl+G")),

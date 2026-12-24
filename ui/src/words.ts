@@ -18,6 +18,7 @@ const NAMES: Record<string, string> = {
   path: t("Path"), rectangle: t("Rectangle"), ellipse: t("Ellipse"), polygon: t("Polygon"), star: t("Star"),
   text: t("Text"), picture: t("Picture"), bitmap: t("Bitmap"), group: t("Group"), combined: t("Combined"),
   instance: t("Instance"), layer: t("Layer"), "auto shape": t("Auto Shape"),
+  placeholder: t("Placeholder"), "sticker sheet": t("Sticker sheet"),
 };
 
 /** The name of an engine word, or the word itself. */

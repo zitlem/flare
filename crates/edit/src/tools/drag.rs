@@ -59,6 +59,12 @@ impl Session {
                 }
                 translate(&mut self.document, &self.selection.clone(), by);
             }
+            Kind::ResizeOne { id, corner } => {
+                let (id, corner) = (*id, *corner);
+                let all = std::mem::replace(&mut self.selection, vec![id]);
+                self.resize_by(corner, p, mods, zoom);
+                self.selection = all;
+            }
             Kind::Resize(corner) => {
                 let corner = *corner;
                 self.document = drag.before.clone();
@@ -350,6 +356,7 @@ impl Session {
             [id] => {
                 let new = (scaled(r.origin()), scaled(Point::new(r.x1, r.y1)));
                 self.document.update(id, |node| resize_local(node, r, new));
+                self.settle_holder(id);
             }
             _ => {
                 let by = Affine::translate(anchor.to_vec2())

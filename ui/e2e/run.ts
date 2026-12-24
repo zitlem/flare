@@ -1,9 +1,10 @@
 // Tries the features in the running app, through AI control. Build the app first
 // (`npm run app`), then `npm run e2e`. A Flare window opens for a minute and closes again.
-// It runs with a home folder of its own, so your drawings and settings are not touched.
+// It runs with a home folder of its own, so your drawings are not touched. It starts the
+// program under another name, which keeps the window's own storage apart from the app's.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { deflateSync, inflateSync } from "node:zlib";
@@ -11,7 +12,7 @@ import { GESTURES } from "./tools.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const app = process.env.FLARE_APP ??
-  [`${root}target/release/bundle/macos/Flare.app/Contents/MacOS/flare`, `${root}target/release/flare`].find(existsSync)!;
+  [`${root}target/release/flare`, `${root}target/release/flare.exe`].find(existsSync)!;
 // Short, since the path of a socket may not be long.
 const home = mkdtempSync(process.platform === "win32" ? `${process.env.TEMP}\\fl-` : "/tmp/fl-");
 const files = `${home}/files`;
@@ -19,10 +20,14 @@ mkdirSync(files);
 mkdirSync(`${home}/Flare`);
 const allow = (enabled: boolean) => writeFileSync(`${home}/Flare/mcp.json`, JSON.stringify({ enabled, folder: files }));
 allow(true);
+// The labels the tests look for are the English ones.
+writeFileSync(`${home}/Flare/settings.json`, JSON.stringify({ "flare.language": "en" }));
+const copy = `${home}/flare-e2e${process.platform === "win32" ? ".exe" : ""}`;
+copyFileSync(app, copy);
 const env = { ...process.env, HOME: home, USERPROFILE: home };
 
-const window = spawn(app, [], { env, stdio: "ignore" });
-const agent = spawn(app, ["mcp"], { env, stdio: ["pipe", "pipe", "inherit"] });
+const window = spawn(copy, [], { env, stdio: "ignore" });
+const agent = spawn(copy, ["mcp"], { env, stdio: ["pipe", "pipe", "inherit"] });
 const replies = new Map<number, (value: any) => void>();
 createInterface({ input: agent.stdout! }).on("line", (line) => {
   const reply = JSON.parse(line);
@@ -202,6 +207,51 @@ async function main() {
     const { width, height } = (await inspect()).selection;
     await call("ui", { action: "set", ref: (await controls()).find((c) => c.label === "Lock proportions")!.ref, value: false });
     check(width > 210 && Math.abs(width / height - 4 / 3) < 0.02, `${width} by ${height}`);
+  });
+
+  await test("a canvas preset fills the size, and is then the most recent", async () => {
+    await fresh();
+    const list = async () => (await call("ui", { action: "list" })) as { ref: number; label: string; options?: string[] }[];
+    const choose = async (pick: (options: string[]) => string) => {
+      await call("menu", { id: "canvas-size" });
+      const preset = (await list()).find((c) => c.label.startsWith("Preset"))!;
+      await call("ui", { action: "set", ref: preset.ref, value: pick(preset.options!) });
+      await call("ui", { action: "click", ref: (await list()).find((c) => c.label === "OK")!.ref });
+      const { width, height } = await inspect();
+      check(width === 1050 && height === 600, `${width} by ${height}`);
+    };
+    // The last preset is the business card, 3.5 by 2 inches at 300.
+    await choose((options) => options[options.length - 1]);
+    await run("setCanvas", { width: 400, height: 300 });
+    // The first after "Custom" is the size used last.
+    await choose((options) => options[1]);
+  });
+
+  await test("the page grid window is filled in and closes", async () => {
+    await fresh();
+    await call("menu", { id: "page-grid" });
+    const ok = (await controls()).find((c) => c.label === "OK")!;
+    await call("ui", { action: "click", ref: ok.ref });
+    check(!(await inspect()).dialog, "still open");
+  });
+
+  await test("a sticker sheet is made, filled and filled all over", async () => {
+    await fresh();
+    await call("menu", { id: "sticker-sheet" });
+    await call("ui", { action: "click", ref: (await controls()).find((c) => c.label === "OK")!.ref });
+    await sleep(300);
+    type Row = { id: number; name: string; kind: string };
+    const rows = async (): Promise<Row[]> => (await inspect()).objects;
+    const slots = (await rows()).filter((o) => o.name === "Placeholder");
+    check(slots.length >= 4, `${slots.length} placeholders`);
+    const pictures = async () => (await rows()).filter((o) => o.kind === "image").length;
+    await call("file", { action: "place", path: "ring.png", slot: slots[0].id });
+    check((await pictures()) === 1, "not placed");
+    await run("select", { id: slots[0].id, add: false });
+    check((await inspect()).selection.holder.type === "slot", "not a placeholder");
+    await run("fillAll");
+    check((await pictures()) === slots.length, `${await pictures()} of ${slots.length} filled`);
+    await call("file", { action: "export", path: "sheet.png" });
   });
 
   await test("Convert to Path takes text apart by letter", async () => {

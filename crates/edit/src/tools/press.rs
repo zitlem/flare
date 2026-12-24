@@ -137,6 +137,9 @@ impl Session {
                 return Some(Kind::Resize(corner));
             }
         }
+        if let Some((id, corner)) = self.item_corner(p, zoom) {
+            return Some(Kind::ResizeOne { id, corner });
+        }
         match self.hit(p, GRAB / zoom / 2.0) {
             Some(id) => {
                 if mods.shift {

@@ -62,6 +62,8 @@ export async function artText(id: string): Promise<string> {
   return piece ? read(piece.views[0][1]) : "";
 }
 
+const SIZE = "flare.artSize";
+
 const ownName = (path: string) => path.slice(path.indexOf("/") + 1).replace(/\.\w+$/, "");
 
 export function setUpLibrary(
@@ -69,6 +71,8 @@ export function setUpLibrary(
   stage: HTMLElement,
   place: Place,
   canvas: () => { width: number; height: number } | undefined,
+  /** Told where a piece is being dragged over the canvas, or null. */
+  over: (at: { x: number; y: number } | null) => void,
 ) {
   const search = h("input", { type: "text", placeholder: t("Search clipart") });
   /** The buttons: what the repository lists, and any folder it does not. */
@@ -95,6 +99,15 @@ export function setUpLibrary(
     show();
   };
   const grid = h("div", { id: "art-grid" });
+  // How large the pictures are shown, to make out what each piece is.
+  const size = h("input", { type: "range", min: "56", max: "220", step: "4", title: t("Picture size") });
+  size.value = localStorage.getItem(SIZE) ?? "72";
+  const resize = () => document.documentElement.style.setProperty("--art", `${size.value}px`);
+  size.addEventListener("input", () => {
+    resize();
+    localStorage.setItem(SIZE, size.value);
+  });
+  resize();
   const fetching = h("button", { id: "art-download", textContent: t("Download clipart") });
   const said = h("span", { className: "hint" });
   fetching.onclick = async () => {
@@ -109,7 +122,14 @@ export function setUpLibrary(
     }
     fetching.disabled = false;
   };
-  list.replaceChildren(h("div", { className: "row" }, search), h("div", { className: "row" }, fetching, said), current, chips, grid);
+  list.replaceChildren(
+    h("div", { className: "row" }, search),
+    h("div", { className: "row" }, fetching, said),
+    current,
+    chips,
+    h("label", { className: "art-size" }, h("span", {}, t("Picture size")), size),
+    grid,
+  );
   search.addEventListener("input", () => show());
 
   let views: HTMLElement | null = null;
@@ -168,10 +188,33 @@ export function setUpLibrary(
             offer(more!.piece!, button);
           }, HOLD)
         : undefined;
+      // A faint copy follows the pointer once it moves, and then the views stay shut.
+      let ghost: HTMLImageElement | null = null;
+      const move = (at: PointerEvent) => {
+        if (held) return;
+        if (!ghost && Math.hypot(at.clientX - down.clientX, at.clientY - down.clientY) < 6) return;
+        clearTimeout(timer);
+        if (!ghost) {
+          ghost = h("img", { className: "art-ghost", src: button.querySelector("img")?.src ?? "" });
+          document.body.append(ghost);
+        }
+        ghost.style.left = `${at.clientX}px`;
+        ghost.style.top = `${at.clientY}px`;
+        const under = document.elementFromPoint(at.clientX, at.clientY);
+        over(under && stage.contains(under) ? { x: at.clientX, y: at.clientY } : null);
+      };
+      const end = () => {
+        button.removeEventListener("pointermove", move);
+        ghost?.remove();
+        ghost = null;
+        over(null);
+      };
+      button.addEventListener("pointermove", move);
       button.addEventListener(
         "pointerup",
         (up) => {
           clearTimeout(timer);
+          end();
           if (held) return;
           const over = document.elementFromPoint(up.clientX, up.clientY);
           if (over && button.contains(over)) void put(name, source, undefined, scene);
@@ -179,7 +222,14 @@ export function setUpLibrary(
         },
         { once: true },
       );
-      button.addEventListener("pointercancel", () => clearTimeout(timer), { once: true });
+      button.addEventListener(
+        "pointercancel",
+        () => {
+          clearTimeout(timer);
+          end();
+        },
+        { once: true },
+      );
     });
     const remove = more?.remove;
     if (remove || several) {

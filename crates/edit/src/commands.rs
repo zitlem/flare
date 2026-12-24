@@ -3,6 +3,7 @@
 mod arrange;
 mod change;
 mod convert;
+mod holders;
 mod motion;
 mod recolor;
 mod selection;
@@ -460,6 +461,32 @@ pub enum Command {
         position: f64,
     },
     ClearGuides,
+    /// Guides that divide the page into columns and rows, inside a margin and apart by a gap.
+    PageGrid {
+        columns: u32,
+        rows: u32,
+        margin: f64,
+        gap: f64,
+        #[serde(default)]
+        keep: bool,
+    },
+    /// Placeholders in rows and columns: over an area, or the whole page. With a sheet
+    /// selected, that one is changed.
+    StickerSheet {
+        layout: flare_model::SheetLayout,
+        /// Left, top, width and height.
+        area: Option<[f64; 4]>,
+    },
+    MakePlaceholder,
+    FillSlot {
+        slot: NodeId,
+        from: NodeId,
+    },
+    SetSlotFit {
+        fit: flare_model::Fit,
+    },
+    EmptyPlaceholder,
+    FillAll,
     SetSettings {
         auto_shape: Option<flare_model::AutoShape>,
         grid: Option<f64>,
@@ -470,6 +497,46 @@ pub enum Command {
 }
 
 impl Session {
+    fn page_grid(&mut self, columns: u32, rows: u32, margin: f64, gap: f64, keep: bool) {
+        self.edit("Page grid", |s| {
+            let mut guides = if keep {
+                s.document.guides.clone()
+            } else {
+                Vec::new()
+            };
+            let (margin, gap) = (margin.max(0.0), gap.max(0.0));
+            let sides = [
+                (true, columns, s.document.width),
+                (false, rows, s.document.height),
+            ];
+            for (vertical, count, length) in sides {
+                let count = count.min(100);
+                let each = (length - 2.0 * margin - gap * f64::from(count.saturating_sub(1)))
+                    / f64::from(count.max(1));
+                if count == 0 || each < 1.0 {
+                    continue;
+                }
+                for i in 0..count {
+                    let start = margin + f64::from(i) * (each + gap);
+                    for position in [start, start + each] {
+                        let guide = Guide {
+                            vertical,
+                            position: position.round(),
+                        };
+                        // The canvas edges need no guide.
+                        let edge = guide.position <= 0.0 || guide.position >= length;
+                        if !edge && !guides.contains(&guide) {
+                            guides.push(guide);
+                        }
+                    }
+                }
+            }
+            let changed = guides != s.document.guides;
+            s.document.guides = guides;
+            changed
+        });
+    }
+
     /// Selects the first match after the selected object, going round to the start.
     fn find_next(&mut self, search: &flare_model::Search) {
         fn collect(nodes: &[Arc<Node>], search: &flare_model::Search, out: &mut Vec<NodeId>) {
@@ -1355,6 +1422,27 @@ impl Session {
                 s.document.guides.clear();
                 any
             }),
+            Command::PageGrid {
+                columns,
+                rows,
+                margin,
+                gap,
+                keep,
+            } => self.page_grid(columns, rows, sane(margin), sane(gap), keep),
+            Command::StickerSheet { layout, area } => {
+                let area = area.map(|[x, y, w, h]| {
+                    Rect::new(sane(x), sane(y), sane(x) + sane(w), sane(y) + sane(h))
+                });
+                self.sticker_sheet(area, layout);
+            }
+            Command::MakePlaceholder => self.make_placeholder(),
+            Command::FillSlot { slot, from } => {
+                let selected = self.selection.clone();
+                self.fill_slot(slot, from, selected);
+            }
+            Command::SetSlotFit { fit } => self.set_slot_fit(fit),
+            Command::EmptyPlaceholder => self.empty_placeholders(),
+            Command::FillAll => self.fill_all(),
             Command::SetSettings {
                 auto_shape,
                 grid,

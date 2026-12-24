@@ -5,6 +5,7 @@ import { t } from "./i18n.ts";
 import { word } from "./words.ts";
 import { h, select } from "./dom";
 import { inUnit, NAMES, pixelsPer, type Unit } from "./units";
+import { PRESETS, recentSizes, rememberSize } from "./sizes";
 
 export type Size = {
   width: number;
@@ -28,6 +29,8 @@ export type Options = {
   scaling?: boolean;
   /** Offers to change every page. */
   pages?: boolean;
+  /** Offers ready-made and recent sizes, and remembers what is chosen. */
+  presets?: boolean;
 };
 
 const ROWS = ["top", "middle", "bottom"];
@@ -105,6 +108,30 @@ export function sizeDialog(options: Options): Promise<Size | null> {
     show();
   });
 
+  // Ready-made and recent sizes, each filling in the fields.
+  const recent = options.presets ? recentSizes() : [];
+  const sizes = [
+    ...recent.map((s) => ({ ...s, label: `${inUnit(s.width, s.unit, s.ppi)} × ${inUnit(s.height, s.unit, s.ppi)} ${s.unit}` })),
+    ...PRESETS.map((p) => ({
+      width: p.width * pixelsPer(p.unit, p.ppi), height: p.height * pixelsPer(p.unit, p.ppi), unit: p.unit, ppi: p.ppi,
+      label: `${p.name} (${p.width} × ${p.height} ${p.unit})`,
+    })),
+  ];
+  const entry = (i: number) => h("option", { value: String(i), textContent: sizes[i].label });
+  const preset = h("select", {}, h("option", { value: "", textContent: t("Custom") }));
+  if (recent.length) preset.append(h("optgroup", { label: t("Recent") }, ...recent.map((_, i) => entry(i))));
+  preset.append(h("optgroup", { label: t("Presets") }, ...PRESETS.map((_, i) => entry(recent.length + i))));
+  preset.addEventListener("change", () => {
+    const chosen = sizes[Number(preset.value)];
+    if (preset.value === "" || !chosen) return;
+    ({ width, height, ppi, unit } = chosen);
+    units.value = unit;
+    ppiBox.value = String(ppi);
+    show();
+  });
+  // A size typed by hand is no longer the one in the list.
+  for (const box of [widthBox, heightBox, ppiBox]) box.addEventListener("input", () => (preset.value = ""));
+
   const spots = ROWS.flatMap((row, y) =>
     COLUMNS.map((column, x) => {
       const spot = h("button", { type: "button", title: t("Keep the {row} {column}", { row: word(row), column: word(column) }) });
@@ -127,6 +154,7 @@ export function sizeDialog(options: Options): Promise<Size | null> {
       "form",
       { method: "dialog" },
       h("h3", {}, options.title),
+      options.presets && field(t("Preset"), preset),
       field(t("Width"), widthBox),
       field(t("Height"), heightBox),
       field(t("Units"), units),
@@ -157,9 +185,11 @@ export function sizeDialog(options: Options): Promise<Size | null> {
     dialog.addEventListener("close", () => {
       dialog.remove();
       if (dialog.returnValue !== "ok") return resolve(null);
+      const chosenUnit = unit === "%" ? options.unit : unit;
+      if (options.presets) rememberSize({ width: pixels(width), height: pixels(height), unit: chosenUnit, ppi });
       resolve({
         width: pixels(width), height: pixels(height), ppi, anchor,
-        unit: unit === "%" ? options.unit : unit,
+        unit: chosenUnit,
         allPages: Boolean(options.pages) && !only.checked,
       });
     });

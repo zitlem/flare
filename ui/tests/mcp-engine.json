@@ -22,6 +22,8 @@
   "place_image": "file: place",
   "place_art": "ui: the Library panel",
   "trace": "trace",
+  "slot_at": "exclude: finds what is under the person's pointer; an agent uses numbers from inspect",
+  "fill_slot": "file: place",
   "open_file": "file: open",
   "save": "file: save",
   "autosave": "exclude: happens by itself",

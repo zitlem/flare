@@ -13,6 +13,7 @@ import * as Files from "./files";
 import { defaultFamily, families, listFonts, loadFont, USUAL } from "./fonts";
 import { Layers } from "./layers";
 import { aiControl, serveAgents } from "./mcp";
+import { sheetDialog } from "./sheet";
 import { locked, properties } from "./properties";
 import * as Ants from "./ants";
 import { drawRuler, RULER } from "./rulers";
@@ -236,6 +237,7 @@ function showState(doc: Doc, lists: boolean) {
     shownPanel = key;
     element("properties").replaceChildren(...properties(state, run, families, choosePattern, picked, unit, {
       imageSize: () => void imageSize(),
+      pageGrid: () => void pageGrid().catch(report),
       canvasSize: () => void canvasSize(),
     }, chooseHose));
     shownColors = "";
@@ -884,10 +886,34 @@ function setTheme(next: boolean) {
 }
 
 async function newDocument() {
-  const size = await sizeDialog({ title: t("New drawing"), confirm: t("Create"), width: 1920, height: 1080, ppi: 96, unit });
+  const size = await sizeDialog({ title: t("New drawing"), confirm: t("Create"), width: 1920, height: 1080, ppi: 96, unit, presets: true });
   if (!size) return;
   setUnit(size.unit);
   await open(t("Untitled {number}", { number: untitled++ }), size.width, size.height, 0, size.ppi);
+}
+
+/** Divides the page into columns and rows with guides, and sets the square grid. */
+async function pageGrid() {
+  const state = current()?.state;
+  if (!state) return;
+  const last = JSON.parse(localStorage.getItem("flare.pageGrid") ?? "{}") as Record<string, string>;
+  const answer = await ask(t("Page Grid"), [
+    { key: "columns", label: t("Columns"), value: last.columns ?? "3" },
+    { key: "rows", label: t("Rows"), value: last.rows ?? "3" },
+    { key: "margin", label: t("Margin"), value: last.margin ?? "0" },
+    { key: "gap", label: t("Gap"), value: last.gap ?? "0" },
+    { key: "keep", label: t("Guides already there"), value: "replace", options: [["replace", t("Replace")], ["keep", t("Keep")]] },
+    { key: "square", label: t("Square grid size"), value: String(state.grid) },
+    { key: "show", label: t("Show square grid"), value: state.showGrid ? "yes" : "no", options: [["no", t("No")], ["yes", t("Yes")]] },
+  ]);
+  if (!answer) return;
+  const { columns, rows, margin, gap } = answer;
+  localStorage.setItem("flare.pageGrid", JSON.stringify({ columns, rows, margin, gap }));
+  await run({
+    cmd: "pageGrid", columns: Math.round(Number(columns) || 0), rows: Math.round(Number(rows) || 0),
+    margin: Number(margin) || 0, gap: Number(gap) || 0, keep: answer.keep === "keep",
+  });
+  await run({ cmd: "setSettings", grid: Number(answer.square) || state.grid, showGrid: answer.show === "yes" });
 }
 
 async function canvasSize() {
@@ -895,7 +921,7 @@ async function canvasSize() {
   if (!state) return;
   const size = await sizeDialog({
     title: t("Canvas size"), confirm: t("OK"), width: state.width, height: state.height, ppi: state.ppi, unit,
-    anchored: true, pages: state.pages.length > 1,
+    anchored: true, pages: state.pages.length > 1, presets: true,
   });
   if (!size) return;
   setUnit(size.unit);
@@ -916,19 +942,45 @@ async function imageSize() {
   run({ cmd: "imageSize", width, height, ppi, allPages });
 }
 
-/** Places picture files in the front drawing, making one if none is open. */
-async function placeFiles(files: Iterable<File>) {
+/** The placeholder under a point of the window, with its box in the drawing. */
+async function slotAt(at: { x: number; y: number }) {
+  const doc = current();
+  if (!doc) return null;
+  const found = await core.call<Float64Array | number[]>("slot_at", [doc.id, ...inDocument({ clientX: at.x, clientY: at.y }, doc.view)]);
+  return found.length ? { id: found[0], box: Array.from(found).slice(1) } : null;
+}
+
+/** Puts a picture into a placeholder, or with `slot` 0 into the selected one. False if none. */
+async function fillSlot(slot: number, bytes: Uint8Array, name: string) {
+  const doc = current();
+  if (!doc) return false;
+  const filled = await core.call<boolean>("fill_slot", [doc.id, slot, bytes, name], doc.id).catch((error) => {
+    report(error);
+    return true;
+  });
+  core.redraw();
+  return filled;
+}
+
+/** Places picture files in the front drawing, making one if none is open. Into placeholders
+ * first: from the one dropped on or selected, each filling the next empty one. */
+async function placeFiles(files: Iterable<File>, at?: { x: number; y: number }) {
+  const under = at && (await slotAt(at));
+  if (under) await run({ cmd: "select", id: under.id, add: false });
   for (const file of files) {
     if (!current()) await open(t("Untitled {number}", { number: untitled++ }), 1920, 1080, 0);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    await call("place_image", [bytes, file.name.replace(/\.[^.]+$/, "") || t("Picture")]);
+    const name = file.name.replace(/\.[^.]+$/, "") || t("Picture");
+    if (!(await fillSlot(0, bytes, name))) await call("place_image", [bytes, name]);
   }
   if (tool !== "select") setTool("select");
 }
 
 async function pasteFiles(files: File[]) {
   for (const file of files) {
-    await call("paste_picture", [new Uint8Array(await file.arrayBuffer())]);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (await fillSlot(0, bytes, t("Picture"))) continue;
+    await call("paste_picture", [bytes]);
   }
 }
 
@@ -1139,6 +1191,13 @@ const commands: Record<string, () => void> = {
   "rotate-right": command({ cmd: "rotate", degrees: 90 }),
   "rotate-left": command({ cmd: "rotate", degrees: -90 }),
   "canvas-size": () => void canvasSize(),
+  "page-grid": () => void pageGrid().catch(report),
+  "sticker-sheet": () => void stickerSheet().catch(report),
+  "make-placeholder": command({ cmd: "makePlaceholder" }),
+  "fill-all": command({ cmd: "fillAll" }),
+  "empty-placeholder": command({ cmd: "emptyPlaceholder" }),
+  "fit-picture": command({ cmd: "setSlotFit", fit: "fit" }),
+  "fill-box": command({ cmd: "setSlotFit", fit: "fill" }),
   "image-size": () => void imageSize(),
   "place-image": chooseImage,
   "trim-canvas": command({ cmd: "trimCanvas" }),
@@ -1197,8 +1256,23 @@ async function newFromTemplate() {
 function placeArt(svg: string, name: string, at?: { x: number; y: number }, scene?: boolean) {
   const doc = current();
   if (!doc) return;
-  const [x, y] = at ? inDocument({ clientX: at.x, clientY: at.y }, doc.view) : [NaN, NaN];
   setTool("select");
+  if (!scene) void intoSlot(svg, name, at).then((filled) => filled || loose(doc, svg, name, at, scene));
+  else loose(doc, svg, name, at, scene);
+}
+
+/** A piece dropped on a placeholder, or clicked with one selected, goes into it. */
+async function intoSlot(svg: string, name: string, at?: { x: number; y: number }) {
+  const under = at ? await slotAt(at) : null;
+  if (at && !under) return false;
+  const bytes = svg.startsWith("data:")
+    ? Uint8Array.from(atob(svg.slice(svg.indexOf(",") + 1)), (c) => c.charCodeAt(0))
+    : new TextEncoder().encode(svg);
+  return fillSlot(under?.id ?? 0, bytes, name);
+}
+
+function loose(doc: Doc, svg: string, name: string, at?: { x: number; y: number }, scene?: boolean) {
+  const [x, y] = at ? inDocument({ clientX: at.x, clientY: at.y }, doc.view) : [NaN, NaN];
   const [cx, cy] = scene ? [doc.width / 2, doc.height / 2] : [x, y];
   // A texture is a picture; everything else is shapes.
   if (svg.startsWith("data:")) {
@@ -1209,10 +1283,101 @@ function placeArt(svg: string, name: string, at?: { x: number; y: number }, scen
 }
 
 keepSettings();
+
+/** Lights up the placeholder that a dragged piece would go into. */
+let dropTarget: HTMLElement | null = null;
+let dragged: { x: number; y: number } | null = null;
+async function showDropTarget(at: { x: number; y: number } | null) {
+  dragged = at;
+  const under = at && (await slotAt(at));
+  const doc = current();
+  // The drag may have ended, or moved on, while the engine was asked.
+  if (!under || !doc || dragged !== at) {
+    if (!under || dragged === null) dropTarget?.remove();
+    return;
+  }
+  dropTarget ??= h("div", { id: "drop-target" });
+  const [x0, y0, x1, y1] = under.box;
+  Object.assign(dropTarget.style, {
+    left: `${doc.view.x + x0 * doc.view.zoom}px`, top: `${doc.view.y + y0 * doc.view.zoom}px`,
+    width: `${(x1 - x0) * doc.view.zoom}px`, height: `${(y1 - y0) * doc.view.zoom}px`,
+  });
+  stage.append(dropTarget);
+}
+
+/** Waits for a rectangle to be dragged on the canvas, in drawing pixels; Escape gives up. */
+function drawArea(): Promise<[number, number, number, number] | null> {
+  const doc = current();
+  if (!doc) return Promise.resolve(null);
+  status.textContent = t("Drag a rectangle for the sheet, or press Escape.");
+  return new Promise((resolve) => {
+    const box = h("div", { id: "drop-target" });
+    let from: readonly [number, number] | null = null;
+    const events = ["pointerdown", "pointermove", "pointerup", "keydown"] as const;
+    const done = (area: [number, number, number, number] | null) => {
+      for (const type of events) removeEventListener(type, watch, true);
+      box.remove();
+      status.textContent = "";
+      resolve(area);
+    };
+    const watch = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        return done(null);
+      }
+      const pointer = event as PointerEvent;
+      if (event.type === "pointerdown") {
+        if (!stage.contains(event.target as Node)) return done(null);
+        from = local(pointer);
+      }
+      if (!from) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const to = local(pointer);
+      const [x, y, w, h_] = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])];
+      Object.assign(box.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h_}px` });
+      stage.append(box);
+      if (event.type !== "pointerup") return;
+      const { zoom } = doc.view;
+      done(w > 4 && h_ > 4 ? [(x - doc.view.x) / zoom, (y - doc.view.y) / zoom, w / zoom, h_ / zoom] : null);
+    };
+    for (const type of events) addEventListener(type, watch, true);
+  });
+}
+
+async function stickerSheet() {
+  const state = current()?.state;
+  if (!state) return;
+  const picked = state.selection;
+  const editing = picked?.holder?.type === "sheet" ? picked.holder : null;
+  const answer = await sheetDialog({
+    width: state.width, height: state.height, ppi: state.ppi, unit, editing,
+    selection: picked && !picked.holder ? picked : null,
+  });
+  if (!answer) return;
+  let area: [number, number, number, number] | null = null;
+  if (answer.area === "draw") {
+    area = await drawArea();
+    if (!area) return;
+    // Drawn on empty canvas, it is a new sheet unless one was being changed.
+  } else if (answer.area === "selection" && picked) {
+    area = [picked.x, picked.y, picked.width, picked.height];
+  } else if (answer.area === "page" && editing) {
+    area = [0, 0, state.width, state.height];
+  }
+  if (answer.paper) {
+    const [width, height] = answer.paper;
+    await run({ cmd: "setCanvas", width, height, ppi: 300 });
+  }
+  await run({ cmd: "stickerSheet", layout: answer.layout, area });
+  setTool("select");
+}
+
 const addToLibrary = setUpLibrary(element("library"), stage, placeArt, () => {
   const state = current()?.state;
   return state ? { width: state.width, height: state.height } : undefined;
-});
+}, showDropTarget);
 element<HTMLButtonElement>("library-add").onclick = () => void addSelectionToLibrary().catch(report);
 async function addSelectionToLibrary() {
   const doc = current();
@@ -1382,6 +1547,16 @@ stage.addEventListener("contextmenu", (event) => {
           s.count > 1 ? [t("Group"), commands.group] : [t("Ungroup"), commands.ungroup],
           null,
           [t("Convert to Path"), commands["convert-to-path"]],
+          ...(s.holder
+            ? ([
+                [t("Insert picture…"), commands["place-image"]],
+                [t("Fit whole picture"), commands["fit-picture"]],
+                [t("Fill the box"), commands["fill-box"]],
+                [t("Fill all placeholders"), commands["fill-all"]],
+                [t("Empty placeholder"), commands["empty-placeholder"]],
+                ...(s.holder.type === "sheet" ? [[t("Sticker sheet…"), commands["sticker-sheet"]]] : []),
+              ] as [string, () => void][])
+            : ([[t("Use as placeholder"), commands["make-placeholder"]]] as [string, () => void][])),
           [t("Flatten to bitmap"), commands["flatten-bitmap"]],
           [t("Picture to shapes…"), commands.trace],
           [t("Add motion…"), commands.motion],
@@ -1487,7 +1662,7 @@ addEventListener("drop", (event) => {
   const files = [...(event.dataTransfer?.files ?? [])];
   if (!files.length) return;
   event.preventDefault();
-  void (opens(event) ? openDropped(files) : placeFiles(files)).catch(report);
+  void (opens(event) ? openDropped(files) : placeFiles(files, { x: event.clientX, y: event.clientY })).catch(report);
 });
 
 new ResizeObserver(() => {
@@ -1651,10 +1826,13 @@ async function agentFile(args: Record<string, any>): Promise<string> {
       }
       return `${count} slices`;
     }
-    case "place":
-      await engine("place_image", [await Files.readFile(path), Files.baseName(fileName)]);
+    case "place": {
+      const picture = await Files.readFile(path);
+      if (args.slot && (await fillSlot(Number(args.slot), picture, Files.baseName(fileName)))) return `put ${fileName} in the placeholder`;
+      await engine("place_image", [picture, Files.baseName(fileName)]);
       setTool("select");
       return `placed ${fileName}`;
+    }
     case "text":
       await engine("place_text", [String(args.words ?? "")]);
       return "placed the words";

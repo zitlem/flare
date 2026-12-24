@@ -96,6 +96,44 @@ impl Session {
                 marks.push(Mark::Outline(self.document.world_transform(id) * outline));
             }
         }
+        // With several selected, each has its own box, with corners to resize it alone.
+        if !matches!(
+            self.tool,
+            Tool::Points | Tool::Pen | Tool::Distort | Tool::Gradient
+        ) {
+            for (_, frame) in self.item_frames() {
+                marks.push(Mark::Outline(frame.outline()));
+                if self.tool == Tool::Select && self.item_has_handles(&frame, zoom) {
+                    marks.extend(CORNERS.iter().map(|&c| Mark::Handle {
+                        at: frame.at(c),
+                        active: true,
+                    }));
+                }
+            }
+        }
+        // Empty placeholders are shown on screen only, with a plus in the middle.
+        fn empty(nodes: &[Arc<Node>], to_world: Affine, zoom: f64, marks: &mut Vec<Mark>) {
+            for node in nodes.iter().filter(|n| n.visible) {
+                let to = to_world * node.transform;
+                match node.holder {
+                    Some(holder) if node.children().is_empty() => {
+                        if let Some(outline) = holder.outline() {
+                            let middle = to * holder.area().center();
+                            let arm = 8.0 / zoom;
+                            marks.push(Mark::Outline(to * outline));
+                            for by in [Vec2::new(arm, 0.0), Vec2::new(0.0, arm)] {
+                                marks.push(Mark::Line(middle - by, middle + by));
+                            }
+                        }
+                    }
+                    Some(flare_model::Holder::Slot { .. }) => {}
+                    _ => empty(node.children(), to, zoom, marks),
+                }
+            }
+        }
+        for layer in self.document.layers.iter().filter(|l| l.visible) {
+            empty(layer.children(), layer.transform, zoom, &mut marks);
+        }
         match self.tool {
             Tool::Points | Tool::Pen => {
                 if let Some((_, path, to_world)) = self.path_target() {
@@ -149,7 +187,12 @@ impl Session {
             }
             _ => {
                 if let Some(frame) = self.frame() {
-                    marks.push(Mark::Outline(frame.outline()));
+                    // The box around several is dashed, apart from the items' own.
+                    if self.selection.len() > 1 {
+                        marks.push(Mark::Marquee(frame.rect));
+                    } else {
+                        marks.push(Mark::Outline(frame.outline()));
+                    }
                     for corner in CORNERS {
                         marks.push(Mark::Handle {
                             at: frame.at(corner),

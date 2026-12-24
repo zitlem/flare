@@ -153,6 +153,11 @@ impl Frame {
 enum Kind {
     Move,
     Resize(Corner),
+    /// A corner of one item among several selected, which resizes that item alone.
+    ResizeOne {
+        id: NodeId,
+        corner: Corner,
+    },
     Rotate,
     Marquee {
         keep: Vec<NodeId>,

@@ -1248,3 +1248,129 @@ fn locked_proportions_hold_when_a_handle_is_dragged() {
         assert!(b.width() > 150.0, "{b:?}");
     }
 }
+
+#[test]
+fn a_page_grid_divides_the_page_and_undoes_in_one_step() {
+    let mut s = session();
+    let grid = |columns, rows, margin, gap| Command::PageGrid {
+        columns,
+        rows,
+        margin,
+        gap,
+        keep: false,
+    };
+    let at = |s: &Session, vertical: bool| -> Vec<f64> {
+        let guides = s.document().guides.iter();
+        guides
+            .filter(|g| g.vertical == vertical)
+            .map(|g| g.position)
+            .collect()
+    };
+    // 400 by 300: two columns inside a margin of 20, 10 apart.
+    s.run(grid(2, 1, 20.0, 10.0));
+    assert_eq!(at(&s, true), [20.0, 195.0, 205.0, 380.0]);
+    assert_eq!(at(&s, false), [20.0, 280.0]);
+    // Without a margin or gap only the lines between are wanted, each once.
+    s.run(grid(3, 0, 0.0, 0.0));
+    assert_eq!(at(&s, true), [133.0, 267.0]);
+    assert!(at(&s, false).is_empty());
+    s.run(Command::Undo);
+    assert_eq!(at(&s, true).len(), 4);
+}
+
+#[test]
+fn one_of_several_selected_items_can_be_resized_by_its_own_corner() {
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (10.0, 10.0), (110.0, 110.0));
+    let b = draw(&mut s, Tool::Rect, (200.0, 100.0), (300.0, 200.0));
+    s.set_tool(Tool::Select);
+    s.run(Command::SelectAll);
+    // The top right corner of the first is inside the box around both.
+    drag(&mut s, (110.0, 10.0), (140.0, 10.0));
+    assert_eq!(bounds(&s, a), Rect::new(10.0, 10.0, 140.0, 110.0));
+    assert_eq!(bounds(&s, b), Rect::new(200.0, 100.0, 300.0, 200.0));
+    assert_eq!(s.selection(), [a, b]);
+    s.undo();
+    assert_eq!(bounds(&s, a).x1, 110.0);
+}
+
+#[test]
+fn a_sticker_sheet_divides_fills_and_re_divides() {
+    use flare_model::{Holder, SheetLayout};
+    let mut s = session();
+    let art = draw(&mut s, Tool::Rect, (0.0, 0.0), (20.0, 40.0));
+    let layout = |columns, rows| SheetLayout {
+        columns,
+        rows,
+        margin: 10.0,
+        gap: 10.0,
+        ..SheetLayout::default()
+    };
+    // 400 by 300: two across and one down, each 185 by 280.
+    s.run(Command::StickerSheet {
+        layout: layout(2, 1),
+        area: None,
+    });
+    let sheet = s.selection()[0];
+    let slots = |s: &Session| -> Vec<NodeId> {
+        let node = s.document().node(sheet).unwrap();
+        node.children().iter().map(|c| c.id).collect()
+    };
+    let first = slots(&s)[0];
+    assert_eq!(bounds(&s, first), Rect::new(10.0, 10.0, 195.0, 290.0));
+    s.run(Command::FillSlot {
+        slot: first,
+        from: art,
+    });
+    // Centred, as large as fits, and not stretched.
+    let b = bounds(&s, art);
+    assert!((b.height() / b.width() - 2.0).abs() < 0.05, "{b:?}");
+    assert!((b.center().x - 102.5).abs() < 1.0 && b.height() > 200.0);
+    s.run(Command::Select {
+        id: sheet,
+        add: false,
+    });
+    s.run(Command::FillAll);
+    let node = s.document().node(sheet).unwrap();
+    assert!(node.children().iter().all(|c| c.children().len() == 1));
+    // Fewer places: the picture that no longer fits stays on the page.
+    let loose = s.document().layers[0].children().len();
+    s.run(Command::StickerSheet {
+        layout: layout(1, 1),
+        area: Some([100.0, 100.0, 100.0, 100.0]),
+    });
+    assert_eq!(slots(&s), [first]);
+    assert_eq!(bounds(&s, sheet), Rect::new(100.0, 100.0, 200.0, 200.0));
+    assert_eq!(s.document().layers[0].children().len(), loose + 1);
+    s.undo();
+    assert_eq!(slots(&s).len(), 2);
+    // By size: as many as fit, and dragging a corner changes how many.
+    s.run(Command::StickerSheet {
+        layout: SheetLayout {
+            cell_width: 80.0,
+            cell_height: 80.0,
+            ..SheetLayout::default()
+        },
+        area: Some([0.0, 0.0, 170.0, 90.0]),
+    });
+    assert_eq!(slots(&s).len(), 2);
+    s.set_tool(Tool::Select);
+    drag(&mut s, (170.0, 90.0), (260.0, 170.0));
+    assert_eq!(slots(&s).len(), 6);
+    assert!(matches!(
+        s.document().node(sheet).unwrap().holder,
+        Some(Holder::Sheet { .. })
+    ));
+}
+
+#[test]
+fn a_shape_becomes_a_placeholder_of_its_size() {
+    let mut s = session();
+    draw(&mut s, Tool::Ellipse, (10.0, 20.0), (110.0, 120.0));
+    s.run(Command::MakePlaceholder);
+    let slot = s.selection()[0];
+    assert_eq!(bounds(&s, slot), Rect::new(10.0, 20.0, 110.0, 120.0));
+    assert!(s.slot_at((60.0, 70.0).into()).is_some());
+    // The corner of the box is outside the circle.
+    assert!(s.slot_at((12.0, 22.0).into()).is_none());
+}
