@@ -1,7 +1,10 @@
-# Mac (Apple Silicon), Windows and Linux packages. Run by hand from the Actions tab.
+# Mac (Apple Silicon), Windows and Linux packages. Pushing a version tag such as v1.2.3 also
+# publishes them as a release. Run by hand from the Actions tab to build without publishing.
 name: build packages
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -36,11 +39,78 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: flare-${{ runner.os }}
+          # One level deep, which leaves out the tools the AppImage build downloads.
           path: |
-            target/release/bundle/**/*.dmg
-            target/release/bundle/**/*.exe
-            target/release/bundle/**/*.msi
-            target/release/bundle/**/*.deb
-            target/release/bundle/**/*.rpm
-            target/release/bundle/**/*.AppImage
+            target/release/bundle/*/*.dmg
+            target/release/bundle/*/*.exe
+            target/release/bundle/*/*.msi
+            target/release/bundle/*/*.deb
+            target/release/bundle/*/*.rpm
+            target/release/bundle/*/*.AppImage
           if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The earlier tags are needed to list what changed.
+          fetch-depth: 0
+      - name: Check that the tag matches the version
+        run: |
+          version=$(jq -r .version apps/desktop/tauri.conf.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version in tauri.conf.json"
+            exit 1
+          fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: rustup toolchain install
+      - run: npm ci
+        working-directory: ui
+      - run: node scripts/notices.mjs ../THIRD-PARTY-NOTICES.txt
+        working-directory: ui
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Write the release notes
+        run: |
+          previous=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          {
+            echo "Flare ${GITHUB_REF_NAME#v}, for Mac, Windows and Linux."
+            echo
+            echo "**This is an early build.** Keep copies of files that matter."
+            if [ -n "$previous" ]; then
+              echo
+              echo "## New since ${previous#v}"
+              echo
+              git log "$previous..$GITHUB_REF_NAME" --reverse --format='### %s%n%n%b'
+            fi
+            cat <<'NOTES'
+          ## Install
+
+          The builds are not signed by a registered developer, so your system will warn you.
+
+          - **Mac (Apple Silicon only):** open the `.dmg` and drag Flare to Applications. The first time, go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+          - **Windows (64-bit):** run the `-setup.exe` or the `.msi`. If SmartScreen appears, choose **More info → Run anyway**.
+          - **Linux (64-bit x86):** install the `.deb` or `.rpm`, or make the `.AppImage` executable and run it.
+
+          Source code: the tag of this release (AGPL-3.0-or-later). Licences of bundled libraries: `THIRD-PARTY-NOTICES.txt`.
+          NOTES
+          } > notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mapfile -t files < <(find packages -type f)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Flare ${GITHUB_REF_NAME#v}" --notes-file notes.md \
+            "${files[@]}" THIRD-PARTY-NOTICES.txt
