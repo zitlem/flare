@@ -396,8 +396,8 @@ impl Engine {
     }
 
     /// Replaces the selected picture with shapes traced from it: `colors` of them, or only
-    /// the dark lines with 0.
-    pub fn trace(&mut self, id: u32, colors: u32) -> Result<(), JsError> {
+    /// the dark lines with 0. `shaded` fills with gradients where the picture changes evenly.
+    pub fn trace(&mut self, id: u32, colors: u32, shaded: bool) -> Result<(), JsError> {
         let Some(session) = self.sessions.get_mut(&id) else {
             return Ok(());
         };
@@ -430,7 +430,7 @@ impl Engine {
             height,
             rgba,
         };
-        let drawing = flare_format::trace(&pixels, colors as usize).map_err(error)?;
+        let drawing = flare_format::trace(&pixels, colors as usize, shaded).map_err(error)?;
         let back = Affine::translate(area.origin().to_vec2()) * Affine::scale(1.0 / scale);
         let Some(group) = drawing_group(session, &drawing, "Traced picture", back) else {
             return Err(JsError::new("No shapes were found in the picture."));

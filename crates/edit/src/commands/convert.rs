@@ -173,13 +173,12 @@ impl Session {
                 let Some(node) = s.document.node(id) else {
                     continue;
                 };
-                // Text in several colors becomes a group with a path for each.
+                // Text of several letters becomes a group with a path for each.
                 if let Content::Text { text: spec, style } = &node.content {
-                    let (colors, style) = (text.colored(spec), style.clone());
-                    if colors.len() > 1 {
-                        let parts = colors
+                    let (letters, style) = (text.letters(spec), style.clone());
+                    if letters.len() > 1 {
+                        let parts = letters
                             .into_iter()
-                            .filter(|(_, o)| !o.elements().is_empty())
                             .map(|(color, outline)| {
                                 let mut style = style.clone();
                                 if let Some(color) = color {
@@ -187,7 +186,7 @@ impl Session {
                                 }
                                 let path = flare_model::Path::from_bez(&outline);
                                 let content = Content::shape(Geometry::Path { path }, style);
-                                std::sync::Arc::new(s.document.new_node("Letters", content))
+                                std::sync::Arc::new(s.document.new_node("Letter", content))
                             })
                             .collect();
                         changed |= s.document.update(id, |n| {

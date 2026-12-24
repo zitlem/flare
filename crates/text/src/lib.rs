@@ -22,6 +22,8 @@ pub struct Layout {
     pub outline: BezPath,
     /// The same glyphs apart by the color their part of the text asks for.
     pub colors: Vec<(Option<Color>, BezPath)>,
+    /// The same glyphs apart letter by letter, in reading order.
+    pub letters: Vec<(Option<Color>, BezPath)>,
     /// Width and height.
     pub size: (f64, f64),
 }
@@ -94,6 +96,39 @@ pub fn families_needed(document: &Document) -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+/// A layout from its letters, each with the number of its color.
+fn assembled(colors: Vec<Option<Color>>, letters: Letters, size: (f64, f64)) -> Layout {
+    let mut inks = vec![BezPath::new(); colors.len()];
+    let mut apart = Vec::new();
+    for (_, color, letter) in letters {
+        if let Some(ink) = inks.get_mut(color) {
+            ink.extend(letter.elements().iter().copied());
+            if !letter.elements().is_empty() {
+                apart.push((colors[color], letter));
+            }
+        }
+    }
+    Layout {
+        outline: joined(&inks),
+        colors: colors.into_iter().zip(inks).collect(),
+        letters: apart,
+        size,
+    }
+}
+
+/// Glyphs gathered into letters: where each came from in the text, its color and its outline.
+type Letters = Vec<((usize, usize), usize, BezPath)>;
+
+/// The letter for a place in the text. A letter drawn with several glyphs, such as one with a
+/// separate accent, stays in one piece.
+fn letter(letters: &mut Letters, from: (usize, usize), color: usize) -> &mut BezPath {
+    if letters.last().is_none_or(|l| (l.0, l.1) != (from, color)) {
+        letters.push((from, color, BezPath::new()));
+    }
+    let last = letters.len() - 1;
+    &mut letters[last].2
 }
 
 /// All the glyphs together.
@@ -349,6 +384,7 @@ impl TextEngine {
                     y,
                     glyph.w,
                     glyph.metadata / 2,
+                    (run.line_i, glyph.start),
                 ));
             }
         }
@@ -358,8 +394,8 @@ impl TextEngine {
             TextAlign::Center => (length - f64::from(width)) / 2.0,
             TextAlign::Right => length - f64::from(width),
         };
-        let mut inks = vec![BezPath::new(); colors.len()];
-        for (key, x, y, advance, color) in glyphs {
+        let mut letters = Letters::new();
+        for (key, x, y, advance, color, from) in glyphs {
             let half = f64::from(advance) / 2.0;
             let middle = start + f64::from(x) + half;
             if middle < 0.0 || middle > length {
@@ -383,17 +419,11 @@ impl TextEngine {
             let place = Affine::translate(at.to_vec2())
                 * Affine::rotate(ahead.atan2())
                 * Affine::translate((-half, f64::from(y)));
-            let mut letter = BezPath::new();
-            self.glyph(key, 0.0, 0.0, &mut letter);
-            if let Some(ink) = inks.get_mut(color) {
-                ink.extend((place * letter).elements().iter().copied());
-            }
+            let mut shape = BezPath::new();
+            self.glyph(key, 0.0, 0.0, &mut shape);
+            letter(&mut letters, from, color).extend((place * shape).elements().iter().copied());
         }
-        Layout {
-            outline: joined(&inks),
-            colors: colors.into_iter().zip(inks).collect(),
-            size: (f64::from(width), f64::from(size * 1.2)),
-        }
+        assembled(colors, letters, (f64::from(width), f64::from(size * 1.2)))
     }
 
     /// Upright letters set one under another in columns. A box's width limits the height of
@@ -424,8 +454,8 @@ impl TextEngine {
         }
         let columns = at_column + 1;
         let width = column * columns as f64;
-        let mut inks = vec![BezPath::new()];
-        for (at_column, y, c, style) in placed {
+        let mut letters = Letters::new();
+        for (number, (at_column, y, c, style)) in placed.into_iter().enumerate() {
             if c.is_whitespace() {
                 continue;
             }
@@ -435,7 +465,6 @@ impl TextEngine {
                 .position(|k| *k == style.color)
                 .unwrap_or_else(|| {
                     colors.push(style.color);
-                    inks.push(BezPath::new());
                     colors.len() - 1
                 });
             let one = TextSpec {
@@ -470,16 +499,11 @@ impl TextEngine {
             };
             let left = column * place as f64 + (column - f64::from(advance)) / 2.0;
             for (key, x, _) in glyphs {
-                if let Some(ink) = inks.get_mut(color) {
-                    self.glyph(key, left as f32 + x, y as f32 + own * 0.88, ink);
-                }
+                let ink = letter(&mut letters, (0, number), color);
+                self.glyph(key, left as f32 + x, y as f32 + own * 0.88, ink);
             }
         }
-        Layout {
-            outline: joined(&inks),
-            colors: colors.into_iter().zip(inks).collect(),
-            size: (width, tallest.max(size * 1.2)),
-        }
+        assembled(colors, letters, (width, tallest.max(size * 1.2)))
     }
 
     /// Adds one glyph with its origin at (x, y).
@@ -545,7 +569,7 @@ impl TextEngine {
                 let y = run.line_y + glyph.y - glyph.font_size * glyph.y_offset;
                 let key = glyph.physical((0.0, 0.0), 1.0).cache_key;
                 let color = glyph.metadata / 2;
-                glyphs.push((key, x, y, color));
+                glyphs.push((key, x, y, color, (run.line_i, glyph.start)));
                 if glyph.metadata % 2 == 0 {
                     lines.extend(under.take().map(|u| (u, run.line_y)));
                     continue;
@@ -565,14 +589,12 @@ impl TextEngine {
             }
             lines.extend(under.map(|u| (u, run.line_y)));
         }
-        let mut inks = vec![BezPath::new(); colors.len()];
-        for (key, x, y, color) in glyphs {
-            if let Some(ink) = inks.get_mut(color) {
-                self.glyph(key, x, y, ink);
-            }
+        let mut letters = Letters::new();
+        for (key, x, y, color, from) in glyphs {
+            self.glyph(key, x, y, letter(&mut letters, from, color));
         }
-        for ((left, right, size, color), baseline) in lines {
-            if let Some(ink) = inks.get_mut(color) {
+        for (number, ((left, right, size, color), baseline)) in lines.into_iter().enumerate() {
+            {
                 let top = f64::from(baseline + size * 0.1);
                 let area = Rect::new(
                     f64::from(left),
@@ -580,14 +602,12 @@ impl TextEngine {
                     f64::from(right),
                     top + f64::from(size * 0.065).max(1.0),
                 );
-                underline(ink, area);
+                // An underline is a piece of its own.
+                underline(letter(&mut letters, (usize::MAX, number), color), area);
             }
         }
-        Layout {
-            outline: joined(&inks),
-            colors: colors.into_iter().zip(inks).collect(),
-            size: (f64::from(width.unwrap_or(0.0)), f64::from(height.max(line))),
-        }
+        let size = (f64::from(width.unwrap_or(0.0)), f64::from(height.max(line)));
+        assembled(colors, letters, size)
     }
 }
 
@@ -598,6 +618,10 @@ impl Outlines for TextEngine {
 
     fn colored(&mut self, text: &TextSpec) -> Vec<(Option<Color>, BezPath)> {
         self.layout(text).colors
+    }
+
+    fn letters(&mut self, text: &TextSpec) -> Vec<(Option<Color>, BezPath)> {
+        self.layout(text).letters
     }
 }
 
@@ -689,6 +713,21 @@ mod tests {
             layout.colors[1].1.bounding_box(),
         );
         assert!(second.x0 > first.x1 && second.height() > first.height() * 1.5);
+    }
+
+    #[test]
+    fn each_letter_comes_apart_whole() {
+        let Some(mut engine) = with_font() else {
+            return;
+        };
+        // Holes and dots stay with their letter, and spaces give no piece.
+        for text in ["Bio é", "e\u{301}o a"] {
+            let layout = engine.layout(&spec(text));
+            let expected = if text.starts_with('B') { 4 } else { 3 };
+            assert_eq!(layout.letters.len(), expected, "{text}");
+            let elements: usize = layout.letters.iter().map(|l| l.1.elements().len()).sum();
+            assert_eq!(elements, layout.outline.elements().len());
+        }
     }
 
     #[test]

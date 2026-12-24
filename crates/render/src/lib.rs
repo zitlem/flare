@@ -83,6 +83,11 @@ pub trait Outlines {
         vec![(None, self.outline(text))]
     }
 
+    /// The same glyphs apart letter by letter.
+    fn letters(&mut self, text: &TextSpec) -> Vec<(Option<Color>, BezPath)> {
+        self.colored(text)
+    }
+
     /// The glyphs of a text object.
     fn outline(&mut self, text: &TextSpec) -> BezPath;
 }

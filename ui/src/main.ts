@@ -1229,12 +1229,15 @@ async function tracePicture() {
   }
   const colors: [string, string][] = [
     ["0", t("Black lines (a drawing on paper)")],
-    ...[4, 8, 16].map((n) => [String(n), t("{count} colours", { count: n })] as [string, string]),
+    ...[4, 8, 16, 32, 64].map((n) => [String(n), t("{count} colours", { count: n })] as [string, string]),
   ];
-  const answer = await ask(t("Picture to Shapes"), [{ key: "colors", label: t("Colours"), value: "8", options: colors }]);
+  const answer = await ask(t("Picture to Shapes"), [
+    { key: "colors", label: t("Colours"), value: "8", options: colors },
+    { key: "shading", label: t("Shading"), value: "gradients", options: [["gradients", t("Gradients")], ["flat", t("Flat colours")]] },
+  ]);
   if (!answer) return;
   status.textContent = t("Tracing the picture…");
-  await call("trace", [Number(answer.colors)]);
+  await call("trace", [Number(answer.colors), answer.shading === "gradients"]);
 }
 
 /** Opens a copy of the drawing as black outlines on white, leaving the original alone. */
@@ -1361,6 +1364,7 @@ stage.addEventListener("contextmenu", (event) => {
           [t("Send to back"), commands["to-back"]],
           s.count > 1 ? [t("Group"), commands.group] : [t("Ungroup"), commands.ungroup],
           null,
+          [t("Convert to Path"), commands["convert-to-path"]],
           [t("Flatten to bitmap"), commands["flatten-bitmap"]],
           [t("Picture to shapes…"), commands.trace],
           [t("Add motion…"), commands.motion],
