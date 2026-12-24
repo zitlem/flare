@@ -4,22 +4,36 @@ use crate::{Error, Pixels, import_svg};
 use flare_model::kurbo::{Affine, PathEl, Point, Shape as _, flatten};
 use flare_model::{Color, Content, Document, GradientStop, Node, Paint};
 use std::sync::Arc;
-use vtracer::{Clustering, ColorImage, Config};
+use vtracer::{Clustering, ColorImage, Config, Hierarchical};
 
 /// Smaller pictures have nothing to trace.
 const LEAST: u32 = 8;
 
 /// Traces `pixels` into shapes the size of the picture. With `colors` at 0 only the dark lines
 /// are kept, for a drawing on paper; otherwise the picture is cut down to that many colors, and
-/// with `shaded` a shape whose color changes across it is filled with a gradient.
-pub fn trace(pixels: &Pixels, colors: usize, shaded: bool) -> Result<Document, Error> {
+/// with `shaded` a shape whose color changes across it is filled with a gradient. See-through
+/// parts stay see-through, and `clear` also leaves out the background around the edges.
+pub fn trace(pixels: &Pixels, colors: usize, shaded: bool, clear: bool) -> Result<Document, Error> {
     let (width, height) = (pixels.width, pixels.height);
     if width < LEAST || height < LEAST {
         return Err(Error("the picture is too small".into()));
     }
-    // What is see-through counts as white paper.
     let mut rgba = pixels.rgba.clone();
+    if clear && colors > 0 {
+        clear_background(&mut rgba, width as usize, height as usize);
+    }
+    // In color, see-through parts are painted a color the picture lacks, and the shapes of that
+    // color are dropped afterwards. For a drawing on paper they count as white paper.
+    let key = (colors > 0 && rgba.as_chunks::<4>().0.iter().any(|p| p[3] < 128))
+        .then(|| unused_color(&rgba));
     for pixel in rgba.as_chunks_mut::<4>().0 {
+        if let Some(key) = key {
+            if pixel[3] < 128 {
+                pixel[..3].copy_from_slice(&key);
+            }
+            pixel[3] = 255;
+            continue;
+        }
         let alpha = u32::from(pixel[3]);
         for channel in &mut pixel[..3] {
             *channel = ((u32::from(*channel) * alpha + 255 * (255 - alpha)) / 255) as u8;
@@ -40,7 +54,14 @@ pub fn trace(pixels: &Pixels, colors: usize, shaded: bool) -> Result<Document, E
         }
     } else {
         Config {
-            max_colors: Some(colors.clamp(2, 64)),
+            // The color that stands for see-through takes one more.
+            max_colors: Some(colors.clamp(2, 64) + usize::from(key.is_some())),
+            // Stacked shapes would leave a sheet of that color under everything.
+            hierarchical: if key.is_some() {
+                Hierarchical::Cutout
+            } else {
+                Hierarchical::Stacked
+            },
             filter_speckle: 6,
             // Many colors are only told apart if close ones are not merged first.
             color_precision: if colors > 16 { 8 } else { 6 },
@@ -53,10 +74,86 @@ pub fn trace(pixels: &Pixels, colors: usize, shaded: bool) -> Result<Document, E
         .and_then(|pipeline| pipeline.to_svg(&image))
         .map_err(|e| Error(e.to_string()))?;
     let mut drawing = import_svg(svg.as_bytes())?.0;
+    if let Some(key) = key {
+        for layer in &mut drawing.layers {
+            drop_color(layer, key);
+        }
+    }
     if shaded && colors > 0 {
         shade(&mut drawing, &image.pixels, width as usize, height as usize);
     }
     Ok(drawing)
+}
+
+/// How different two colors are: the largest difference of one channel.
+fn apart(a: &[u8], b: &[u8]) -> u8 {
+    (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0)
+}
+
+/// Of a few loud colors, the one furthest from everything that shows.
+fn unused_color(rgba: &[u8]) -> [u8; 3] {
+    let loud = [
+        [255, 0, 255],
+        [0, 255, 0],
+        [0, 255, 255],
+        [255, 255, 0],
+        [0, 0, 255],
+        [255, 0, 0],
+    ];
+    let nearest = |key: &[u8; 3]| {
+        let shown = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] >= 128);
+        shown.map(|p| apart(p, key)).min().unwrap_or(255)
+    };
+    loud.into_iter()
+        .max_by_key(nearest)
+        .unwrap_or([255, 0, 255])
+}
+
+/// Makes the background see-through: what is close to the top left color and joined to an edge.
+fn clear_background(rgba: &mut [u8], width: usize, height: usize) {
+    /// How far a background may stray, as on a JPEG or an unevenly lit scan.
+    const CLOSE: u8 = 32;
+    let paper = [rgba[0], rgba[1], rgba[2]];
+    let edges = (0..width)
+        .flat_map(|x| [x, (height - 1) * width + x])
+        .chain((0..height).flat_map(|y| [y * width, y * width + width - 1]));
+    let mut waiting: Vec<usize> = edges.collect();
+    while let Some(at) = waiting.pop() {
+        let pixel = &mut rgba[at * 4..at * 4 + 4];
+        if pixel[3] < 128 || apart(pixel, &paper) > CLOSE {
+            continue;
+        }
+        pixel[3] = 0;
+        let (x, y) = (at % width, at / width);
+        if x > 0 {
+            waiting.push(at - 1);
+        }
+        if x + 1 < width {
+            waiting.push(at + 1);
+        }
+        if y > 0 {
+            waiting.push(at - width);
+        }
+        if y + 1 < height {
+            waiting.push(at + width);
+        }
+    }
+}
+
+/// Takes out the shapes filled with this color.
+fn drop_color(node: &mut Arc<Node>, key: [u8; 3]) {
+    if let Some(children) = Arc::make_mut(node).children_mut() {
+        children.retain(|child| {
+            !matches!(
+                &child.content,
+                Content::Shape { style, .. }
+                    if matches!(&style.fill, Some(Paint::Solid { color }) if apart(&color.0, &key) < 48)
+            )
+        });
+        for child in children {
+            drop_color(child, key);
+        }
+    }
 }
 
 /// Stops in a traced gradient.
@@ -289,7 +386,7 @@ mod tests {
     #[test]
     fn a_picture_becomes_shapes_of_its_size() -> Result<(), Error> {
         for colors in [0, 4] {
-            let drawing = trace(&square(), colors, true)?;
+            let drawing = trace(&square(), colors, true, false)?;
             assert_eq!((drawing.width, drawing.height), (40.0, 40.0));
             assert!(drawing.layers.iter().any(|l| !l.children().is_empty()));
         }
@@ -321,10 +418,59 @@ mod tests {
             height,
             rgba,
         };
-        let flat = error(&trace(&picture, 8, false)?, &picture)?;
-        let shaded = error(&trace(&picture, 8, true)?, &picture)?;
+        let flat = error(&trace(&picture, 8, false, false)?, &picture)?;
+        let shaded = error(&trace(&picture, 8, true, false)?, &picture)?;
         println!("flat {flat:.2} shaded {shaded:.2}");
         assert!(shaded < flat * 0.6, "flat {flat} shaded {shaded}");
+        Ok(())
+    }
+
+    /// The colors drawn at some places of a traced picture, see-through where nothing is.
+    fn drawn(drawing: &mut Document, at: &[(usize, usize)]) -> Result<Vec<[u8; 4]>, Error> {
+        drawing.background = Color::CLEAR;
+        let (width, _, rgba) = flare_render::Renderer::new()
+            .export(drawing, &mut flare_render::NoText, 1.0, None)
+            .ok_or_else(|| Error("not drawn".into()))?;
+        Ok(at
+            .iter()
+            .map(|&(x, y)| {
+                let i = (y * width as usize + x) * 4;
+                [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+            })
+            .collect())
+    }
+
+    #[test]
+    fn see_through_and_background_parts_stay_empty() -> Result<(), Error> {
+        // A red ring: empty both around it and through its middle.
+        let ring = |empty: [u8; 4]| Pixels {
+            width: 120,
+            height: 120,
+            rgba: (0..120 * 120)
+                .flat_map(|i| {
+                    let d = f64::from(i % 120 - 60).hypot(f64::from(i / 120 - 60));
+                    if (25.0..45.0).contains(&d) {
+                        [200, 0, 0, 255]
+                    } else {
+                        empty
+                    }
+                })
+                .collect(),
+        };
+        let places = [(3, 3), (60, 60), (95, 60)];
+        let found = drawn(&mut trace(&ring([0; 4]), 8, true, false)?, &places)?;
+        assert_eq!(
+            (found[0][3], found[1][3], found[2][3]),
+            (0, 0, 255),
+            "{found:?}"
+        );
+        // On white, only the background that reaches the edge is taken away.
+        let found = drawn(&mut trace(&ring([255; 4]), 8, true, true)?, &places)?;
+        assert_eq!(
+            (found[0][3], found[1][3], found[2][3]),
+            (0, 255, 255),
+            "{found:?}"
+        );
         Ok(())
     }
 
@@ -335,11 +481,11 @@ mod tests {
             height,
             rgba: vec![value; (width * height * 4) as usize],
         };
-        assert!(trace(&flat(2, 2, 0), 4, true).is_err());
+        assert!(trace(&flat(2, 2, 0), 4, true, false).is_err());
         for value in [0, 128, 255] {
             for colors in [0, 4] {
-                let _ = trace(&flat(20, 20, value), colors, true);
-                let _ = trace(&flat(9, 300, value), colors, true);
+                let _ = trace(&flat(20, 20, value), colors, true, true);
+                let _ = trace(&flat(9, 300, value), colors, true, true);
             }
         }
     }

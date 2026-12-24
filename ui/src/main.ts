@@ -1239,10 +1239,11 @@ async function tracePicture() {
   const answer = await ask(t("Picture to Shapes"), [
     { key: "colors", label: t("Colours"), value: "8", options: colors },
     { key: "shading", label: t("Shading"), value: "gradients", options: [["gradients", t("Gradients")], ["flat", t("Flat colours")]] },
+    { key: "background", label: t("Background"), value: "keep", options: [["keep", t("Keep")], ["remove", t("Remove")]] },
   ]);
   if (!answer) return;
   status.textContent = t("Tracing the picture…");
-  await call("trace", [Number(answer.colors), answer.shading === "gradients"]);
+  await call("trace", [Number(answer.colors), answer.shading === "gradients", answer.background === "remove"]);
 }
 
 /** Opens a copy of the drawing as black outlines on white, leaving the original alone. */
