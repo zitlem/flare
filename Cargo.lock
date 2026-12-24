@@ -1203,7 +1203,7 @@ checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
 
 [[package]]
 name = "flare"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "fontdb",
  "muda",
@@ -1221,7 +1221,7 @@ dependencies = [
 
 [[package]]
 name = "flare-cli"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "flare-format",
  "flare-model",
@@ -1232,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "flare-edit"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "flare-model",
  "flare-render",
@@ -1242,7 +1242,7 @@ dependencies = [
 
 [[package]]
 name = "flare-format"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64 0.22.1",
  "crc32fast",
@@ -1263,7 +1263,7 @@ dependencies = [
 
 [[package]]
 name = "flare-model"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kurbo",
  "linesweeper",
@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "flare-render"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "flare-model",
  "png",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "flare-script"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "boa_engine",
  "flare-edit",
@@ -1292,7 +1292,7 @@ dependencies = [
 
 [[package]]
 name = "flare-text"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "cosmic-text",
  "flare-model",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "flare-wasm"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "flare-edit",
  "flare-format",
