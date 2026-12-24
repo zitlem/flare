@@ -10,7 +10,7 @@ export const AGENT_MENU: string[] = [
   "coloring-page", "trace", "join", "attach-text", "detach-text", "outline-stroke", "convert-to-path",
   "to-front", "forward", "backward", "to-back", "flip-horizontal", "flip-vertical", "rotate-right", "rotate-left",
   "add-page", "add-frame", "motion", "add-layer", "add-sublayer",
-  "zoom-in", "zoom-out", "fit", "actual-size", "zoom-step", "pixel-preview", "rulers", "grid", "snap-grid", "snap",
+  "fullscreen", "help", "find-tool", "zoom-in", "zoom-out", "fit", "actual-size", "zoom-step", "pixel-preview", "rulers", "grid", "snap-grid", "snap",
   "clear-guides", "theme", "panels", "tool-keys", "language", "menu-keys", "next-tab", "previous-tab",
 ];
 

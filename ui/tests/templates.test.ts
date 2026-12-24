@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { categoryName, covering, fitted, lettering, pieces } from "../src/clipart.ts";
-import { DECOR, PAPERS, template, TEMPLATES } from "../src/templates.ts";
+import { PALETTES, PAPERS, sizeOf, template, TEMPLATES } from "../src/templates.ts";
 
-test("every template is a page of the paper's size, on every paper", () => {
+test("every template is a page of its size, on every paper and in every colour", () => {
   for (const [kind] of TEMPLATES) {
-    for (const [paper, [w, h]] of Object.entries(PAPERS)) {
-      const svg = template(kind, paper);
-      assert.ok(svg.includes(`width="${w}" height="${h}"`), `${kind} ${paper}`);
-      assert.ok(!/NaN|undefined/.test(svg), `${kind} ${paper}`);
+    for (const paper of Object.keys(PAPERS)) {
+      for (let palette = 0; palette < PALETTES.length; palette++) {
+        const svg = template(kind, paper, palette);
+        const [w, h] = sizeOf(kind, paper);
+        assert.ok(svg.includes(`width="${w}" height="${h}"`), `${kind} ${paper}`);
+        assert.ok(!/NaN|undefined/.test(svg), `${kind} ${paper} ${palette}`);
+      }
     }
   }
 });
-
 
 test("files become pieces with their views in order, and fit a box", () => {
   const found = pieces({

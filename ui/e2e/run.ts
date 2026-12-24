@@ -159,7 +159,8 @@ async function main() {
   }
 
   const { items } = await call("menu");
-  for (const id of items as string[]) {
+  // Full screen is left out: it would take over the screen of whoever runs the tests.
+  for (const id of (items as string[]).filter((i) => i !== "fullscreen")) {
     await test(`menu ${id}`, async () => {
       await fresh();
       await shape();
@@ -239,6 +240,31 @@ async function main() {
     await click("Create");
     await call("menu", { id: "new" });
     check((await value("Width")) === wide && (await value("Height")) === tall, "the last size was not kept");
+    await dismiss();
+  });
+
+  await test("a template is picked from its pictures and opens as a drawing", async () => {
+    await fresh();
+    await call("menu", { id: "new-template" });
+    const press = async (start: string) =>
+      call("ui", { action: "click", ref: (await controls()).find((c) => c.label.startsWith(start))!.ref });
+    await press("Certificate");
+    await press("Create");
+    await sleep(600);
+    const state = await inspect();
+    check(state.width === 1650 && state.height === 1275, `${state.width} by ${state.height}`);
+    check(state.objects.length > 10, "nothing on it");
+  });
+
+  await test("the search finds a command and runs it", async () => {
+    await fresh();
+    await call("menu", { id: "find-tool" });
+    const field = (await controls()).find((c) => c.kind === "text")!;
+    await call("ui", { action: "set", ref: field.ref, value: "page grid" });
+    const found = (await controls()).find((c) => c.label.startsWith("Page Grid"))!;
+    await call("ui", { action: "click", ref: found.ref });
+    await sleep(400);
+    check((await inspect()).dialog === "Page Grid", "not opened");
     await dismiss();
   });
 

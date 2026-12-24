@@ -55,13 +55,6 @@ function picture(source: string, alt: string): HTMLImageElement {
   return image;
 }
 
-/** The text of a piece's front view, by its file name. */
-export async function artText(id: string): Promise<string> {
-  if (!PIECES.length) await refresh();
-  const piece = PIECES.find((p) => p.id === id);
-  return piece ? read(piece.views[0][1]) : "";
-}
-
 const SIZE = "flare.artSize";
 
 const ownName = (path: string) => path.slice(path.indexOf("/") + 1).replace(/\.\w+$/, "");

@@ -66,50 +66,44 @@ const ALIGN: &[Line] = &[
     Some(("distribute-across", "Distribute Across", "CmdOrCtrl+Alt+7")),
     Some(("distribute-down", "Distribute Down", "CmdOrCtrl+Alt+9")),
 ];
-const MODIFY: &[Line] = &[
+const CANVAS: &[Line] = &[
     Some(("image-size", "Image Size…", "")),
     Some(("canvas-size", "Canvas Size…", "")),
+    Some(("trim-canvas", "Trim Canvas", "CmdOrCtrl+Alt+T")),
+];
+const ROTATE_CANVAS: &[Line] = &[
     Some(("canvas-right", "Rotate Canvas 90° Clockwise", "")),
     Some(("canvas-left", "Rotate Canvas 90° Counterclockwise", "")),
+];
+const SHEET: &[Line] = &[
     Some(("page-grid", "Page Grid…", "")),
     Some(("sticker-sheet", "Sticker Sheet…", "")),
+];
+const BOXES: &[Line] = &[
     Some(("make-placeholder", "Use as Placeholder", "")),
     Some(("fit-picture", "Fit Picture in Placeholder", "")),
     Some(("fill-box", "Fill Placeholder with Picture", "")),
     Some(("fill-all", "Fill All Placeholders", "")),
     Some(("empty-placeholder", "Empty Placeholder", "")),
     Some(("restore-boxes", "Restore Removed Boxes", "")),
-    Some(("trim-canvas", "Trim Canvas", "CmdOrCtrl+Alt+T")),
+];
+const PAGES: &[Line] = &[
+    Some(("add-page", "New Page", "")),
+    Some(("add-layer", "New Layer", "")),
+    Some(("add-sublayer", "New Sublayer", "")),
     None,
+    Some(("add-frame", "Animate (New Frame)", "")),
+    Some(("motion", "Add Motion…", "")),
+    Some(("tween", "Tween Instances…", "")),
+];
+const MODIFY: &[Line] = &[
     Some(("group", "Group", "CmdOrCtrl+G")),
     Some(("ungroup", "Ungroup", "CmdOrCtrl+Shift+G")),
     None,
-    Some(("union", "Union", "CmdOrCtrl+Alt+U")),
-    Some(("subtract", "Subtract", "CmdOrCtrl+Alt+S")),
-    Some(("intersect", "Intersect", "CmdOrCtrl+Alt+I")),
-    Some(("exclude", "Exclude", "CmdOrCtrl+Alt+X")),
-    Some(("make-mask", "Mask with Front Object", "CmdOrCtrl+Alt+M")),
-    Some((
-        "add-hotspot",
-        "Add Hotspot from Selection",
-        "CmdOrCtrl+Shift+U",
-    )),
-    Some(("add-slice", "Add Slice from Selection", "CmdOrCtrl+Shift+J")),
-    Some(("make-symbol", "Make Symbol…", "")),
-    Some(("place-symbol", "Place Symbol…", "")),
-    Some(("make-button", "Make Button…", "")),
-    Some(("tween", "Tween Instances…", "")),
-    Some(("add-mask", "Add Bitmap Mask", "")),
-    Some(("new-bitmap", "New Bitmap", "")),
-    Some(("flatten-bitmap", "Flatten Selection to Bitmap", "")),
-    Some(("coloring-page", "Make Colouring Page…", "")),
-    Some(("trace", "Picture to Shapes…", "")),
-    Some(("join", "Join Paths", "CmdOrCtrl+J")),
-    Some(("attach-text", "Attach Text to Path", "CmdOrCtrl+Shift+Y")),
-    Some(("detach-text", "Detach Text from Path", "")),
-    Some(("outline-stroke", "Outline Stroke", "")),
     Some(("convert-to-path", "Convert to Path", "CmdOrCtrl+Shift+P")),
-    None,
+    Some(("make-mask", "Mask with Front Object", "CmdOrCtrl+Alt+M")),
+];
+const ARRANGE: &[Line] = &[
     Some(("to-front", "Bring to Front", "CmdOrCtrl+Shift+Up")),
     Some(("forward", "Bring Forward", "CmdOrCtrl+Up")),
     Some(("backward", "Send Backward", "CmdOrCtrl+Down")),
@@ -119,14 +113,52 @@ const MODIFY: &[Line] = &[
     Some(("flip-vertical", "Flip Vertical", "")),
     Some(("rotate-right", "Rotate 90° Clockwise", "CmdOrCtrl+9")),
     Some(("rotate-left", "Rotate 90° Counterclockwise", "CmdOrCtrl+7")),
-    None,
-    Some(("add-page", "New Page", "")),
-    Some(("add-frame", "Animate (New Frame)", "")),
-    Some(("motion", "Add Motion…", "")),
-    Some(("add-layer", "New Layer", "")),
-    Some(("add-sublayer", "New Sublayer", "")),
 ];
+const COMBINE: &[Line] = &[
+    Some(("union", "Union", "CmdOrCtrl+Alt+U")),
+    Some(("subtract", "Subtract", "CmdOrCtrl+Alt+S")),
+    Some(("intersect", "Intersect", "CmdOrCtrl+Alt+I")),
+    Some(("exclude", "Exclude", "CmdOrCtrl+Alt+X")),
+];
+const PATHS: &[Line] = &[
+    Some(("join", "Join Paths", "CmdOrCtrl+J")),
+    Some(("outline-stroke", "Outline Stroke", "")),
+    None,
+    Some(("attach-text", "Attach Text to Path", "CmdOrCtrl+Shift+Y")),
+    Some(("detach-text", "Detach Text from Path", "")),
+];
+const PICTURE: &[Line] = &[
+    Some(("trace", "Picture to Shapes…", "")),
+    Some(("coloring-page", "Make Colouring Page…", "")),
+    None,
+    Some(("new-bitmap", "New Bitmap", "")),
+    Some(("add-mask", "Add Bitmap Mask", "")),
+    Some(("flatten-bitmap", "Flatten Selection to Bitmap", "")),
+];
+const WEB: &[Line] = &[
+    Some((
+        "add-hotspot",
+        "Add Hotspot from Selection",
+        "CmdOrCtrl+Shift+U",
+    )),
+    Some(("add-slice", "Add Slice from Selection", "CmdOrCtrl+Shift+J")),
+    Some(("make-button", "Make Button…", "")),
+    None,
+    Some(("make-symbol", "Make Symbol…", "")),
+    Some(("place-symbol", "Place Symbol…", "")),
+];
+const HELP: &[Line] = &[
+    Some(("help", "Flare Help", "F1")),
+    Some(("find-tool", "Find a Tool or Command…", "CmdOrCtrl+/")),
+];
+/// The Mac and Windows each have their own key for it.
+const FULL_SCREEN_KEYS: &str = if cfg!(target_os = "macos") {
+    "Ctrl+Cmd+F"
+} else {
+    "F11"
+};
 const VIEW: &[Line] = &[
+    Some(("fullscreen", "Toggle Full Screen", FULL_SCREEN_KEYS)),
     Some(("zoom-in", "Zoom In", "CmdOrCtrl+=")),
     Some(("zoom-out", "Zoom Out", "CmdOrCtrl+-")),
     Some(("fit", "Fit Canvas", "CmdOrCtrl+0")),
@@ -173,15 +205,26 @@ pub fn menu_shortcuts() -> Vec<Shortcut> {
         (false, false) => &[],
     };
     let file_end: &[Line] = if mac { &[] } else { &[QUIT] };
-    let groups: [(&str, &[Line]); 8] = [
+    let groups: [(&str, &[Line]); 19] = [
         (APP_MENU, app_lines),
         ("File", FILE),
         ("File", file_end),
         ("Edit", EDIT),
         ("Edit", EDIT_MORE),
+        ("Canvas", CANVAS),
+        ("Canvas", ROTATE_CANVAS),
+        ("Canvas", SHEET),
+        ("Canvas", BOXES),
+        ("Canvas", PAGES),
         ("Modify", MODIFY),
+        ("Arrange", ARRANGE),
         ("Align", ALIGN),
+        ("Combine", COMBINE),
+        ("Path", PATHS),
+        ("Picture", PICTURE),
+        ("Web", WEB),
         ("View", VIEW),
+        ("Help", HELP),
     ];
     let command = if cfg!(target_os = "macos") {
         "Cmd"
@@ -297,9 +340,29 @@ fn build_with<R: Runtime>(
     edit.append(&PredefinedMenuItem::copy(app, None)?)?;
     edit.append(&PredefinedMenuItem::paste(app, None)?)?;
     items(app, &edit, EDIT_MORE, chosen, words, refused)?;
-    let align = submenu(app, "Align", ALIGN, chosen, words, refused)?;
+    // Grouped into submenus, so that no menu runs off a small screen.
+    let inside = |parent: &Submenu<R>,
+                  title: &str,
+                  lines: &[Line],
+                  refused: &mut Vec<String>|
+     -> tauri::Result<()> {
+        parent.append(&submenu(app, title, lines, chosen, words, refused)?)
+    };
+    let canvas = submenu(app, "Canvas", CANVAS, chosen, words, refused)?;
+    inside(&canvas, "Rotate Canvas", ROTATE_CANVAS, refused)?;
+    canvas.append(&PredefinedMenuItem::separator(app)?)?;
+    items(app, &canvas, SHEET, chosen, words, refused)?;
+    inside(&canvas, "Placeholders", BOXES, refused)?;
+    canvas.append(&PredefinedMenuItem::separator(app)?)?;
+    items(app, &canvas, PAGES, chosen, words, refused)?;
     let modify = submenu(app, "Modify", MODIFY, chosen, words, refused)?;
-    modify.append(&align)?;
+    modify.append(&PredefinedMenuItem::separator(app)?)?;
+    inside(&modify, "Arrange", ARRANGE, refused)?;
+    inside(&modify, "Align", ALIGN, refused)?;
+    inside(&modify, "Combine", COMBINE, refused)?;
+    inside(&modify, "Path", PATHS, refused)?;
+    inside(&modify, "Picture", PICTURE, refused)?;
+    inside(&modify, "Web", WEB, refused)?;
     let view = submenu(app, "View", VIEW, chosen, words, refused)?;
     let window = Submenu::with_items(
         app,
@@ -308,10 +371,9 @@ fn build_with<R: Runtime>(
         &[
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
-            &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;
-    let menu = Menu::with_items(app, &[&file, &edit, &modify, &view, &window])?;
+    let menu = Menu::with_items(app, &[&file, &edit, &canvas, &modify, &view, &window])?;
     // Our own, since the standard About item does nothing on Windows and Linux.
     let about = MenuItem::with_id(app, "about", said(words, "About Flare"), true, None::<&str>)?;
     let quit = item(
@@ -329,6 +391,10 @@ fn build_with<R: Runtime>(
     };
     let mac = cfg!(target_os = "macos");
     let top = Submenu::new(app, if mac { "Flare" } else { said(words, "Help") }, true)?;
+    if !mac {
+        items(app, &top, HELP, chosen, words, refused)?;
+        top.append(&PredefinedMenuItem::separator(app)?)?;
+    }
     top.append(&about)?;
     if let Some(updates) = &updates {
         top.append(updates)?;
@@ -346,6 +412,7 @@ fn build_with<R: Runtime>(
     if mac {
         top.append(&quit)?;
         menu.prepend(&top)?;
+        menu.append(&submenu(app, "Help", HELP, chosen, words, refused)?)?;
     } else {
         file.append(&PredefinedMenuItem::separator(app)?)?;
         file.append(&quit)?;

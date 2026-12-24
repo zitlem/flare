@@ -260,6 +260,9 @@ pub struct Node {
     /// Set on a group that is a placeholder or a sticker sheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holder: Option<crate::Holder>,
+    /// A scene covering the page, which the next scene takes the place of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub backdrop: bool,
     /// What it is.
     pub content: Content,
 }
@@ -294,6 +297,7 @@ impl Node {
             style_id: None,
             original: None,
             holder: None,
+            backdrop: false,
             content,
         }
     }

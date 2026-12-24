@@ -157,7 +157,7 @@ export async function aiControl() {
   type Shown = { enabled: boolean; folder: string | null; command: string };
   let now = await invoke<Shown>("mcp_settings");
   const state = h("p", { className: "message" });
-  const command = h("textarea", { readOnly: true, rows: 3, className: "agent-command" });
+  const command = h("textarea", { readOnly: true, rows: 8, className: "agent-command" });
   const toggle = h("button", { type: "button" });
   const folder = h("button", { type: "button", textContent: t("Choose folder…") });
   const dialog = h(
@@ -167,9 +167,9 @@ export async function aiControl() {
       "form",
       { method: "dialog" },
       h("h3", {}, t("AI Control")),
-      h("p", { className: "message" }, t("Let an AI agent such as Claude Code draw in this window. It can open and save files only in the folder you choose.")),
+      h("p", { className: "message" }, t("Let an AI agent draw in this window. It can open and save files only in the folder you choose.")),
       state,
-      h("p", { className: "message" }, t("To connect Claude Code, run:")),
+      h("p", { className: "message" }, t("To connect your AI agent, add an MCP server with this setup:")),
       command,
       h("div", { className: "row end" }, folder, toggle, h("button", { className: "primary" }, t("Close"))),
     ),

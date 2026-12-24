@@ -190,6 +190,33 @@ impl Session {
     }
 
     /// Adds nodes whose transforms are in document coordinates, and selects them.
+    pub fn place_backdrop(&mut self, mut node: Node) {
+        self.edit("Place scene", |s| {
+            let Some(layer) = s.document.layers.first().map(|l| l.id) else {
+                return false;
+            };
+            // One scene at a time: the one before would only hide under the new one.
+            let old: Vec<_> = s
+                .document
+                .layers
+                .iter()
+                .flat_map(|l| l.children())
+                .filter(|n| n.backdrop)
+                .map(|n| n.id)
+                .collect();
+            for id in old {
+                s.document.remove(id);
+            }
+            node.backdrop = true;
+            s.selection = vec![node.id];
+            s.scope = None;
+            s.document
+                .insert(Some(layer), Some(0), std::sync::Arc::new(node));
+            true
+        });
+    }
+
+    /// Puts objects on the drawing, selected.
     pub fn place(&mut self, label: &str, nodes: Vec<Node>) {
         self.edit(label, |s| {
             let parent = s.target();

@@ -1,4 +1,4 @@
-//! AI control: the Model Context Protocol for an agent such as Claude Code.
+//! AI control: the Model Context Protocol, for any AI agent that speaks it.
 //!
 //! The agent starts `flare mcp`, which speaks the protocol on standard input and output and
 //! passes each request to the Flare that is open, over a socket only this account can use
@@ -93,7 +93,7 @@ fn address() -> Result<PathBuf, String> {
 pub struct Shown {
     enabled: bool,
     folder: Option<String>,
-    /// What to run to connect Claude Code.
+    /// What an agent is told in order to connect, as most of them read it.
     command: String,
 }
 
@@ -104,7 +104,10 @@ fn shown() -> Shown {
     Shown {
         enabled: now.enabled,
         folder: now.folder.map(|f| f.to_string_lossy().into_owned()),
-        command: format!("claude mcp add flare -- \"{program}\" mcp"),
+        command: serde_json::to_string_pretty(&json!({
+            "mcpServers": {"flare": {"command": program, "args": ["mcp"]}}
+        }))
+        .unwrap_or_default(),
     }
 }
 

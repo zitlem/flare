@@ -1,6 +1,8 @@
 import { chooseLanguage, language, LANGUAGES, t, translateMessage, translatePage } from "./i18n.ts";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { findTool, showHelp } from "./help";
 import { listen } from "@tauri-apps/api/event";
 import { findPanel, spellingPanel, type Mistake } from "./find";
 import { print, type PrintPage } from "./print";
@@ -23,12 +25,13 @@ import * as Tabs from "./tabs";
 import { editText, type Editor, type TextRange } from "./text-editor";
 import { arrangePanels, setUpPanels } from "./panels";
 import { applyShortcuts, editShortcuts, menuItem } from "./shortcuts";
-import { artText, setUpLibrary } from "./library";
+import { setUpLibrary } from "./library";
 import { keepSettings } from "./settings";
 import { timeline } from "./timeline";
 import { canMakeVideo, video } from "./mp4";
 import { customize, painting, stopPainting } from "./customize";
-import { DECOR, PAPERS, PPI, template, TEMPLATES } from "./templates";
+import { pickTemplate } from "./template-picker";
+import { PPI, sizeOf, template, TEMPLATES } from "./templates";
 import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
 import type { Command, State, Color } from "./types";
 import * as View from "./view";
@@ -549,7 +552,7 @@ async function openFiles() {
 async function openRecent() {
   const files = await Files.recentFiles();
   if (!files.length) return void choose(t("Open recent"), t("There are no recent files yet."), [t("OK")]);
-  popup(innerWidth / 2 - 80, 80, files.map((f) => [f.name, () => void openPath(f)] as [string, () => void]));
+  popup(...UNDER_MENU, files.map((f) => [f.name, () => void openPath(f)] as [string, () => void]));
 }
 
 /** Saves the drawing; false if the person cancelled or it failed. */
@@ -1096,6 +1099,25 @@ function chooseImage() {
   input.click();
 }
 
+/** Where a list asked for from the menu bar opens: the corner nearest the File menu. */
+const UNDER_MENU = [8, 6] as const;
+
+async function toggleFullScreen() {
+  const window = getCurrentWindow();
+  await window.setFullscreen(!(await window.isFullscreen()));
+}
+
+/** Every tool and menu item, to be found by name. */
+async function openFinder() {
+  const items = await invoke<{ menu: string; id: string; text: string; usual: string }[]>("menu_shortcuts");
+  findTool([
+    ...TOOLS.map((x) => ({ name: x.name, where: t("Tool"), keys: (x.keys[0] ?? "").toUpperCase(), run: () => setTool(x.id) })),
+    ...items
+      .filter((i) => i.id !== "find-tool" && commands[i.id])
+      .map((i) => ({ name: t(i.text), where: t(i.menu), keys: i.usual, run: () => commands[i.id]() })),
+  ]);
+}
+
 const typing = () => document.activeElement?.matches("input, textarea, select") ?? false;
 
 const command = (c: Command) => () => void run(c);
@@ -1193,6 +1215,9 @@ const commands: Record<string, () => void> = {
   "rotate-left": command({ cmd: "rotate", degrees: -90 }),
   "canvas-size": () => void canvasSize(),
   "page-grid": () => void pageGrid().catch(report),
+  "find-tool": () => void openFinder().catch(report),
+  help: () => showHelp(),
+  fullscreen: () => void toggleFullScreen().catch(report),
   "canvas-right": command({ cmd: "rotateCanvas", degrees: 90 }),
   "canvas-left": command({ cmd: "rotateCanvas", degrees: 270 }),
   "sticker-sheet": () => void stickerSheet().catch(report),
@@ -1214,7 +1239,7 @@ const commands: Record<string, () => void> = {
   "place-symbol": () => {
     const symbols = current()?.state?.symbols ?? [];
     if (!symbols.length) return void (status.textContent = t("There are no symbols yet."));
-    popup(innerWidth / 2 - 80, 80, symbols.map(([symbol, name]) => [name, () => void run({ cmd: "placeSymbol", symbol })]));
+    popup(...UNDER_MENU, symbols.map(([symbol, name]) => [name, () => void run({ cmd: "placeSymbol", symbol })]));
   },
   "add-sublayer": command({ cmd: "addSublayer" }),
   "row-front": () => layers.arrange("front"),
@@ -1248,17 +1273,12 @@ const inDocument = (event: { clientX: number; clientY: number }, view: View.View
 };
 
 async function newFromTemplate() {
-  const answer = await ask(t("New from Template"), [
-    { key: "kind", label: t("Template"), value: "birthday", options: TEMPLATES },
-    { key: "paper", label: t("Paper"), value: "letter", options: [["letter", "Letter"], ["a4", "A4"]] },
-  ]);
+  const answer = await pickTemplate();
   if (!answer) return;
   const name = TEMPLATES.find(([id]) => id === answer.kind)![1];
-  const decor = await Promise.all((DECOR[answer.kind] ?? []).map(async (id) => [id, await artText(id)]));
-  const bytes = new TextEncoder().encode(template(answer.kind, answer.paper, Object.fromEntries(decor)));
-  if (decor.some(([, svg]) => !svg)) status.textContent = t("Download clipart in the Library panel to decorate templates.");
+  const bytes = new TextEncoder().encode(template(answer.kind, answer.paper, answer.palette));
   await openBytes(bytes, `${name}.svg`);
-  const [width, height] = PAPERS[answer.paper];
+  const [width, height] = sizeOf(answer.kind, answer.paper);
   run({ cmd: "setCanvas", width, height, ppi: PPI });
 }
 
@@ -1267,6 +1287,7 @@ function placeArt(svg: string, name: string, at?: { x: number; y: number }, scen
   const doc = current();
   if (!doc) return;
   setTool("select");
+  if (scene) return void call("place_scene", [new TextEncoder().encode(svg), name]);
   if (!scene) void intoSlot(svg, name, at).then((filled) => filled || loose(doc, svg, name, at, scene));
   else loose(doc, svg, name, at, scene);
 }
@@ -1604,6 +1625,14 @@ for (const [id, vertical] of [["ruler-x", false], ["ruler-y", true]] as const) {
 for (const type of ["keydown", "keyup"] as const) {
   addEventListener(type, (event) => event.key === "Alt" && event.preventDefault(), true);
 }
+
+addEventListener("keydown", (event) => {
+  if (!navigator.userAgent.includes("Windows")) return;
+  if (event.key === "F11") commands.fullscreen();
+  else if (event.key === "F1") commands.help();
+  else return;
+  event.preventDefault();
+});
 
 // Ahead of the page's other keys, and of the browser's own such as Ctrl+R.
 addEventListener(

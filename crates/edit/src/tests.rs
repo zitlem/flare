@@ -1521,3 +1521,29 @@ fn rotating_the_canvas_turns_everything_and_comes_back() {
     assert_eq!(bounds(&s, id), Rect::new(10.0, 20.0, 110.0, 60.0));
     assert!(s.document().guides[0].vertical && s.document().guides[0].position == 100.0);
 }
+
+#[test]
+fn a_new_scene_takes_the_place_of_the_one_before() {
+    let mut s = session();
+    let art = draw(&mut s, Tool::Rect, (10.0, 10.0), (50.0, 50.0));
+    let scene = |s: &mut Session| {
+        let mut taken = s.document().clone();
+        let node = taken.new_node(
+            "Scene",
+            Content::shape(geometry(s, art), Default::default()),
+        );
+        s.place_backdrop(node);
+        s.selection()[0]
+    };
+    let first = scene(&mut s);
+    let second = scene(&mut s);
+    let ids: Vec<NodeId> = s.document().layers[0]
+        .children()
+        .iter()
+        .map(|n| n.id)
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(ids[1] == art && ids[0] == second);
+    s.undo();
+    assert_eq!(s.document().layers[0].children()[0].id, first);
+}

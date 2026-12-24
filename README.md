@@ -95,9 +95,9 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 
 ## AI control
 
-An AI agent such as Claude Code can draw in the open window, using the Model Context Protocol.
+An AI agent can draw in the open window, using the Model Context Protocol.
 It is off until you turn it on in **View > AI Control**, where you also choose the one folder it
-may open and save files in, and copy the command that connects it (`flare mcp`). It asks you
+may open and save files in, and copy the setup that connects it (`flare mcp`). It asks you
 before replacing a file. It cannot use system windows, print, quit Flare or change these
 settings.
 

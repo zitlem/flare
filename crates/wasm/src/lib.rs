@@ -396,6 +396,24 @@ impl Engine {
         Ok(())
     }
 
+    /// Places a scene behind everything, over the whole page, in place of the scene before.
+    pub fn place_scene(&mut self, id: u32, bytes: Vec<u8>, name: &str) -> Result<(), JsError> {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return Ok(());
+        };
+        let drawing = flare_format::import_svg(&bytes).map_err(error)?.0;
+        let canvas = session.document().canvas();
+        let corner = Affine::translate((
+            (canvas.center().x - drawing.width / 2.0).round(),
+            (canvas.center().y - drawing.height / 2.0).round(),
+        ));
+        if let Some(group) = drawing_group(session, &drawing, name, corner) {
+            session.place_backdrop(group);
+        }
+        measure(session, &mut self.text);
+        Ok(())
+    }
+
     /// The placeholder at a document point, as `[number, x0, y0, x1, y1]`; empty if none.
     pub fn slot_at(&self, id: u32, x: f64, y: f64) -> Vec<f64> {
         self.sessions
