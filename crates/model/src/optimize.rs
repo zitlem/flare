@@ -32,6 +32,9 @@ pub struct Optimize {
     pub transparency: Transparency,
     /// The color behind see-through pixels where the format or the settings drop them.
     pub matte: Color,
+    /// An animation plays through once instead of over and over.
+    #[serde(default)]
+    pub once: bool,
 }
 
 impl Default for Optimize {
@@ -43,6 +46,7 @@ impl Default for Optimize {
             dither: 1.0,
             transparency: Transparency::Alpha,
             matte: Color::WHITE,
+            once: false,
         }
     }
 }

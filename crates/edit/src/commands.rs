@@ -3,6 +3,7 @@
 mod arrange;
 mod change;
 mod convert;
+mod motion;
 mod recolor;
 mod selection;
 mod structure;
@@ -33,6 +34,24 @@ pub enum Align {
     Middle,
     /// Bottom edges.
     Bottom,
+}
+
+/// A ready-made way of moving.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Motion {
+    /// Up and down.
+    Bounce,
+    /// From side to side about its foot.
+    Sway,
+    /// Round about its middle.
+    Spin,
+    /// Larger and smaller.
+    Pulse,
+    /// In from the left.
+    FlyIn,
+    /// From clear to solid.
+    Fade,
 }
 
 /// Where to move objects in the stacking order.
@@ -112,6 +131,10 @@ pub enum Command {
     },
     RemoveColors,
     ResetColors,
+    /// Makes the selection move through a ready-made motion.
+    Animate {
+        motion: Motion,
+    },
     /// Turns the page into black outlines on white, to print and colour in.
     ColoringPage {
         width: f64,
@@ -339,6 +362,14 @@ pub enum Command {
     /// How long the current state shows, in milliseconds.
     SetStateDelay {
         ms: u32,
+    },
+    /// The same time on screen for every state of the page.
+    SetAllDelays {
+        ms: u32,
+    },
+    MoveState {
+        from: usize,
+        to: usize,
     },
     SetOnion {
         on: bool,
@@ -740,6 +771,7 @@ impl Session {
             Command::Recolor { from, to } => self.recolor(from, to),
             Command::RecolorAt { x, y, to } => self.recolor_at(Point::new(sane(x), sane(y)), to),
             Command::RemoveColors => self.remove_colors(),
+            Command::Animate { motion } => self.animate(motion),
             Command::ResetColors => self.reset_colors(),
             Command::FlattenToBitmap => {}
             Command::Skew { x, y } => self.skew(sane(x), sane(y)),
@@ -1191,6 +1223,12 @@ impl Session {
                 s.document.delay = ms;
                 changed
             }),
+            Command::SetAllDelays { ms } => self.edit("State delay", |s| {
+                s.document.set_all_delays(ms.clamp(10, 60_000))
+            }),
+            Command::MoveState { from, to } => {
+                self.page_edit("Move frame", |d| d.move_state(from, to));
+            }
             Command::SetOnion { on } => self.settings.onion = on,
             Command::AddPage => self.page_edit("Add page", |d| {
                 d.add_page();

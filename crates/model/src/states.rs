@@ -84,6 +84,51 @@ impl Document {
         true
     }
 
+    /// Moves a state to another place in the order, and stays on the one being worked on.
+    pub fn move_state(&mut self, from: usize, to: usize) -> bool {
+        let count = self.state_count();
+        if from == to || from >= count || to >= count {
+            return false;
+        }
+        let now = self.state_index();
+        // Take every state out, so the current one is moved like the others.
+        let mut all = std::mem::take(&mut self.states);
+        all.insert(
+            now,
+            Frame {
+                layers: std::mem::take(&mut self.layers),
+                delay: self.delay,
+            },
+        );
+        let moved = all.remove(from);
+        all.insert(to, moved);
+        let at = if now == from {
+            to
+        } else {
+            let after = if now > from { now - 1 } else { now };
+            if after >= to { after + 1 } else { after }
+        };
+        let current = all.remove(at);
+        (self.layers, self.delay, self.state, self.states) =
+            (current.layers, current.delay, at, all);
+        true
+    }
+
+    /// Gives every state of the page the same time on screen.
+    pub fn set_all_delays(&mut self, ms: u32) -> bool {
+        let changed = self.delay != ms || self.states.iter().any(|f| f.delay != ms);
+        self.delay = ms;
+        self.states.iter_mut().for_each(|f| f.delay = ms);
+        changed
+    }
+
+    /// How long each state shows, in order.
+    pub fn delays(&self) -> Vec<u32> {
+        let mut out: Vec<u32> = self.states.iter().map(|f| f.delay).collect();
+        out.insert(self.state_index(), self.delay);
+        out
+    }
+
     /// The layers of the state before this one, for seeing it through.
     pub fn previous_state(&self) -> &[Arc<Node>] {
         self.state_index()
@@ -106,6 +151,29 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn states_move_and_the_one_worked_on_stays_current() {
+        let mut d = Document::new(10.0, 10.0);
+        for delay in [100, 200, 300] {
+            if delay > 100 {
+                d.add_state();
+            }
+            d.delay = delay;
+        }
+        d.go_to_state(1);
+        let current = d.layers[0].id;
+        assert!(d.move_state(0, 2));
+        assert_eq!(d.delays(), vec![200, 300, 100]);
+        assert_eq!((d.state_index(), d.layers[0].id), (0, current));
+        assert!(d.move_state(0, 2));
+        assert_eq!((d.state_index(), d.delays()), (2, vec![300, 100, 200]));
+        assert!(d.move_state(1, 0));
+        assert_eq!((d.state_index(), d.layers[0].id), (2, current));
+        assert!(!d.move_state(0, 9));
+        assert!(d.set_all_delays(50));
+        assert_eq!(d.delays(), vec![50, 50, 50]);
+    }
 
     #[test]
     fn states_are_copied_switched_and_kept_with_their_page() {

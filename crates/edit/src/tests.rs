@@ -1189,3 +1189,38 @@ fn a_size_can_be_given_as_both_sides_at_once() {
     let b = bounds(&s, id);
     assert_eq!((b.width(), b.height()), (200.0, 100.0));
 }
+
+#[test]
+fn a_motion_makes_frames_and_a_second_piece_shares_them() {
+    use crate::Motion;
+    let mut s = session();
+    let first = draw(&mut s, Tool::Rect, (100.0, 100.0), (150.0, 150.0));
+    let second = draw(&mut s, Tool::Rect, (200.0, 100.0), (250.0, 150.0));
+    s.set_tool(Tool::Select);
+    s.selection = vec![first];
+    s.run(Command::Animate {
+        motion: Motion::Bounce,
+    });
+    assert_eq!(s.document().state_count(), 12);
+    assert_eq!(s.selection(), [first]);
+    s.run(Command::GoToState { index: 6 });
+    let ys: Vec<f64> = s.document().layers[0]
+        .children()
+        .iter()
+        .map(|n| s.document().world_bounds(n.id).unwrap().y0)
+        .collect();
+    assert!(
+        (ys[0] - 80.0).abs() < 1e-6 && (ys[1] - 100.0).abs() < 1e-6,
+        "{ys:?}"
+    );
+    s.run(Command::GoToState { index: 0 });
+    s.selection = vec![second];
+    s.run(Command::Animate {
+        motion: Motion::FlyIn,
+    });
+    assert_eq!(s.document().state_count(), 12);
+    assert!(s.document().world_bounds(second).unwrap().x1 <= 0.5);
+    s.run(Command::Undo);
+    s.run(Command::Undo);
+    assert_eq!(s.document().state_count(), 1);
+}

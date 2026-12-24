@@ -22,6 +22,8 @@ import { arrangePanels, setUpPanels } from "./panels";
 import { applyShortcuts, editShortcuts, menuItem } from "./shortcuts";
 import { artText, setUpLibrary } from "./library";
 import { keepSettings } from "./settings";
+import { timeline } from "./timeline";
+import { canMakeVideo, video } from "./mp4";
 import { customize, painting, stopPainting } from "./customize";
 import { DECOR, PAPERS, PPI, template, TEMPLATES } from "./templates";
 import { LOCAL, savedKeys, setKeys, showTool, toolbar, TOOLS } from "./toolbar";
@@ -238,6 +240,7 @@ function showState(doc: Doc, lists: boolean) {
     shownColors = "";
   }
   void showCustomize(doc).catch(report);
+  void showTimeline(doc).catch(report);
   if (lists) {
     showPages(state);
     layers.show(doc.layers ?? []);
@@ -275,41 +278,56 @@ function play() {
   next();
 }
 
-function playButton(): HTMLElement {
-  const b = button(playing ? t("Stop") : t("Play"), t("Play the animation"), () => {
-    if (playing) return void stopPlaying();
-    play();
-    b.textContent = t("Stop");
-    b.dataset.playing = "";
-  });
-  if (playing) b.dataset.playing = "";
-  return b;
-}
+/** The strip of frames under the canvas. */
+const strip = timeline(element("timeline"), {
+  go: (index) => void stopPlaying().then(() => run({ cmd: "goToState", index })),
+  move: (from, to) => run({ cmd: "moveState", from, to }),
+  add: () => run({ cmd: "addState" }),
+  remove: () => run({ cmd: "deleteState" }),
+  delay: (ms) => run({ cmd: "setStateDelay", ms }),
+  delayAll: (ms) => run({ cmd: "setAllDelays", ms }),
+  onion: (on) => run({ cmd: "setOnion", on }),
+  play: () => {
+    if (playing) void stopPlaying();
+    else play();
+    const doc = current();
+    if (doc) void showTimeline(doc).catch(report);
+  },
+});
 
-/** The frames of the page: which one shows, how long, and playing them. */
-function statesRow(state: State): HTMLElement {
-  const go = (index: number) => run({ cmd: "goToState", index: (index + state.states) % state.states });
-  const many = state.states > 1;
-  return h(
-    "div",
-    { className: "row states" },
-    many && button("‹", t("Previous state"), () => go(state.state - 1)),
-    h("span", {}, many ? t("State {number} of {count}", { number: state.state + 1, count: state.states }) : t("One state")),
-    many && button("›", t("Next state"), () => go(state.state + 1)),
-    button("+", t("New state, copied from this one"), () => run({ cmd: "addState" })),
-    many && button("−", t("Delete this state"), () => run({ cmd: "deleteState" })),
-    many && number("ms", state.delay, (ms) => run({ cmd: "setStateDelay", ms: Math.round(ms) }), { min: "10" }),
-    many && check(t("Onion skin"), state.onion, (on) => run({ cmd: "setOnion", on })),
-    many && playButton(),
-  );
+let shownFrames = "";
+let shownPictures = "";
+let drawnFrames = "";
+let pictureTimer = 0;
+async function showTimeline(doc: Doc) {
+  const state = doc.state;
+  if (!state || state.dragging) return;
+  const key = JSON.stringify([doc.id, state.revision, state.state, state.states, state.onion, !!playing]);
+  if (key === shownFrames) return;
+  shownFrames = key;
+  const delays = state.states > 1 ? (JSON.parse(await core.call<string>("delays", [doc.id])) as number[]) : [0];
+  if (key !== shownFrames) return;
+  strip.show({ current: state.state, delays, onion: state.onion, playing: !!playing });
+  // Drawing them takes a while, so only when the drawing has changed and has settled. While
+  // playing, every step looks like a change: then they are drawn once, if not there yet.
+  const frames = JSON.stringify([doc.id, state.states]);
+  const changed = JSON.stringify([frames, playing ? "playing" : state.revision]);
+  if (state.states < 2 || changed === shownPictures || (playing && frames === drawnFrames)) return;
+  shownPictures = changed;
+  clearTimeout(pictureTimer);
+  pictureTimer = window.setTimeout(() => {
+    drawnFrames = frames;
+    void strip.draw((index) => core.call<Uint8Array>("frame", [doc.id, index, 96])).catch(report);
+  }, 300);
 }
 
 /** The page list above the properties. */
 function showPages(state: State) {
   // Rebuilding during playback would take the Stop button from under the pointer.
   if (playing && element("pages").querySelector("[data-playing]")) return;
+  // One page needs no controls; Modify > New Page brings them.
+  if (state.pages.length < 2) return element("pages").replaceChildren();
   element("pages").replaceChildren(
-    statesRow(state),
     select(state.pages.map((name, i) => [String(i), name]), String(state.page), (i) =>
       run({ cmd: "goToPage", index: Number(i) }),
     ),
@@ -337,7 +355,7 @@ async function tween() {
     t("Tween instances"),
     [
       { key: "steps", label: t("Steps"), value: "5" },
-      { key: "to", label: t("Put"), value: "states", options: [["states", t("Each in its own state")], ["here", t("All on this state")]] },
+      { key: "to", label: t("Put"), value: "states", options: [["states", t("Each in its own frame")], ["here", t("All on this frame")]] },
     ],
     t("Tween"),
   );
@@ -562,17 +580,66 @@ const FORMATS: [string, string][] = [
 ];
 
 const formatsFor = (doc: Doc): [string, string][] =>
-  (doc.state?.states ?? 1) > 1 ? [...FORMATS, ["agif", t("Animated GIF")]] : FORMATS;
+  (doc.state?.states ?? 1) > 1 ? [...FORMATS, ["agif", t("Animated GIF")], ["apng", t("Animated PNG")]] : FORMATS;
 
 /** One "Save As" for everything: the editable drawing, or a finished copy to hand out. */
 async function saveAs() {
   const doc = current();
   if (!doc) return;
   const types: [string, string][] = [["flare", t("Flare drawing (editable)")], ...formatsFor(doc)];
+  if ((doc.state?.states ?? 1) > 1) types.push(["mp4", t("MP4 video")]);
   const answer = await ask(t("Save As"), [{ key: "type", label: t("Type"), value: "flare", options: types }]);
   if (!answer) return;
   if (answer.type === "flare") await save(doc, true);
+  else if (answer.type === "mp4") await saveVideo(doc);
   else await saveCopy(doc, answer.type as ReturnType<typeof defaults>["format"]);
+}
+
+/** Makes the selected shapes move, over frames made for them. */
+async function addMotion() {
+  if (!current()?.state?.selection) {
+    return void (await choose(t("Add Motion"), t("Select something first."), [t("OK")]));
+  }
+  const motions: [string, string][] = [
+    ["bounce", t("Bounce")], ["sway", t("Sway")], ["pulse", t("Pulse")], ["spin", t("Spin")], ["flyin", t("Fly in")], ["fade", t("Fade in")],
+  ];
+  const answer = await ask(t("Add Motion"), [{ key: "motion", label: t("Motion"), value: "bounce", options: motions }]);
+  if (!answer) return;
+  await run({ cmd: "animate", motion: answer.motion });
+  const doc = current();
+  if (!doc) return;
+  play();
+  await showTimeline(doc);
+}
+
+async function saveVideo(doc: Doc) {
+  if (!canMakeVideo()) return void (await choose(t("MP4 video"), t("This system cannot make video. Use an animated GIF or PNG."), [t("OK")]));
+  const answer = await ask(t("MP4 video"), [
+    { key: "times", label: t("Times to play"), value: "3" },
+    { key: "background", label: t("Background"), value: "#ffffff", options: [["#ffffff", t("White")], ["#000000", t("Black")]] },
+  ]);
+  if (!answer) return;
+  const chosen = await Files.pickSave(doc.name, "mp4");
+  if (!chosen) return;
+  status.textContent = t("Making the video…");
+  try {
+    await stopPlaying();
+    await needFonts(doc);
+    const delays = JSON.parse(await core.call<string>("delays", [doc.id])) as number[];
+    // Large canvases are made smaller, to what video players handle.
+    const state = doc.state!;
+    const side = Math.max(state.width, state.height) > 1920 ? 1920 : 0;
+    const pictures = [];
+    for (const [i, ms] of delays.entries()) {
+      const bytes = await core.call<Uint8Array>("frame", [doc.id, i, side]);
+      pictures.push({ image: await createImageBitmap(new Blob([bytes as BlobPart], { type: "image/png" })), ms });
+    }
+    const times = Math.min(100, Math.max(1, Math.round(Number(answer.times)) || 1));
+    await Files.writeFile(chosen.path, await video(pictures, answer.background, times), false);
+    status.textContent = t("Exported {name}", { name: chosen.name });
+  } catch (error) {
+    await choose(t("Could not export"), String(error), [t("OK")]);
+  }
 }
 
 /** Writes a picture of the drawing. The drawing itself stays unsaved if it was. */
@@ -1070,6 +1137,8 @@ const commands: Record<string, () => void> = {
   "trim-canvas": command({ cmd: "trimCanvas" }),
   "add-layer": command({ cmd: "addLayer" }),
   "add-page": command({ cmd: "addPage" }),
+  "add-frame": command({ cmd: "addState" }),
+  motion: () => void addMotion().catch(report),
   "make-mask": command({ cmd: "makeMask" }),
   "make-symbol": () => void makeSymbol().catch(report),
   "place-symbol": () => {
@@ -1294,6 +1363,7 @@ stage.addEventListener("contextmenu", (event) => {
           null,
           [t("Flatten to bitmap"), commands["flatten-bitmap"]],
           [t("Picture to shapes…"), commands.trace],
+          [t("Add motion…"), commands.motion],
         ] as ([string, () => void] | null)[])
       : ([[t("Select all"), commands["select-all"]], [t("Canvas size…"), commands["canvas-size"]], [t("Image size…"), commands["image-size"]]] as [string, () => void][])),
   ]);

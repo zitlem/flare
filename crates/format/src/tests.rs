@@ -364,3 +364,18 @@ fn saving_again_reuses_only_unchanged_bitmaps() {
     assert_eq!(changed, save(&document, &preview()).unwrap());
     assert_ne!(changed, first);
 }
+
+#[test]
+fn an_animated_png_holds_every_frame() -> Result<(), Box<dyn std::error::Error>> {
+    let frame = |value| Pixels {
+        width: 2,
+        height: 2,
+        rgba: vec![value; 16],
+    };
+    let frames = [(frame(10), 100), (frame(200), 300)];
+    let bytes = animation_png(&frames, &Optimize::default())?;
+    let reader = ::png::Decoder::new(std::io::Cursor::new(&bytes)).read_info()?;
+    let control = reader.info().animation_control.ok_or("not animated")?;
+    assert_eq!((control.num_frames, control.num_plays), (2, 0));
+    Ok(())
+}

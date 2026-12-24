@@ -80,9 +80,18 @@ export function setUpLibrary(
     return [["", t("All")], ["mine", t("Mine")], ...listed, ...others];
   };
   let chosen = "";
-  const chips = h("div", { className: "chips" });
+  // The categories stay out of the way until asked for.
+  const chips = h("div", { className: "chips", hidden: true });
+  const current = h("button", { className: "category" });
+  const open = (yes: boolean) => {
+    chips.hidden = !yes;
+    current.setAttribute("aria-expanded", String(yes));
+  };
+  current.onclick = () => open(chips.hidden === true);
+  open(false);
   const choose = (id: string) => {
     chosen = id;
+    open(false);
     show();
   };
   const grid = h("div", { id: "art-grid" });
@@ -100,7 +109,7 @@ export function setUpLibrary(
     }
     fetching.disabled = false;
   };
-  list.replaceChildren(h("div", { className: "row" }, search), h("div", { className: "row" }, fetching, said), chips, grid);
+  list.replaceChildren(h("div", { className: "row" }, search), h("div", { className: "row" }, fetching, said), current, chips, grid);
   search.addEventListener("input", () => show());
 
   let views: HTMLElement | null = null;
@@ -194,6 +203,7 @@ export function setUpLibrary(
           return b;
         }),
     );
+    current.textContent = `${all().find(([id]) => id === chosen)?.[1] ?? t("All")} ▾`;
     const words = search.value.trim().toLowerCase();
     const matches = (name: string) => name.toLowerCase().includes(words);
     const own = chosen === "" || chosen === "mine" ? OWN.filter((path) => matches(ownName(path))) : [];

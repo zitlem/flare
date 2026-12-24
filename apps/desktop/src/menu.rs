@@ -111,6 +111,8 @@ const MODIFY: &[Line] = &[
     Some(("rotate-left", "Rotate 90° Counterclockwise", "CmdOrCtrl+7")),
     None,
     Some(("add-page", "New Page", "")),
+    Some(("add-frame", "Animate (New Frame)", "")),
+    Some(("motion", "Add Motion…", "")),
     Some(("add-layer", "New Layer", "")),
     Some(("add-sublayer", "New Sublayer", "")),
 ];

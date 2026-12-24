@@ -176,6 +176,8 @@ export type State = {
 
 /** Mirrors crates/model/src/optimize.rs. */
 export type Optimize = {
+  /** An animation plays through once instead of over and over. */
+  once?: boolean;
   format: string;
   quality: number;
   colors: number;

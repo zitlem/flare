@@ -139,6 +139,7 @@ pub async fn pick_save(
         "webp" => "WebP picture",
         "gif" => "GIF picture",
         "svg" => "SVG drawing",
+        "mp4" => "MP4 video",
         _ => "PNG picture",
     };
     let last = extension.rsplit('.').next().unwrap_or("png");

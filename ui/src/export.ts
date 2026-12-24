@@ -24,7 +24,7 @@ export function fileSize(bytes: number): string {
   return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export const extensionOf = (format: string) => (format === "png8" ? "png" : format === "agif" ? "gif" : format);
+export const extensionOf = (format: string) => (format === "png8" || format === "apng" ? "png" : format === "agif" ? "gif" : format);
 
 /** What the four views start as, beside the first. */
 const PRESETS: Partial<Optimize>[] = [
@@ -111,6 +111,8 @@ export function askExport(
     const palette = ["png8", "gif", "agif"].includes(o.format);
     const matte = h("input", { type: "color", value: hex(o.matte) });
     matte.addEventListener("change", () => set({ matte: parse(matte.value, 255)! }));
+    const loop = h("input", { type: "checkbox", checked: !o.once });
+    loop.addEventListener("change", () => set({ once: !loop.checked }));
     const transparency: [string, string][] = [["none", t("None (use matte)")], ["index", t("On or off")], ["alpha", t("Partial")]];
     const children: (Node | false)[] = [
       field(t("Format"), select(formats, o.format, (format) => set({ format }))),
@@ -126,7 +128,8 @@ export function askExport(
             (v) => set({ transparency: v as Optimize["transparency"] }),
           ),
         ),
-      !["svg", "pdf", "psd"].includes(o.format) && field(t("Matte"), matte),
+      !["svg", "pdf", "psd", "apng"].includes(o.format) && field(t("Matte"), matte),
+      ["agif", "apng"].includes(o.format) && field(t("Loop"), loop),
     ];
     controls.replaceChildren(...(children.filter(Boolean) as Node[]));
   }

@@ -1,7 +1,7 @@
 //! Exporting a drawing to a file format. The app and the command line both come here.
 
 use crate::psd::Written;
-use crate::{Error, Pixels, animation, gif, jpeg, png, png8, prototype, svg, webp};
+use crate::{Error, Pixels, animation, animation_png, gif, jpeg, png, png8, prototype, svg, webp};
 use flare_model::kurbo::{Affine, Rect};
 use flare_model::{Blend, Color, Content, Document, Effect, Node, Optimize, Stroke, Transparency};
 use flare_render::{Outlines, Renderer};
@@ -60,14 +60,18 @@ pub fn export_optimized(
     if format == "svg" {
         return Ok(svg(document, text)?.into_bytes());
     }
-    if format == "agif" {
+    if format == "agif" || format == "apng" {
         let mut frames = Vec::new();
         for i in 0..document.state_count() {
             let mut state = document.clone();
             state.go_to_state(i);
             frames.push((draw(renderer, text, &state, scale, None)?, state.delay));
         }
-        return animation(&frames, options);
+        return if format == "apng" {
+            animation_png(&frames, options)
+        } else {
+            animation(&frames, options)
+        };
     }
     // JPEG has no transparency; other formats lose it only when asked to.
     let matte = (format == "jpg"

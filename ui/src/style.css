@@ -37,6 +37,8 @@ h3 { font-size: 11px; font-weight: 600; margin: 0; flex: 1; text-transform: capi
 #toolbar .group { grid-column: 1 / -1; font-size: 9px; line-height: 13px; text-align: center; color: var(--dim); border-top: 1px solid var(--line); }
 #toolbar .group:first-child { border-top: 0; }
 #toolbar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+/* The canvas, with the frames under it. */
+#center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #work { position: relative; flex: 1; min-width: 0; min-height: 0; }
 #corner, .ruler { position: absolute; top: 0; left: 0; background: var(--panel); color: var(--dim); }
 #corner { width: 18px; height: 18px; }
@@ -204,3 +206,14 @@ section.collapsed > :not(:first-child) { display: none; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 3px; }
 .chips button { font-size: 11px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; }
+.chips[hidden] { display: none; }
+#library .category { text-align: left; border: 1px solid var(--line); }
+
+#timeline { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding: 4px 8px; display: flex; flex-direction: column; gap: 4px; }
+#timeline[hidden] { display: none; }
+#timeline .row input[type="number"] { width: 70px; }
+#timeline .strip { display: flex; gap: 4px; overflow-x: auto; }
+#timeline .frame { flex: none; display: flex; flex-direction: column; align-items: center; padding: 3px; border: 2px solid var(--line); touch-action: none; }
+#timeline .frame[aria-selected="true"] { border-color: var(--accent); }
+#timeline .frame img { width: 96px; height: 60px; object-fit: contain; background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 10px 10px; pointer-events: none; }
+#timeline .frame span { font-size: 10px; color: var(--dim); }

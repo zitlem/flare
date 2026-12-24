@@ -227,7 +227,7 @@ fn gif_frames(frames: &[(Pixels, u32)], options: &Optimize) -> Result<Vec<u8>, E
     let mut out = Vec::new();
     {
         let mut encoder = gif::Encoder::new(&mut out, width, height, &[]).map_err(error)?;
-        if frames.len() > 1 {
+        if frames.len() > 1 && !options.once {
             encoder.set_repeat(gif::Repeat::Infinite).map_err(error)?;
         }
         for (pixels, delay) in frames {
@@ -275,6 +275,36 @@ pub fn gif(pixels: &Pixels, options: &Optimize) -> Result<Vec<u8>, Error> {
 /// Writes a GIF that shows each picture for its delay in milliseconds, over and over.
 pub fn animation(frames: &[(Pixels, u32)], options: &Optimize) -> Result<Vec<u8>, Error> {
     gif_frames(frames, options)
+}
+
+/// Writes a PNG that shows each picture for its delay in milliseconds, in full color.
+pub fn animation_png(frames: &[(Pixels, u32)], options: &Optimize) -> Result<Vec<u8>, Error> {
+    let first = frames
+        .first()
+        .ok_or_else(|| Error("There is nothing to export.".into()))?;
+    let (width, height) = (first.0.width, first.0.height);
+    let count = u32::try_from(frames.len()).map_err(|_| Error("Too many frames.".into()))?;
+    let mut out = Vec::new();
+    {
+        let mut encoder = ::png::Encoder::new(&mut out, width, height);
+        encoder.set_color(::png::ColorType::Rgba);
+        encoder.set_depth(::png::BitDepth::Eight);
+        encoder
+            .set_animated(count, u32::from(options.once))
+            .map_err(error)?;
+        let mut writer = encoder.write_header().map_err(error)?;
+        for (pixels, delay) in frames {
+            if (pixels.width, pixels.height) != (width, height) {
+                return Err(Error("A frame has the wrong size.".into()));
+            }
+            writer
+                .set_frame_delay(u16::try_from(*delay).unwrap_or(u16::MAX), 1000)
+                .map_err(error)?;
+            writer.write_image_data(&pixels.rgba).map_err(error)?;
+        }
+        writer.finish().map_err(error)?;
+    }
+    Ok(out)
 }
 
 /// Reads a PNG, JPEG, GIF or WebP, keeping the original bytes beside the pixels.

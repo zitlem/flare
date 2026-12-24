@@ -613,6 +613,40 @@ impl Engine {
         serde_json::to_string(&colors).map_err(error)
     }
 
+    /// One frame of the current page as a PNG, its longer side `side` pixels, or at its own
+    /// size with 0.
+    pub fn frame(&mut self, id: u32, index: usize, side: u32) -> Result<Vec<u8>, JsError> {
+        let session = self
+            .sessions
+            .get(&id)
+            .ok_or_else(|| JsError::new("no such drawing"))?;
+        let mut document = session.document().clone();
+        document.go_to_state(index);
+        let scale = if side == 0 {
+            1.0
+        } else {
+            f64::from(side) / document.width.max(document.height)
+        };
+        flare_format::export(
+            &mut self.renderer,
+            &mut self.text,
+            &document,
+            "png",
+            scale,
+            90,
+        )
+        .map_err(error)
+    }
+
+    /// How long each frame of the current page shows, in milliseconds, as JSON.
+    pub fn delays(&self, id: u32) -> Result<String, JsError> {
+        let delays = self
+            .sessions
+            .get(&id)
+            .map_or_else(Vec::new, |s| s.document().delays());
+        serde_json::to_string(&delays).map_err(error)
+    }
+
     /// CSS for the first selected object.
     pub fn selection_css(&self, id: u32) -> String {
         self.sessions
