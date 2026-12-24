@@ -115,5 +115,13 @@
   "setSlotFit": {"about": "Show the whole picture (fit) or cover the placeholder (fill)", "example": {"cmd": "setSlotFit", "fit": "fill"}},
   "emptyPlaceholder": {"about": "Take the pictures out of the selected placeholders", "example": {"cmd": "emptyPlaceholder"}},
   "fillAll": {"about": "Copy one picture into every empty placeholder of the sheet", "example": {"cmd": "fillAll"}},
+  "arrangeNode": {"about": "Move a layer or object front, forward, backward or back among its neighbours", "example": {"cmd": "arrangeNode", "id": 2, "to": "forward"}},
+  "duplicateNode": {"about": "Exact copy of a layer or object, just in front", "example": {"cmd": "duplicateNode", "id": 2}},
+  "mergeDown": {"about": "Empty a layer into the one below", "example": {"cmd": "mergeDown", "id": 2}},
+  "moveToLayer": {"about": "Move the selection to a layer", "example": {"cmd": "moveToLayer", "layer": 1}},
+  "showOnly": {"about": "Hide the neighbours of a layer or object, or show them again", "example": {"cmd": "showOnly", "id": 1}},
+  "removeBox": {"about": "Take one box out of a sticker sheet, leaving room", "example": {"cmd": "removeBox", "id": 3}},
+  "restoreBoxes": {"about": "Bring back the boxes removed from the selected sheet", "example": {"cmd": "restoreBoxes"}},
+  "rotateCanvas": {"about": "Turn the page and everything on it by 90, 180 or 270 degrees clockwise", "example": {"cmd": "rotateCanvas", "degrees": 90}},
   "setSettings": {"about": "Grid and snapping", "example": {"cmd": "setSettings", "showGrid": false, "snap": true}}
 }

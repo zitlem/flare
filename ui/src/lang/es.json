@@ -1022,5 +1022,21 @@
   "Nothing fits. Make the boxes smaller.": "No cabe nada. Reduce los recuadros.",
   "Area": "Área",
   "Shape": "Forma",
-  "Drag a rectangle for the sheet, or press Escape.": "Arrastra un rectángulo para la hoja o pulsa Esc."
+  "Drag a rectangle for the sheet, or press Escape.": "Arrastra un rectángulo para la hoja o pulsa Esc.",
+  "Move up": "Subir",
+  "Move down": "Bajar",
+  "Merge down": "Combinar hacia abajo",
+  "Show only this": "Mostrar solo esto",
+  "Move to {name}": "Mover a {name}",
+  "Remove this box": "Quitar este recuadro",
+  "Restore Removed Boxes": "Restaurar recuadros quitados",
+  "Restore removed boxes": "Restaurar recuadros quitados",
+  "Delete picture, keep the box": "Eliminar la imagen y conservar el recuadro",
+  "⇄ Swap width and height": "⇄ Intercambiar ancho y alto",
+  "Rotate drawing": "Girar el dibujo",
+  "90° right": "90° a la derecha",
+  "90° left": "90° a la izquierda",
+  "180°": "180°",
+  "Rotate Canvas 90° Clockwise": "Girar lienzo 90° a la derecha",
+  "Rotate Canvas 90° Counterclockwise": "Girar lienzo 90° a la izquierda"
 }

@@ -1022,5 +1022,21 @@
   "Nothing fits. Make the boxes smaller.": "Ничего не помещается. Уменьшите рамки.",
   "Area": "Область",
   "Shape": "Форма",
-  "Drag a rectangle for the sheet, or press Escape.": "Проведите прямоугольник для листа или нажмите Esc."
+  "Drag a rectangle for the sheet, or press Escape.": "Проведите прямоугольник для листа или нажмите Esc.",
+  "Move up": "Выше",
+  "Move down": "Ниже",
+  "Merge down": "Объединить с нижним",
+  "Show only this": "Показать только это",
+  "Move to {name}": "Переместить в «{name}»",
+  "Remove this box": "Убрать эту рамку",
+  "Restore Removed Boxes": "Вернуть убранные рамки",
+  "Restore removed boxes": "Вернуть убранные рамки",
+  "Delete picture, keep the box": "Удалить картинку, оставить рамку",
+  "⇄ Swap width and height": "⇄ Поменять ширину и высоту",
+  "Rotate drawing": "Повернуть рисунок",
+  "90° right": "90° вправо",
+  "90° left": "90° влево",
+  "180°": "180°",
+  "Rotate Canvas 90° Clockwise": "Повернуть холст на 90° по часовой",
+  "Rotate Canvas 90° Counterclockwise": "Повернуть холст на 90° против часовой"
 }

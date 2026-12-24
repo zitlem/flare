@@ -107,13 +107,13 @@ impl Session {
                 }
                 "Draw"
             }
-            Kind::Freehand { id, points } => {
+            Kind::Freehand { id, ref points } => {
                 if points.len() < 2 {
                     self.document = drag.before;
                     self.selection = drag.selection;
                     return;
                 }
-                self.set_path(id, paths::fit(&points, 1.5 / zoom));
+                self.set_path(id, paths::fit(points, 1.5 / zoom));
                 "Draw"
             }
         };
@@ -126,8 +126,13 @@ impl Session {
                 Tool::Retouch => "Retouch",
                 _ => label,
             };
+            let mark = self.mark();
             self.commit(label, drag.before, drag.selection);
             self.keep_distortion();
+            if matches!(drag.kind, Kind::Move) {
+                self.drop_into_slots(p);
+                self.join_steps(label, mark);
+            }
         }
     }
 

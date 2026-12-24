@@ -448,8 +448,9 @@ impl Node {
     pub fn hit(&self, point: Point, tolerance: f64, parent: Affine) -> bool {
         let to_world = parent * self.transform;
         // All of a placeholder can be clicked, filled or empty.
+        // An empty one lets a click through to what is under it.
         if let Some(outline) = self.holder.and_then(|h| h.outline()) {
-            return (to_world * outline).winding(point) != 0;
+            return !self.children().is_empty() && (to_world * outline).winding(point) != 0;
         }
         match &self.content {
             Content::Shape { style, .. } | Content::Boolean { style, .. } => {

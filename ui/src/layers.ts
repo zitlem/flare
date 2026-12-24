@@ -3,6 +3,7 @@
 import { t } from "./i18n.ts";
 import { css } from "./color";
 import { button, h } from "./dom";
+import { popup } from "./dialogs";
 import type { Command, LayerRow } from "./types";
 
 type Run = (command: Command) => void;
@@ -47,6 +48,54 @@ export class Layers {
     this.element = element;
     this.run = run;
     this.picture = picture;
+  }
+
+  /** What the buttons above the list act on: the selected rows, else the active layer. */
+  private targets(): LayerRow[] {
+    const selected = this.rows.filter((r) => r.selected);
+    return selected.length ? selected : this.rows.filter((r) => r.active);
+  }
+
+  /** Moves what is picked one step or all the way, forward or back. */
+  arrange(to: "front" | "forward" | "backward" | "back") {
+    const picked = this.targets();
+    if (!picked.length) return;
+    // Several objects keep their order among themselves when moved together.
+    if (picked.length > 1) this.run({ cmd: "arrange", to });
+    else this.run({ cmd: "arrangeNode", id: picked[0].id, to });
+  }
+
+  duplicate() {
+    const picked = this.targets();
+    if (picked.length > 1) this.run({ cmd: "duplicate" });
+    else if (picked.length) this.run({ cmd: "duplicateNode", id: picked[0].id });
+  }
+
+  mergeDown() {
+    const picked = this.targets()[0];
+    if (picked) this.run({ cmd: "mergeDown", id: picked.id });
+  }
+
+  /** A row's own menu. */
+  private menu(row: LayerRow, x: number, y: number) {
+    if (!row.selected) this.run({ cmd: "select", id: row.id, add: false });
+    const layer = row.kind === "layer";
+    const layers = this.rows.filter((r) => r.kind === "layer" && r.id !== row.parent && r.id !== row.id);
+    popup(x, y, [
+      [t("Bring to front"), () => this.run({ cmd: "arrangeNode", id: row.id, to: "front" })],
+      [t("Move up"), () => this.run({ cmd: "arrangeNode", id: row.id, to: "forward" })],
+      [t("Move down"), () => this.run({ cmd: "arrangeNode", id: row.id, to: "backward" })],
+      [t("Send to back"), () => this.run({ cmd: "arrangeNode", id: row.id, to: "back" })],
+      null,
+      [t("Duplicate"), () => this.run({ cmd: "duplicateNode", id: row.id })],
+      ...(layer ? ([[t("Merge down"), () => this.run({ cmd: "mergeDown", id: row.id })]] as [string, () => void][]) : []),
+      [t("Show only this"), () => this.run({ cmd: "showOnly", id: row.id })],
+      [t("Delete"), () => this.run({ cmd: "deleteNode", id: row.id })],
+      // Objects can also be sent to another layer.
+      ...(layer || !layers.length
+        ? []
+        : [null, ...layers.map((to) => [t("Move to {name}", { name: to.name }), () => this.run({ cmd: "moveToLayer", layer: to.id })] as [string, () => void])]),
+    ]);
   }
 
   show(rows: LayerRow[]) {
@@ -103,7 +152,15 @@ export class Layers {
     };
     line.ondragstart = (e) => e.dataTransfer!.setData("text/flare-node", String(row.id));
     line.ondragover = (e) => {
-      if (e.dataTransfer!.types.includes("text/flare-node")) e.preventDefault();
+      if (!e.dataTransfer!.types.includes("text/flare-node")) return;
+      e.preventDefault();
+      // A line shows where the dragged row will land.
+      line.classList.add("drop-here");
+    };
+    line.ondragleave = () => line.classList.remove("drop-here");
+    line.oncontextmenu = (e) => {
+      e.preventDefault();
+      this.menu(row, e.clientX, e.clientY);
     };
     line.ondrop = (e) => {
       e.preventDefault();

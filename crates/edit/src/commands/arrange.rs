@@ -98,6 +98,20 @@ impl Session {
     }
 
     /// Shrinks or grows the canvas to what is on it.
+    pub(super) fn rotate_canvas(&mut self, degrees: i32) {
+        let turns = degrees.rem_euclid(360) / 90;
+        if turns == 0 || degrees % 90 != 0 {
+            return;
+        }
+        self.edit("Rotate canvas", |s| {
+            for _ in 0..turns {
+                s.document.turn_quarter();
+            }
+            s.pixels = None;
+            true
+        });
+    }
+
     pub(super) fn trim(&mut self) -> bool {
         let content = self
             .document

@@ -54,6 +54,11 @@ impl Session {
     }
 
     pub(super) fn delete(&mut self) {
+        // Delete takes the picture out of a box first, and only an empty box out of its sheet.
+        // A removed box stays in the grid, out of sight, so it is not laid out again.
+        if self.empty_filled_boxes() || self.remove_boxes(&self.selection.clone()) {
+            return;
+        }
         // With points selected, Delete removes the point rather than the path.
         if self.tool == Tool::Points
             && let (Some((s, i)), [id]) = (self.anchor, &self.selection[..])

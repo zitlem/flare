@@ -164,3 +164,37 @@ fn scale_effect(effect: &mut Effect, k: f64) {
         _ => {}
     }
 }
+
+impl crate::Document {
+    /// A quarter turn clockwise of the current page, with every frame of it, its guides
+    /// and its slices.
+    pub fn turn_quarter(&mut self) {
+        use kurbo::{Affine, Point, Rect};
+        let (width, height) = (self.width, self.height);
+        let turn = Affine::new([0.0, 1.0, -1.0, 0.0, height, 0.0]);
+        let frames = self.states.iter_mut().map(|f| &mut f.layers);
+        for layers in std::iter::once(&mut self.layers).chain(frames) {
+            for layer in layers {
+                let layer = std::sync::Arc::make_mut(layer);
+                let outer = layer.transform;
+                for node in layer.children_mut().into_iter().flatten() {
+                    let node = std::sync::Arc::make_mut(node);
+                    node.transform = outer.inverse() * turn * outer * node.transform;
+                }
+            }
+        }
+        for guide in &mut self.guides {
+            // A line across becomes one down, and the other way about.
+            if !guide.vertical {
+                guide.position = height - guide.position;
+            }
+            guide.vertical = !guide.vertical;
+        }
+        for slice in &mut self.slices {
+            let a: Rect = slice.area;
+            slice.area =
+                Rect::from_points(turn * Point::new(a.x0, a.y0), turn * Point::new(a.x1, a.y1));
+        }
+        (self.width, self.height) = (height, width);
+    }
+}

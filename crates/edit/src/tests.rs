@@ -1374,3 +1374,150 @@ fn a_shape_becomes_a_placeholder_of_its_size() {
     // The corner of the box is outside the circle.
     assert!(s.slot_at((12.0, 22.0).into()).is_none());
 }
+
+#[test]
+fn art_under_an_empty_sheet_can_be_picked_and_dropped_into_it() {
+    let mut s = session();
+    let art = draw(&mut s, Tool::Rect, (20.0, 20.0), (60.0, 60.0));
+    s.run(Command::StickerSheet {
+        layout: flare_model::SheetLayout {
+            columns: 2,
+            rows: 1,
+            ..Default::default()
+        },
+        area: None,
+    });
+    let sheet = s.selection()[0];
+    let slot = s.document().node(sheet).unwrap().children()[1].id;
+    s.set_tool(Tool::Select);
+    s.run(Command::Deselect);
+    // The sheet is in front, and empty, so the click reaches the square.
+    s.pointer_down((40.0, 40.0).into(), NONE, 1.0);
+    s.pointer_up((40.0, 40.0).into(), NONE, 1.0);
+    assert_eq!(s.selection(), [art]);
+    drag(&mut s, (40.0, 40.0), (300.0, 150.0));
+    assert_eq!(s.document().parent_of(art), Some(slot));
+    // One step: the square is back where it was.
+    s.undo();
+    assert_eq!(bounds(&s, art), Rect::new(20.0, 20.0, 60.0, 60.0));
+    // Where there is only a box, the sheet is picked.
+    s.run(Command::Deselect);
+    s.pointer_down((300.0, 150.0).into(), NONE, 1.0);
+    s.pointer_up((300.0, 150.0).into(), NONE, 1.0);
+    assert_eq!(s.selection(), [sheet]);
+}
+
+#[test]
+fn layers_move_copy_merge_and_hide() {
+    use crate::Arrange;
+    let mut s = session();
+    let a = draw(&mut s, Tool::Rect, (0.0, 0.0), (10.0, 10.0));
+    let bottom = s.document().layers[0].id;
+    s.run(Command::AddLayer);
+    let top = s.document().layers[1].id;
+    let order = |s: &Session| -> Vec<NodeId> { s.document().layers.iter().map(|l| l.id).collect() };
+    s.run(Command::ArrangeNode {
+        id: top,
+        to: Arrange::Backward,
+    });
+    assert_eq!(order(&s), [top, bottom]);
+    s.undo();
+    s.run(Command::Select { id: a, add: false });
+    s.run(Command::MoveToLayer { layer: top });
+    assert_eq!(s.document().parent_of(a), Some(top));
+    s.run(Command::DuplicateNode { id: top });
+    assert_eq!(order(&s).len(), 3);
+    let copy = order(&s)[2];
+    s.run(Command::MergeDown { id: copy });
+    assert_eq!(order(&s).len(), 2);
+    assert_eq!(s.document().node(top).unwrap().children().len(), 2);
+    s.run(Command::ShowOnly { id: top });
+    assert!(!s.document().node(bottom).unwrap().visible);
+    s.run(Command::ShowOnly { id: top });
+    assert!(s.document().node(bottom).unwrap().visible);
+}
+
+#[test]
+fn a_removed_box_stays_removed_until_restored() {
+    let mut s = session();
+    let layout = |margin| flare_model::SheetLayout {
+        columns: 2,
+        rows: 2,
+        margin,
+        ..Default::default()
+    };
+    s.run(Command::StickerSheet {
+        layout: layout(0.0),
+        area: None,
+    });
+    let sheet = s.selection()[0];
+    let gone = s.document().node(sheet).unwrap().children()[1].id;
+    s.run(Command::RemoveBox { id: gone });
+    let middle = (300.0, 75.0).into();
+    assert!(s.slot_at(middle).is_none());
+    // Changing the grid keeps the room free.
+    s.run(Command::Select {
+        id: sheet,
+        add: false,
+    });
+    s.run(Command::StickerSheet {
+        layout: layout(10.0),
+        area: None,
+    });
+    assert!(s.slot_at(middle).is_none());
+    s.run(Command::RestoreBoxes);
+    assert!(s.slot_at(middle).is_some());
+    // The Delete key does the same to a selected box.
+    s.run(Command::Select {
+        id: gone,
+        add: false,
+    });
+    s.run(Command::Delete);
+    assert!(s.document().node(gone).is_some_and(|n| !n.visible));
+}
+
+#[test]
+fn delete_on_a_filled_box_leaves_the_box_to_fill_again() {
+    let mut s = session();
+    let art = draw(&mut s, Tool::Rect, (0.0, 0.0), (20.0, 20.0));
+    s.run(Command::StickerSheet {
+        layout: flare_model::SheetLayout {
+            columns: 2,
+            rows: 1,
+            ..Default::default()
+        },
+        area: None,
+    });
+    let sheet = s.selection()[0];
+    let slot = s.document().node(sheet).unwrap().children()[0].id;
+    s.run(Command::FillSlot { slot, from: art });
+    s.run(Command::Select {
+        id: slot,
+        add: false,
+    });
+    s.run(Command::Delete);
+    let node = s.document().node(slot).unwrap();
+    assert!(node.visible && node.children().is_empty());
+    assert!(s.document().node(art).is_none());
+    // Pressed again, on the empty box, it goes too.
+    s.run(Command::Delete);
+    assert!(!s.document().node(slot).unwrap().visible);
+}
+
+#[test]
+fn rotating_the_canvas_turns_everything_and_comes_back() {
+    let mut s = session();
+    let id = draw(&mut s, Tool::Rect, (10.0, 20.0), (110.0, 60.0));
+    s.run(Command::AddGuide {
+        vertical: true,
+        position: 100.0,
+    });
+    s.run(Command::RotateCanvas { degrees: 90 });
+    assert_eq!((s.document().width, s.document().height), (300.0, 400.0));
+    assert_eq!(bounds(&s, id), Rect::new(240.0, 10.0, 280.0, 110.0));
+    let guide = s.document().guides[0];
+    assert!(!guide.vertical && guide.position == 100.0);
+    s.run(Command::RotateCanvas { degrees: 270 });
+    assert_eq!(bounds(&s, id), Rect::new(10.0, 20.0, 110.0, 60.0));
+    assert!(s.document().guides[0].vertical && s.document().guides[0].position == 100.0);
+}

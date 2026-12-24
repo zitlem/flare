@@ -69,6 +69,8 @@ const ALIGN: &[Line] = &[
 const MODIFY: &[Line] = &[
     Some(("image-size", "Image Size…", "")),
     Some(("canvas-size", "Canvas Size…", "")),
+    Some(("canvas-right", "Rotate Canvas 90° Clockwise", "")),
+    Some(("canvas-left", "Rotate Canvas 90° Counterclockwise", "")),
     Some(("page-grid", "Page Grid…", "")),
     Some(("sticker-sheet", "Sticker Sheet…", "")),
     Some(("make-placeholder", "Use as Placeholder", "")),
@@ -76,6 +78,7 @@ const MODIFY: &[Line] = &[
     Some(("fill-box", "Fill Placeholder with Picture", "")),
     Some(("fill-all", "Fill All Placeholders", "")),
     Some(("empty-placeholder", "Empty Placeholder", "")),
+    Some(("restore-boxes", "Restore Removed Boxes", "")),
     Some(("trim-canvas", "Trim Canvas", "CmdOrCtrl+Alt+T")),
     None,
     Some(("group", "Group", "CmdOrCtrl+G")),

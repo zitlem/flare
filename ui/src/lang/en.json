@@ -1022,5 +1022,21 @@
   "Nothing fits. Make the boxes smaller.": "Nothing fits. Make the boxes smaller.",
   "Area": "Area",
   "Shape": "Shape",
-  "Drag a rectangle for the sheet, or press Escape.": "Drag a rectangle for the sheet, or press Escape."
+  "Drag a rectangle for the sheet, or press Escape.": "Drag a rectangle for the sheet, or press Escape.",
+  "Move up": "Move up",
+  "Move down": "Move down",
+  "Merge down": "Merge down",
+  "Show only this": "Show only this",
+  "Move to {name}": "Move to {name}",
+  "Remove this box": "Remove this box",
+  "Restore Removed Boxes": "Restore Removed Boxes",
+  "Restore removed boxes": "Restore removed boxes",
+  "Delete picture, keep the box": "Delete picture, keep the box",
+  "⇄ Swap width and height": "⇄ Swap width and height",
+  "Rotate drawing": "Rotate drawing",
+  "90° right": "90° right",
+  "90° left": "90° left",
+  "180°": "180°",
+  "Rotate Canvas 90° Clockwise": "Rotate Canvas 90° Clockwise",
+  "Rotate Canvas 90° Counterclockwise": "Rotate Canvas 90° Counterclockwise"
 }

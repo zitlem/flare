@@ -131,6 +131,16 @@ impl Session {
                 }
             }
         }
+        if let Some(Drag {
+            kind: Kind::Move,
+            moved: true,
+            now,
+            ..
+        }) = &self.drag
+            && let Some((_, area)) = self.drop_slot(*now)
+        {
+            marks.push(Mark::Marquee(area.inflate(3.0 / zoom, 3.0 / zoom)));
+        }
         for layer in self.document.layers.iter().filter(|l| l.visible) {
             empty(layer.children(), layer.transform, zoom, &mut marks);
         }

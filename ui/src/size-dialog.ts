@@ -14,6 +14,8 @@ export type Size = {
   unit: Unit;
   anchor: [number, number];
   allPages: boolean;
+  /** Degrees to turn the drawing by first. */
+  rotate: number;
 };
 
 export type Options = {
@@ -31,7 +33,11 @@ export type Options = {
   pages?: boolean;
   /** Offers ready-made and recent sizes, and remembers what is chosen. */
   presets?: boolean;
+  /** Starts from the size used last, rather than the one given. */
+  fromLast?: boolean;
 };
+
+const LAST = "flare.lastSize";
 
 const ROWS = ["top", "middle", "bottom"];
 const COLUMNS = ["left", "center", "right"];
@@ -39,11 +45,12 @@ const pixels = (v: number) => Math.round(Math.min(100_000, Math.max(1, v)));
 
 /** Resolves to the chosen size in pixels, or null when cancelled. */
 export function sizeDialog(options: Options): Promise<Size | null> {
-  let { ppi } = options;
-  let unit: Unit | "%" = options.unit;
+  const last = options.fromLast ? (JSON.parse(localStorage.getItem(LAST) ?? "null") as { width: number; height: number; ppi: number; unit: Unit } | null) : null;
+  let ppi = last?.ppi ?? options.ppi;
+  let unit: Unit | "%" = last?.unit ?? options.unit;
   // Unrounded, so that changing the unit back and forth does not creep.
-  let width = options.width;
-  let height = options.height;
+  let width = last?.width ?? options.width;
+  let height = last?.height ?? options.height;
   let anchor: [number, number] = [0.5, 0.5];
 
   const input = (value?: number) => h("input", { type: "number", step: "any", value: value ?? "" });
@@ -129,6 +136,33 @@ export function sizeDialog(options: Options): Promise<Size | null> {
     ppiBox.value = String(ppi);
     show();
   });
+  /** Shows the entry of the list that is this size, either way up; a preset before a recent one. */
+  const matching = () => {
+    if (!options.presets) return;
+    const same = (a: number, b: number) => Math.abs(a - b) < 1;
+    const fits = (turned: boolean) => (s: (typeof sizes)[number]) =>
+      s.ppi === ppi && same(turned ? s.height : s.width, width) && same(turned ? s.width : s.height, height);
+    for (const turned of [false, true]) {
+      let at = sizes.findIndex((s, i) => i >= recent.length && fits(turned)(s));
+      if (at < 0) at = sizes.findIndex(fits(turned));
+      if (at >= 0) return void (preset.value = String(at));
+    }
+    preset.value = "";
+  };
+  // Turns the page the other way up, or on its side.
+  const swap = () => {
+    [width, height] = [height, width];
+    show();
+    matching();
+  };
+  const rotate = select(
+    [["0", t("No")], ["90", t("90° right")], ["270", t("90° left")], ["180", t("180°")]], "0", (value) => {
+      // A quarter turn puts the page on its side, and taking it back stands it up again.
+      const sideways = Number(value) % 180 !== 0;
+      if (sideways !== turned) swap();
+      turned = sideways;
+    });
+  let turned = false;
   // A size typed by hand is no longer the one in the list.
   for (const box of [widthBox, heightBox, ppiBox]) box.addEventListener("input", () => (preset.value = ""));
 
@@ -157,11 +191,13 @@ export function sizeDialog(options: Options): Promise<Size | null> {
       options.presets && field(t("Preset"), preset),
       field(t("Width"), widthBox),
       field(t("Height"), heightBox),
+      !options.scaling && h("button", { type: "button", textContent: t("⇄ Swap width and height"), onclick: swap }),
       field(t("Units"), units),
       field(t("Pixels/inch"), ppiBox),
       result,
       options.anchored &&
         h("div", { className: "field" }, h("span", {}, t("Anchor")), h("div", { className: "anchor" }, ...spots)),
+      options.anchored && field(t("Rotate drawing"), rotate),
       options.scaling && h("label", { className: "check" }, constrain, t("Constrain proportions")),
       options.pages && h("label", { className: "check" }, only, t("Current page only")),
       h(
@@ -179,6 +215,8 @@ export function sizeDialog(options: Options): Promise<Size | null> {
     }
   });
   show();
+  units.value = unit;
+  matching();
   document.body.append(dialog);
   dialog.showModal();
   return new Promise((resolve) => {
@@ -186,11 +224,16 @@ export function sizeDialog(options: Options): Promise<Size | null> {
       dialog.remove();
       if (dialog.returnValue !== "ok") return resolve(null);
       const chosenUnit = unit === "%" ? options.unit : unit;
-      if (options.presets) rememberSize({ width: pixels(width), height: pixels(height), unit: chosenUnit, ppi });
+      if (options.presets) {
+        const used = { width: pixels(width), height: pixels(height), unit: chosenUnit, ppi };
+        rememberSize(used);
+        localStorage.setItem(LAST, JSON.stringify(used));
+      }
       resolve({
         width: pixels(width), height: pixels(height), ppi, anchor,
         unit: chosenUnit,
         allPages: Boolean(options.pages) && !only.checked,
+        rotate: Number(rotate.value),
       });
     });
   });

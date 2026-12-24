@@ -1,7 +1,7 @@
 //! Placeholders and sticker sheets: making them, filling them and laying them out again.
 
 use crate::Session;
-use flare_model::kurbo::{Affine, Point, Rect, Vec2};
+use flare_model::kurbo::{Affine, Point, Rect, Shape as _, Vec2};
 use flare_model::{Content, Document, Fit, Geometry, Holder, Node, NodeId, SheetLayout, SlotShape};
 use std::sync::Arc;
 
@@ -108,6 +108,7 @@ fn lay_out(document: &mut Document, sheet: &mut Node) -> Vec<Arc<Node>> {
         let mut slot = empty_slot(document, area, layout.shape);
         if let Some(before) = old.next() {
             slot.id = before.id;
+            slot.visible = before.visible;
             if let (Some(Holder::Slot { fit, .. }), Some(Holder::Slot { fit: kept, .. })) =
                 (&mut slot.holder, before.holder)
             {
@@ -146,8 +147,9 @@ fn slot_under(nodes: &[Arc<Node>], to_world: Affine, point: Point) -> Option<(No
         .rev()
         .filter(|n| n.visible && !n.locked)
         .find_map(|n| match n.holder {
-            Some(Holder::Slot { .. }) => n
-                .hit(point, 0.0, to_world)
+            Some(holder @ Holder::Slot { .. }) => holder
+                .outline()
+                .is_some_and(|o| (to_world * n.transform * o).winding(point) != 0)
                 .then(|| n.bounds(to_world).map(|b| (n.id, b)))
                 .flatten(),
             _ => slot_under(n.children(), to_world * n.transform, point),
@@ -156,7 +158,7 @@ fn slot_under(nodes: &[Arc<Node>], to_world: Affine, point: Point) -> Option<(No
 
 fn first_empty(nodes: &[Arc<Node>]) -> Option<NodeId> {
     nodes.iter().find_map(|n| match n.holder {
-        Some(Holder::Slot { .. }) => n.children().is_empty().then_some(n.id),
+        Some(Holder::Slot { .. }) => (n.visible && n.children().is_empty()).then_some(n.id),
         _ => first_empty(n.children()),
     })
 }
@@ -170,6 +172,152 @@ impl Session {
             .rev()
             .filter(|l| l.visible && !l.locked)
             .find_map(|l| slot_under(l.children(), l.transform, point))
+    }
+
+    /// What a click on an empty box takes hold of, when nothing else is under it.
+    pub(crate) fn holder_hit(&self, point: Point) -> Option<NodeId> {
+        let over = |nodes: &[Arc<Node>], to_world: Affine| {
+            nodes
+                .iter()
+                .rev()
+                .filter(|n| n.visible && !n.locked)
+                .find(|n| slot_under(std::slice::from_ref(n), to_world, point).is_some())
+                .map(|n| n.id)
+        };
+        match self.scope {
+            Some(group) => over(
+                self.document.children(Some(group)),
+                self.document.world_transform(group),
+            ),
+            None => self
+                .document
+                .layers
+                .iter()
+                .rev()
+                .filter(|l| l.visible && !l.locked)
+                .find_map(|l| over(l.children(), l.transform)),
+        }
+    }
+
+    /// The empty box that what is being moved would drop into at a point. Placeholders, and
+    /// pictures already in one, are moved as usual.
+    pub(crate) fn drop_slot(&self, point: Point) -> Option<(NodeId, Rect)> {
+        let movable = !self.selection.is_empty()
+            && self.selection.iter().all(|&id| {
+                self.document.path_to(id).is_some_and(|path| {
+                    path.iter()
+                        .all(|&p| self.document.node(p).is_some_and(|n| n.holder.is_none()))
+                })
+            });
+        let (slot, area) = self.slot_at(point).filter(|_| movable)?;
+        let empty = self
+            .document
+            .node(slot)
+            .is_some_and(|n| n.children().is_empty());
+        empty.then_some((slot, area))
+    }
+
+    /// Puts what was dropped into the box under the pointer and, with several, the empty
+    /// ones after it.
+    pub(crate) fn drop_into_slots(&mut self, point: Point) {
+        let Some((slot, _)) = self.drop_slot(point) else {
+            return;
+        };
+        let moved = self.ordered();
+        let mut target = Some(slot);
+        for from in moved {
+            let Some(slot) = target else { break };
+            let mark = self.mark();
+            self.fill_slot(slot, from, vec![slot]);
+            if self.mark() == mark {
+                break;
+            }
+            target = self
+                .selection
+                .first()
+                .copied()
+                .filter(|&next| next != slot)
+                .filter(|&next| {
+                    self.document
+                        .node(next)
+                        .is_some_and(|n| n.children().is_empty())
+                });
+        }
+        self.selection = vec![slot];
+    }
+
+    /// The sheet a box belongs to.
+    fn sheet_of(&self, id: NodeId) -> Option<NodeId> {
+        let node = self.document.node(id)?;
+        if !matches!(node.holder, Some(Holder::Slot { .. })) {
+            return None;
+        }
+        self.document.parent_of(id).filter(|&parent| {
+            self.document
+                .node(parent)
+                .is_some_and(|p| matches!(p.holder, Some(Holder::Sheet { .. })))
+        })
+    }
+
+    /// Takes boxes out of their sheets, to leave room. False if these are not all such boxes.
+    pub(crate) fn remove_boxes(&mut self, ids: &[NodeId]) -> bool {
+        if ids.is_empty() || ids.iter().any(|&id| self.sheet_of(id).is_none()) {
+            return false;
+        }
+        self.edit("Remove box", |s| {
+            for &id in ids {
+                s.document.update(id, |n| {
+                    n.visible = false;
+                    if let Some(children) = n.children_mut() {
+                        children.clear();
+                    }
+                });
+            }
+            s.selection.clear();
+            true
+        });
+        true
+    }
+
+    /// Empties the selected boxes, if only boxes are selected and one has a picture.
+    pub(crate) fn empty_filled_boxes(&mut self) -> bool {
+        let boxes = |id: &NodeId| {
+            self.document
+                .node(*id)
+                .filter(|n| matches!(n.holder, Some(Holder::Slot { .. })))
+        };
+        if !self.selection.iter().all(|id| boxes(id).is_some())
+            || self
+                .selection
+                .iter()
+                .filter_map(boxes)
+                .all(|n| n.children().is_empty())
+        {
+            return false;
+        }
+        self.empty_placeholders();
+        true
+    }
+
+    /// Brings back the boxes removed from the selected sheet, or from the selected box's.
+    pub(crate) fn restore_boxes(&mut self) {
+        let [id] = self.selection[..] else {
+            return;
+        };
+        let sheet = self.sheet_of(id).unwrap_or(id);
+        self.edit("Restore boxes", |s| {
+            let removed: Vec<NodeId> = s
+                .document
+                .children(Some(sheet))
+                .iter()
+                .filter(|n| matches!(n.holder, Some(Holder::Slot { .. })) && !n.visible)
+                .map(|n| n.id)
+                .collect();
+            for &slot in &removed {
+                s.document.update(slot, |n| n.visible = true);
+            }
+            !removed.is_empty()
+        });
     }
 
     /// The placeholder a new picture should go into: the selected one, or the first empty one
@@ -453,7 +601,7 @@ impl Session {
                 .children(Some(sheet))
                 .iter()
                 .filter(|n| matches!(n.holder, Some(Holder::Slot { .. })))
-                .filter(|n| n.children().is_empty())
+                .filter(|n| n.visible && n.children().is_empty())
                 .map(|n| n.id)
                 .collect();
             for &slot in &empty {

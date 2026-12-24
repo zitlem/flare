@@ -227,6 +227,21 @@ async function main() {
     await choose((options) => options[1]);
   });
 
+  await test("new drawings start from the last size, and width and height swap", async () => {
+    const list = async () => (await call("ui", { action: "list" })) as { ref: number; label: string; value?: string }[];
+    const click = async (start: string) =>
+      call("ui", { action: "click", ref: (await list()).find((c) => c.label.startsWith(start))!.ref });
+    const value = async (start: string) => (await list()).find((c) => c.label.startsWith(start))!.value;
+    await fresh();
+    await call("menu", { id: "new" });
+    await click("⇄");
+    const [wide, tall] = [await value("Width"), await value("Height")];
+    await click("Create");
+    await call("menu", { id: "new" });
+    check((await value("Width")) === wide && (await value("Height")) === tall, "the last size was not kept");
+    await dismiss();
+  });
+
   await test("the page grid window is filled in and closes", async () => {
     await fresh();
     await call("menu", { id: "page-grid" });
@@ -252,6 +267,20 @@ async function main() {
     await run("fillAll");
     check((await pictures()) === slots.length, `${await pictures()} of ${slots.length} filled`);
     await call("file", { action: "export", path: "sheet.png" });
+  });
+
+  await test("the layer buttons move and copy a layer", async () => {
+    await fresh();
+    await call("menu", { id: "add-layer" });
+    const layers = async (): Promise<string[]> =>
+      (await inspect()).objects.filter((o: { kind: string }) => o.kind === "layer").map((o: { name: string }) => o.name);
+    const before = await layers();
+    const press = async (label: string) =>
+      call("ui", { action: "click", ref: (await controls()).find((c) => c.label === label)!.ref });
+    await press("Move down");
+    check((await layers()).join() === [...before].reverse().join(), `order ${await layers()}`);
+    await press("Duplicate");
+    check((await layers()).length === before.length + 1, "not copied");
   });
 
   await test("Convert to Path takes text apart by letter", async () => {

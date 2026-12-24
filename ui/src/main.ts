@@ -886,7 +886,7 @@ function setTheme(next: boolean) {
 }
 
 async function newDocument() {
-  const size = await sizeDialog({ title: t("New drawing"), confirm: t("Create"), width: 1920, height: 1080, ppi: 96, unit, presets: true });
+  const size = await sizeDialog({ title: t("New drawing"), confirm: t("Create"), width: 1920, height: 1080, ppi: 96, unit, presets: true, fromLast: true });
   if (!size) return;
   setUnit(size.unit);
   await open(t("Untitled {number}", { number: untitled++ }), size.width, size.height, 0, size.ppi);
@@ -925,7 +925,8 @@ async function canvasSize() {
   });
   if (!size) return;
   setUnit(size.unit);
-  const { width, height, ppi, anchor, allPages } = size;
+  const { width, height, ppi, anchor, allPages, rotate } = size;
+  if (rotate) await run({ cmd: "rotateCanvas", degrees: rotate });
   run({ cmd: "setCanvas", width, height, ppi, anchor, allPages });
 }
 
@@ -1192,10 +1193,13 @@ const commands: Record<string, () => void> = {
   "rotate-left": command({ cmd: "rotate", degrees: -90 }),
   "canvas-size": () => void canvasSize(),
   "page-grid": () => void pageGrid().catch(report),
+  "canvas-right": command({ cmd: "rotateCanvas", degrees: 90 }),
+  "canvas-left": command({ cmd: "rotateCanvas", degrees: 270 }),
   "sticker-sheet": () => void stickerSheet().catch(report),
   "make-placeholder": command({ cmd: "makePlaceholder" }),
   "fill-all": command({ cmd: "fillAll" }),
   "empty-placeholder": command({ cmd: "emptyPlaceholder" }),
+  "restore-boxes": command({ cmd: "restoreBoxes" }),
   "fit-picture": command({ cmd: "setSlotFit", fit: "fit" }),
   "fill-box": command({ cmd: "setSlotFit", fit: "fill" }),
   "image-size": () => void imageSize(),
@@ -1213,6 +1217,12 @@ const commands: Record<string, () => void> = {
     popup(innerWidth / 2 - 80, 80, symbols.map(([symbol, name]) => [name, () => void run({ cmd: "placeSymbol", symbol })]));
   },
   "add-sublayer": command({ cmd: "addSublayer" }),
+  "row-front": () => layers.arrange("front"),
+  "row-up": () => layers.arrange("forward"),
+  "row-down": () => layers.arrange("backward"),
+  "row-back": () => layers.arrange("back"),
+  "row-duplicate": () => layers.duplicate(),
+  "row-merge": () => layers.mergeDown(),
   "delete-row": () => {
     const active = current()?.layers?.find((r) => r.active);
     if (active) run({ cmd: "deleteNode", id: active.id });
@@ -1530,10 +1540,19 @@ addEventListener("contextmenu", (event) => {
   }
 });
 
-stage.addEventListener("contextmenu", (event) => {
+stage.addEventListener("contextmenu", async (event) => {
   event.preventDefault();
   const s = current()?.state?.selection;
+  // A box under the pointer can be taken out without going into its sheet.
+  const under = await slotAt({ x: event.clientX, y: event.clientY });
   popup(event.clientX, event.clientY, [
+    ...(under
+      ? ([
+          [t("Delete picture, keep the box"), () => void run({ cmd: "select", id: under.id, add: false }).then(() => run({ cmd: "emptyPlaceholder" }))],
+          [t("Remove this box"), () => void run({ cmd: "removeBox", id: under.id })],
+          null,
+        ] as ([string, () => void] | null)[])
+      : []),
     [t("Paste"), () => commands.paste?.()],
     ...(s
       ? ([
@@ -1554,6 +1573,7 @@ stage.addEventListener("contextmenu", (event) => {
                 [t("Fill the box"), commands["fill-box"]],
                 [t("Fill all placeholders"), commands["fill-all"]],
                 [t("Empty placeholder"), commands["empty-placeholder"]],
+                [t("Restore removed boxes"), commands["restore-boxes"]],
                 ...(s.holder.type === "sheet" ? [[t("Sticker sheet…"), commands["sticker-sheet"]]] : []),
               ] as [string, () => void][])
             : ([[t("Use as placeholder"), commands["make-placeholder"]]] as [string, () => void][])),

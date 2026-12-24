@@ -4,6 +4,7 @@ mod arrange;
 mod change;
 mod convert;
 mod holders;
+mod layers;
 mod motion;
 mod recolor;
 mod selection;
@@ -456,6 +457,10 @@ pub enum Command {
         color: Color,
     },
     TrimCanvas,
+    /// Turns this page and all on it by 90, 180 or 270 degrees clockwise.
+    RotateCanvas {
+        degrees: i32,
+    },
     AddGuide {
         vertical: bool,
         position: f64,
@@ -487,6 +492,32 @@ pub enum Command {
     },
     EmptyPlaceholder,
     FillAll,
+    /// Takes one box out of its sheet, leaving the room empty.
+    RemoveBox {
+        id: NodeId,
+    },
+    RestoreBoxes,
+    /// Moves one layer or object forward or back among its neighbours.
+    ArrangeNode {
+        id: NodeId,
+        to: Arrange,
+    },
+    /// An exact copy of a layer or object, just in front of it.
+    DuplicateNode {
+        id: NodeId,
+    },
+    /// Empties a layer into the one below it.
+    MergeDown {
+        id: NodeId,
+    },
+    /// Moves the selection to the front of a layer.
+    MoveToLayer {
+        layer: NodeId,
+    },
+    /// Hides everything beside this one, or shows it all again.
+    ShowOnly {
+        id: NodeId,
+    },
     SetSettings {
         auto_shape: Option<flare_model::AutoShape>,
         grid: Option<f64>,
@@ -1410,6 +1441,7 @@ impl Session {
                 changed
             }),
             Command::TrimCanvas => self.edit("Trim canvas", Session::trim),
+            Command::RotateCanvas { degrees } => self.rotate_canvas(degrees),
             Command::AddGuide { vertical, position } => self.edit("Guide", |s| {
                 s.document.guides.push(Guide {
                     vertical,
@@ -1443,6 +1475,17 @@ impl Session {
             Command::SetSlotFit { fit } => self.set_slot_fit(fit),
             Command::EmptyPlaceholder => self.empty_placeholders(),
             Command::FillAll => self.fill_all(),
+            Command::RemoveBox { id } => {
+                self.remove_boxes(&[id]);
+            }
+            Command::RestoreBoxes => self.restore_boxes(),
+            Command::ArrangeNode { id, to } => {
+                self.edit("Arrange", |s| s.arrange_node(id, to));
+            }
+            Command::DuplicateNode { id } => self.duplicate_node(id),
+            Command::MergeDown { id } => self.merge_down(id),
+            Command::MoveToLayer { layer } => self.move_to_layer(layer),
+            Command::ShowOnly { id } => self.show_only(id),
             Command::SetSettings {
                 auto_shape,
                 grid,

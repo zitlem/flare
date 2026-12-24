@@ -256,7 +256,9 @@ impl Session {
 
     /// The front-most selectable node at a point.
     pub(crate) fn hit(&self, point: Point, tolerance: f64) -> Option<NodeId> {
-        self.document.hit(point, tolerance, self.scope)
+        self.document
+            .hit(point, tolerance, self.scope)
+            .or_else(|| self.holder_hit(point))
     }
 
     /// The group or layer that new objects go into.
