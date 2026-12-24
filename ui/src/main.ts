@@ -12,6 +12,7 @@ import { button, check, h, number, select } from "./dom";
 import * as Files from "./files";
 import { defaultFamily, families, listFonts, loadFont, USUAL } from "./fonts";
 import { Layers } from "./layers";
+import { aiControl, serveAgents } from "./mcp";
 import { locked, properties } from "./properties";
 import * as Ants from "./ants";
 import { drawRuler, RULER } from "./rulers";
@@ -1047,6 +1048,7 @@ const typing = () => document.activeElement?.matches("input, textarea, select") 
 const command = (c: Command) => () => void run(c);
 
 const commands: Record<string, () => void> = {
+  "ai-control": () => void aiControl().catch(report),
   new: () => void newDocument(),
   about: () => void about().catch(report),
   open: () => void openFiles().catch(report),
@@ -1510,6 +1512,170 @@ const prefersLight = matchMedia("(prefers-color-scheme: light)");
 prefersLight.addEventListener("change", () => setTheme(!prefersLight.matches));
 setTheme(!prefersLight.matches);
 setToolButton("select");
+
+/** The engine, for an agent: unlike `call`, a failure reaches the one who asked. */
+async function engine<T = void>(method: string, args: unknown[] = []): Promise<T> {
+  const doc = current();
+  if (!doc) throw new Error("no drawing is open");
+  const result = await core.call<T>(method, [doc.id, ...args], doc.id);
+  core.redraw();
+  return result;
+}
+
+async function ready() {
+  const doc = current();
+  if (!doc) throw new Error("no drawing is open");
+  editor?.finish();
+  await needFonts(doc);
+  return doc;
+}
+
+const openDialog = () => document.querySelector("dialog[open] h3")?.textContent ?? null;
+
+function summary() {
+  const doc = current();
+  return {
+    drawing: doc?.name ?? null,
+    tool,
+    selection: doc?.state?.selection ?? null,
+    dialog: openDialog(),
+    status: status.textContent,
+  };
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(binary);
+}
+
+async function agentInspect(image: boolean) {
+  const doc = current();
+  if (!doc) return summary();
+  await ready();
+  const state = doc.state!;
+  const scale = Math.min(1, 1200 / Math.max(state.width, state.height));
+  return {
+    ...summary(),
+    width: state.width,
+    height: state.height,
+    page: state.page,
+    pages: state.pages,
+    frames: state.states,
+    fill: state.fill,
+    stroke: state.stroke,
+    symbols: state.symbols,
+    styles: state.styles,
+    objects: doc.layers,
+    tabs: tabs.items.map((d) => ({ name: d.name, unsaved: dirty(d) })),
+    image: image
+      ? base64(await engine<Uint8Array>("export", [JSON.stringify({ ...defaults(), format: "png" }), scale]))
+      : undefined,
+  };
+}
+
+async function agentCommand(command: Command) {
+  await ready();
+  await engine("command", [JSON.stringify(command)]);
+  if (command.cmd === "setTool") setToolButton(String(command.tool));
+}
+
+async function agentPointer(args: Record<string, any>) {
+  const doc = await ready();
+  if (args.tool) {
+    if (!TOOLS.some((x) => x.id === args.tool)) throw new Error(`there is no tool ${args.tool}`);
+    if (LOCAL.has(args.tool)) throw new Error(`the ${args.tool} tool only changes what the person sees or picks a colour`);
+    setTool(args.tool);
+  }
+  const points = args.points as [number, number][];
+  const send = (phase: number, [x, y]: [number, number]) =>
+    engine("pointer", [phase, x, y, args.shift === true, args.alt === true, locked(), doc.view.zoom]);
+  if (args.double) return send(3, points[0]);
+  await send(0, points[0]);
+  for (const point of points.slice(1)) await send(1, point);
+  await send(2, points[points.length - 1]);
+}
+
+async function agentTrace(args: Record<string, any>) {
+  await ready();
+  const picked = current()?.state?.selection;
+  if (picked?.count !== 1 || !["image", "bitmap"].includes(picked.kind)) throw new Error("select one picture first");
+  await engine("trace", [Number(args.colors ?? 8), args.gradients !== false, args.removeBackground === true]);
+}
+
+async function agentFile(args: Record<string, any>): Promise<string> {
+  const path = String(args.path ?? "");
+  const fileName = path.split(/[/\\]/).pop() ?? "";
+  const scale = Number(args.scale ?? 1);
+  if (args.action === "new") {
+    await open(String(args.name ?? t("Untitled {number}", { number: untitled++ })), Number(args.width ?? 1920), Number(args.height ?? 1080), 0);
+    return "made a new drawing";
+  }
+  if (args.action === "open") {
+    const { doc, kind, warnings } = await openBytes(await Files.readFile(path), fileName);
+    if (kind === "flare") {
+      doc.path = path;
+      tabNames();
+    }
+    return JSON.stringify({ opened: fileName, warnings });
+  }
+  const doc = await ready();
+  switch (args.action) {
+    case "save": {
+      doc.path = path;
+      doc.name = Files.baseName(fileName);
+      if (!(await save(doc))) throw new Error(status.textContent || "could not save");
+      return `saved ${path}`;
+    }
+    case "export": {
+      const ending = fileName.split(".").pop()!.toLowerCase();
+      const format = args.format ?? (ending === "jpeg" ? "jpg" : ending);
+      const bytes = await engine<Uint8Array>("export", [JSON.stringify({ ...defaults(), format }), scale]);
+      await Files.writeFile(path, bytes, false);
+      return `exported ${path}`;
+    }
+    case "exportFolder": {
+      const folder = { path, name: fileName };
+      if (args.kind === "html") return `${await writePacked(folder, await engine<Uint8Array>("export_prototype", [scale]))} files`;
+      if (args.kind === "table" || args.kind === "sprites") {
+        return `${await writePacked(folder, await engine<Uint8Array>("export_web_slices", [args.kind, JSON.stringify(defaults()), scale]))} files`;
+      }
+      if (args.kind !== "slices") throw new Error("kind is html, table, sprites or slices");
+      let count = 0;
+      for (const [index, slice] of (doc.state?.slices ?? []).entries()) {
+        if (slice.hotspot) continue;
+        const chosen = slice.optimize ?? defaults();
+        const bytes = await engine<Uint8Array>("export_slice", [index, JSON.stringify(chosen), scale]);
+        await Files.writeInFolder(path, `${slice.name}.${extensionOf(chosen.format)}`, bytes);
+        count++;
+      }
+      return `${count} slices`;
+    }
+    case "place":
+      await engine("place_image", [await Files.readFile(path), Files.baseName(fileName)]);
+      setTool("select");
+      return `placed ${fileName}`;
+    case "text":
+      await engine("place_text", [String(args.words ?? "")]);
+      return "placed the words";
+    case "close":
+      if (dirty(doc)) throw new Error("it has changes that are not saved; save it first");
+      await closeTab(doc.id);
+      return "closed";
+    default:
+      throw new Error("there is no such file action");
+  }
+}
+
+serveAgents({
+  inspect: agentInspect,
+  command: (command) => agentCommand(command as Command),
+  pointer: agentPointer,
+  menu: (id) => commands[id](),
+  file: agentFile,
+  trace: agentTrace,
+  summary,
+}).catch(report);
 
 listen<string>("menu", (event) => commands[event.payload]?.()).catch(
   (error) => (status.textContent = t("Menus are not connected: {error}", { error: String(error) })),

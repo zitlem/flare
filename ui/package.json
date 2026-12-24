@@ -8,6 +8,7 @@
     "wasm": "node scripts/wasm.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
+    "e2e": "node e2e/run.ts",
     "build": "npm run wasm && npm run typecheck && vite build",
     "start": "npm run build && cargo run --release -p flare",
     "app": "npm run build && node scripts/app.mjs",

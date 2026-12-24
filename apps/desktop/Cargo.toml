@@ -20,6 +20,8 @@ serde_json.workspace = true
 tauri = { version = "2", features = ["custom-protocol"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
+# The socket of AI control. Tauri already runs on it.
+tokio = { version = "1", features = ["io-util", "net", "sync", "time"] }
 # Only built with the "updates" feature, which stays off until there are keys and hosting. It
 # uses the system's TLS: the default one brings root certificates under an unaccepted licence.
 tauri-plugin-updater = { version = "2", optional = true, default-features = false, features = ["native-tls", "system-proxy", "zip"] }

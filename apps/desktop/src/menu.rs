@@ -132,6 +132,7 @@ const VIEW: &[Line] = &[
     None,
     Some(("theme", "Switch Light or Dark", "")),
     Some(("panels", "Panels…", "")),
+    Some(("ai-control", "AI Control…", "")),
     Some(("tool-keys", "Tool Keys…", "")),
     Some(("language", "Language…", "")),
     Some(("menu-keys", "Menu Shortcuts…", "")),

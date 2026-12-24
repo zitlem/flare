@@ -217,3 +217,12 @@ section.collapsed > :not(:first-child) { display: none; }
 #timeline .frame[aria-selected="true"] { border-color: var(--accent); }
 #timeline .frame img { width: 96px; height: 60px; object-fit: contain; background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 10px 10px; pointer-events: none; }
 #timeline .frame span { font-size: 10px; color: var(--dim); }
+
+#agent {
+  font-weight: 600;
+}
+.agent-command {
+  width: 100%;
+  font-family: monospace;
+  user-select: text;
+}

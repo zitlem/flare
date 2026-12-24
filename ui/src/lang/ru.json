@@ -943,5 +943,17 @@
   "Pulse": "Пульсировать",
   "Spin": "Вращаться",
   "Fly in": "Прилететь",
-  "Fade in": "Проявиться"
+  "Fade in": "Проявиться",
+  "AI Control…": "Управление ИИ…",
+  "AI Control": "Управление ИИ",
+  "AI connected": "ИИ подключён",
+  "Let an AI agent such as Claude Code draw in this window. It can open and save files only in the folder you choose.": "Разрешите ИИ-агенту, например Claude Code, рисовать в этом окне. Он может открывать и сохранять файлы только в выбранной вами папке.",
+  "To connect Claude Code, run:": "Чтобы подключить Claude Code, выполните:",
+  "AI control is on.": "Управление ИИ включено.",
+  "AI control is off.": "Управление ИИ выключено.",
+  "Folder: {folder}": "Папка: {folder}",
+  "none": "нет",
+  "Turn off": "Выключить",
+  "Turn on": "Включить",
+  "Color code": "Код цвета"
 }

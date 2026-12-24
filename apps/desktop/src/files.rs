@@ -35,7 +35,7 @@ fn text(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-fn allow(allowed: &State<Allowed>, path: &Path) {
+pub(crate) fn allow(allowed: &State<Allowed>, path: &Path) {
     if let Ok(mut set) = allowed.0.lock() {
         set.insert(path.to_path_buf());
     }

@@ -49,9 +49,13 @@ jobs:
             target/release/bundle/*/*.AppImage
           if-no-files-found: error
 
+  check:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/check.yml
+
   release:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, check]
     runs-on: ubuntu-latest
     permissions:
       contents: write

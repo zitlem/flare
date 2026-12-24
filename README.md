@@ -93,6 +93,17 @@ The app is signed only ad hoc and is not notarized, so another Mac will warn bef
 - **Animate:** frames show in a strip under the canvas; Modify > Add Motion makes a selection bounce,
   sway, pulse, spin, fly in or fade. Save As writes an animated GIF or PNG, or an MP4.
 
+## AI control
+
+An AI agent such as Claude Code can draw in the open window, using the Model Context Protocol.
+It is off until you turn it on in **View > AI Control**, where you also choose the one folder it
+may open and save files in, and copy the command that connects it (`flare mcp`). It asks you
+before replacing a file. It cannot use system windows, print, quit Flare or change these
+settings.
+
+A test fails when a command, menu item, tool or engine function is added that an agent cannot
+reach (`cargo test` and `npm test`). `npm run e2e` tries the features in the built app.
+
 ## Controls
 
 | Action | How |

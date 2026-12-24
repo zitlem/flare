@@ -7,6 +7,7 @@
 mod files;
 mod fonts;
 mod home;
+mod mcp;
 mod menu;
 mod spelling;
 mod updates;
@@ -20,6 +21,14 @@ fn send<R: tauri::Runtime>(app: &impl tauri::Manager<R>, id: &str) {
 }
 
 fn main() {
+    // An agent's end of AI control: no window, only the protocol.
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        if let Err(e) = mcp::stdio() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -30,6 +39,7 @@ fn main() {
         )
         .setup(|app| {
             home::move_old(app.handle());
+            mcp::listen(app.handle());
             Ok(())
         });
     #[cfg(feature = "updates")]
@@ -38,6 +48,7 @@ fn main() {
         .menu(menu::build)
         .manage(fonts::Fonts::default())
         .manage(files::Allowed::default())
+        .manage(mcp::Waiting::default())
         .invoke_handler(tauri::generate_handler![
             fonts::font_families,
             fonts::font_data,
@@ -60,6 +71,10 @@ fn main() {
             home::data_read,
             home::data_write,
             home::data_remove,
+            mcp::mcp_settings,
+            mcp::mcp_set_enabled,
+            mcp::mcp_pick_folder,
+            mcp::mcp_reply,
             menu::menu_shortcuts,
             menu::set_shortcuts,
             spelling::check_spelling,

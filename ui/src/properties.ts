@@ -19,8 +19,8 @@ const LOCK = "flare.lockProportions";
 export const locked = () => localStorage.getItem(LOCK) === "1";
 
 function colorField(color: Color, apply: (color: Color) => void): HTMLElement {
-  const picker = h("input", { type: "color", value: hex(color) });
-  const text = h("input", { type: "text", value: hex(color), size: 8, className: "hex" });
+  const picker = h("input", { type: "color", value: hex(color), title: t("Color") });
+  const text = h("input", { type: "text", value: hex(color), title: t("Color code"), size: 8, className: "hex" });
   const alpha = h("input", {
     type: "number", min: "0", max: "100", title: t("Opacity %"),
     value: String(Math.round((color[3] / 255) * 100)), className: "alpha",
@@ -639,7 +639,7 @@ function sliceList(state: State, run: Run): HTMLElement {
   const box = h("section", {}, h("h3", {}, t("Slices")));
   if (!state.slices.length) box.append(h("span", {}, t("Drag on the canvas to make one.")));
   state.slices.forEach(({ name, width, height, link, alt, target: opens, hotspot, over }, index) => {
-    const field = h("input", { type: "text", value: name, size: 10 });
+    const field = h("input", { type: "text", value: name, title: t("Name"), size: 10 });
     field.addEventListener("change", () => run({ cmd: "renameSlice", index, name: field.value.trim() }));
     box.append(row(field, h("span", {}, `${width}×${height}`), button("×", t("Delete"), () => run({ cmd: "deleteSlice", index }))));
     const text = (value: string, placeholder: string, key: "link" | "alt" | "target") => {

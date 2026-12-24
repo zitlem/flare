@@ -943,5 +943,17 @@
   "Pulse": "Pulse",
   "Spin": "Spin",
   "Fly in": "Fly in",
-  "Fade in": "Fade in"
+  "Fade in": "Fade in",
+  "AI Control…": "AI Control…",
+  "AI Control": "AI Control",
+  "AI connected": "AI connected",
+  "Let an AI agent such as Claude Code draw in this window. It can open and save files only in the folder you choose.": "Let an AI agent such as Claude Code draw in this window. It can open and save files only in the folder you choose.",
+  "To connect Claude Code, run:": "To connect Claude Code, run:",
+  "AI control is on.": "AI control is on.",
+  "AI control is off.": "AI control is off.",
+  "Folder: {folder}": "Folder: {folder}",
+  "none": "none",
+  "Turn off": "Turn off",
+  "Turn on": "Turn on",
+  "Color code": "Color code"
 }

@@ -943,5 +943,17 @@
   "Pulse": "Latir",
   "Spin": "Girar",
   "Fly in": "Entrar volando",
-  "Fade in": "Aparecer"
+  "Fade in": "Aparecer",
+  "AI Control…": "Control por IA…",
+  "AI Control": "Control por IA",
+  "AI connected": "IA conectada",
+  "Let an AI agent such as Claude Code draw in this window. It can open and save files only in the folder you choose.": "Permite que un agente de IA, como Claude Code, dibuje en esta ventana. Solo puede abrir y guardar archivos en la carpeta que elijas.",
+  "To connect Claude Code, run:": "Para conectar Claude Code, ejecuta:",
+  "AI control is on.": "El control por IA está activado.",
+  "AI control is off.": "El control por IA está desactivado.",
+  "Folder: {folder}": "Carpeta: {folder}",
+  "none": "ninguna",
+  "Turn off": "Desactivar",
+  "Turn on": "Activar",
+  "Color code": "Código de color"
 }
