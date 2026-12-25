@@ -1093,5 +1093,13 @@
   "{count} days ago": "hace {count} días",
   "Open": "Abrir",
   "Keep the printed size": "Conservar el tamaño impreso",
-  "Transparent": "Transparente"
+  "Transparent": "Transparente",
+  "Space Evenly on Page": "Repartir por la página",
+  "Space Evenly Across": "Repartir en horizontal",
+  "Space Evenly Down": "Repartir en vertical",
+  "Space evenly on page": "Repartir por la página",
+  "Space evenly across": "Repartir en horizontal",
+  "Space evenly down": "Repartir en vertical",
+  "Space evenly": "Repartir por igual",
+  "Share the page out among the selected items": "Repartir la página entre los elementos seleccionados"
 }

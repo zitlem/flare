@@ -5,7 +5,7 @@ export const AGENT_MENU: string[] = [
   "about", "new", "new-template",
   "undo", "redo", "copy-svg", "copy-css", "duplicate", "delete", "find", "spelling", "commands", "select-all", "deselect",
   "align-left", "align-center", "align-right", "align-top", "align-middle", "align-bottom", "distribute-across", "distribute-down",
-  "image-size", "canvas-size", "canvas-right", "canvas-left", "page-grid", "sticker-sheet", "make-placeholder", "fit-picture", "fill-box", "fill-all", "empty-placeholder", "restore-boxes", "trim-canvas", "group", "ungroup", "union", "subtract", "intersect", "exclude", "make-mask",
+  "image-size", "canvas-size", "canvas-right", "canvas-left", "page-grid", "sticker-sheet", "make-placeholder", "fit-picture", "fill-box", "fill-all", "empty-placeholder", "restore-boxes", "trim-canvas", "group", "ungroup", "space-auto", "space-across", "space-down", "union", "subtract", "intersect", "exclude", "make-mask",
   "add-hotspot", "add-slice", "make-symbol", "place-symbol", "make-button", "tween", "add-mask", "new-bitmap", "flatten-bitmap",
   "coloring-page", "trace", "join", "attach-text", "detach-text", "outline-stroke", "convert-to-path",
   "to-front", "forward", "backward", "to-back", "flip-horizontal", "flip-vertical", "rotate-right", "rotate-left",

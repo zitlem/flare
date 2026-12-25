@@ -70,6 +70,18 @@ pub enum Arrange {
     Back,
 }
 
+/// Which way to space things.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    /// Left to right.
+    Across,
+    /// Top to bottom.
+    Down,
+    /// Rows from top to bottom, each left to right.
+    Both,
+}
+
 /// A request from the interface.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "cmd", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -517,6 +529,11 @@ pub enum Command {
     /// Hides everything beside this one, or shows it all again.
     ShowOnly {
         id: NodeId,
+    },
+    /// Shares the page out among the selection, with equal room between and at the edges.
+    /// Without a direction it goes by how the objects already lie.
+    SpaceEvenly {
+        direction: Option<Direction>,
     },
     SetSettings {
         auto_shape: Option<flare_model::AutoShape>,
@@ -1486,6 +1503,9 @@ impl Session {
             Command::MergeDown { id } => self.merge_down(id),
             Command::MoveToLayer { layer } => self.move_to_layer(layer),
             Command::ShowOnly { id } => self.show_only(id),
+            Command::SpaceEvenly { direction } => {
+                self.edit("Space evenly", |s| s.space_evenly(direction));
+            }
             Command::SetSettings {
                 auto_shape,
                 grid,

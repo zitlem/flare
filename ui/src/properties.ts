@@ -279,6 +279,9 @@ export function properties(
             button(["⇤", "↔", "⇥", "⤒", "↕", "⤓"][i], t("Align {to}", { to: word(to) }), () => run({ cmd: "align", to })),
           ),
         ),
+        s.count > 1 && row(
+          button(t("Space evenly"), t("Share the page out among the selected items"), () => run({ cmd: "spaceEvenly", direction: null })),
+        ),
         row(
           s.count > 2 && button(t("Space across"), t("Distribute horizontally"), () => run({ cmd: "distribute", vertical: false })),
           s.count > 2 && button(t("Space down"), t("Distribute vertically"), () => run({ cmd: "distribute", vertical: true })),

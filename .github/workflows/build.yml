@@ -136,7 +136,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mapfile -t files < <(find packages -type f)
+          # Signatures go into the update feed below; nobody needs to download them.
+          mapfile -t files < <(find packages -type f ! -name '*.sig')
           if [ ${#files[@]} -eq 0 ]; then
             echo "Nothing was built, so there is nothing to publish"
             exit 1

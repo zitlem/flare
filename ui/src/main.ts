@@ -1245,6 +1245,9 @@ const commands: Record<string, () => void> = {
   "rotate-left": command({ cmd: "rotate", degrees: -90 }),
   "canvas-size": () => void canvasSize(),
   "page-grid": () => void pageGrid().catch(report),
+  "space-auto": command({ cmd: "spaceEvenly", direction: null }),
+  "space-across": command({ cmd: "spaceEvenly", direction: "across" }),
+  "space-down": command({ cmd: "spaceEvenly", direction: "down" }),
   "find-tool": () => void openFinder().catch(report),
   "recover-closed": () => void recoverClosed().catch(report),
   help: () => showHelp(),
@@ -1616,6 +1619,13 @@ stage.addEventListener("contextmenu", async (event) => {
           [t("Bring to front"), commands["to-front"]],
           [t("Send to back"), commands["to-back"]],
           s.count > 1 ? [t("Group"), commands.group] : [t("Ungroup"), commands.ungroup],
+          ...(s.count > 1
+            ? ([
+                [t("Space evenly on page"), commands["space-auto"]],
+                [t("Space evenly across"), commands["space-across"]],
+                [t("Space evenly down"), commands["space-down"]],
+              ] as [string, () => void][])
+            : []),
           null,
           [t("Convert to Path"), commands["convert-to-path"]],
           ...(s.holder

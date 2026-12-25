@@ -1093,5 +1093,13 @@
   "{count} days ago": "дней назад: {count}",
   "Open": "Открыть",
   "Keep the printed size": "Сохранить размер при печати",
-  "Transparent": "Прозрачный"
+  "Transparent": "Прозрачный",
+  "Space Evenly on Page": "Распределить по странице",
+  "Space Evenly Across": "Распределить по горизонтали",
+  "Space Evenly Down": "Распределить по вертикали",
+  "Space evenly on page": "Распределить по странице",
+  "Space evenly across": "Распределить по горизонтали",
+  "Space evenly down": "Распределить по вертикали",
+  "Space evenly": "Распределить равномерно",
+  "Share the page out among the selected items": "Поделить страницу между выбранными объектами"
 }

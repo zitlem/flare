@@ -1093,5 +1093,13 @@
   "{count} days ago": "{count} days ago",
   "Open": "Open",
   "Keep the printed size": "Keep the printed size",
-  "Transparent": "Transparent"
+  "Transparent": "Transparent",
+  "Space Evenly on Page": "Space Evenly on Page",
+  "Space Evenly Across": "Space Evenly Across",
+  "Space Evenly Down": "Space Evenly Down",
+  "Space evenly on page": "Space evenly on page",
+  "Space evenly across": "Space evenly across",
+  "Space evenly down": "Space evenly down",
+  "Space evenly": "Space evenly",
+  "Share the page out among the selected items": "Share the page out among the selected items"
 }

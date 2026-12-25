@@ -97,6 +97,11 @@ const PAGES: &[Line] = &[
     Some(("motion", "Add Motion…", "")),
     Some(("tween", "Tween Instances…", "")),
 ];
+const SPACE: &[Line] = &[
+    Some(("space-auto", "Space Evenly on Page", "CmdOrCtrl+Alt+0")),
+    Some(("space-across", "Space Evenly Across", "")),
+    Some(("space-down", "Space Evenly Down", "")),
+];
 const MODIFY: &[Line] = &[
     Some(("group", "Group", "CmdOrCtrl+G")),
     Some(("ungroup", "Ungroup", "CmdOrCtrl+Shift+G")),
@@ -206,7 +211,7 @@ pub fn menu_shortcuts() -> Vec<Shortcut> {
         (false, false) => &[],
     };
     let file_end: &[Line] = if mac { &[] } else { &[QUIT] };
-    let groups: [(&str, &[Line]); 19] = [
+    let groups: [(&str, &[Line]); 20] = [
         (APP_MENU, app_lines),
         ("File", FILE),
         ("File", file_end),
@@ -218,6 +223,7 @@ pub fn menu_shortcuts() -> Vec<Shortcut> {
         ("Canvas", BOXES),
         ("Canvas", PAGES),
         ("Modify", MODIFY),
+        ("Modify", SPACE),
         ("Arrange", ARRANGE),
         ("Align", ALIGN),
         ("Combine", COMBINE),
@@ -357,6 +363,8 @@ fn build_with<R: Runtime>(
     canvas.append(&PredefinedMenuItem::separator(app)?)?;
     items(app, &canvas, PAGES, chosen, words, refused)?;
     let modify = submenu(app, "Modify", MODIFY, chosen, words, refused)?;
+    modify.append(&PredefinedMenuItem::separator(app)?)?;
+    items(app, &modify, SPACE, chosen, words, refused)?;
     modify.append(&PredefinedMenuItem::separator(app)?)?;
     inside(&modify, "Arrange", ARRANGE, refused)?;
     inside(&modify, "Align", ALIGN, refused)?;

@@ -123,5 +123,6 @@
   "removeBox": {"about": "Take one box out of a sticker sheet, leaving room", "example": {"cmd": "removeBox", "id": 3}},
   "restoreBoxes": {"about": "Bring back the boxes removed from the selected sheet", "example": {"cmd": "restoreBoxes"}},
   "rotateCanvas": {"about": "Turn the page and everything on it by 90, 180 or 270 degrees clockwise", "example": {"cmd": "rotateCanvas", "degrees": 90}},
+  "spaceEvenly": {"about": "Share the page out among the selection with equal gaps: across, down or both; without a direction it goes by how they lie", "example": {"cmd": "spaceEvenly", "direction": "across"}},
   "setSettings": {"about": "Grid and snapping", "example": {"cmd": "setSettings", "showGrid": false, "snap": true}}
 }

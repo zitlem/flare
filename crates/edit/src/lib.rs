@@ -18,7 +18,7 @@ mod tools;
 mod transform;
 mod tween;
 
-pub use commands::{Align, Arrange, Command, Motion};
+pub use commands::{Align, Arrange, Command, Direction, Motion};
 pub use history::History;
 pub use pixels::{MAX_PAINT, PixelSelection};
 pub use retouch::Retouch;

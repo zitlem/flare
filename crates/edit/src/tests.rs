@@ -1547,3 +1547,34 @@ fn a_new_scene_takes_the_place_of_the_one_before() {
     s.undo();
     assert_eq!(s.document().layers[0].children()[0].id, first);
 }
+
+#[test]
+fn space_evenly_shares_out_the_page_by_how_things_lie() {
+    use crate::Direction;
+    let mut s = session();
+    let space = |s: &mut Session, direction| s.run(Command::SpaceEvenly { direction });
+    // Two side by side on a 400 by 300 page, 40 wide each: three gaps of 106.67.
+    let a = draw(&mut s, Tool::Rect, (0.0, 10.0), (40.0, 50.0));
+    let b = draw(&mut s, Tool::Rect, (50.0, 20.0), (90.0, 60.0));
+    s.run(Command::SelectAll);
+    space(&mut s, None);
+    let third = 320.0 / 3.0;
+    assert!((bounds(&s, a).x0 - third).abs() < 1e-6);
+    assert!((bounds(&s, b).x0 - (2.0 * third + 40.0)).abs() < 1e-6);
+    // Only across: neither moved up or down.
+    assert_eq!((bounds(&s, a).y0, bounds(&s, b).y0), (10.0, 20.0));
+    s.undo();
+    // With two more underneath it is rows and columns.
+    let c = draw(&mut s, Tool::Rect, (5.0, 200.0), (45.0, 240.0));
+    let d = draw(&mut s, Tool::Rect, (60.0, 205.0), (100.0, 245.0));
+    s.run(Command::SelectAll);
+    space(&mut s, None);
+    let (a, b, c, d) = (bounds(&s, a), bounds(&s, b), bounds(&s, c), bounds(&s, d));
+    assert!((a.x0 - c.x0).abs() < 1e-6 && (b.x0 - d.x0).abs() < 1e-6);
+    assert!((a.center().y - b.center().y).abs() < 1e-6);
+    let first = 220.0 / 3.0 + 20.0;
+    assert!((a.center().y - first).abs() < 1e-6 && (c.center().y - (300.0 - first)).abs() < 1e-6);
+    // Down, asked for by name.
+    space(&mut s, Some(Direction::Down));
+    assert!((s.selection_bounds().unwrap().y0 - 28.0).abs() < 1.0);
+}
