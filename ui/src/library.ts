@@ -1,7 +1,7 @@
 // The Library panel: clipart to tap or drag onto the drawing. Holding a piece that has
 // several views offers them.
 
-import { type Category, categoryName, covering, earlierPieces, type Piece, pieces } from "./clipart.ts";
+import { type Category, covering, earlierPieces, isColoring, type Piece, pieces, shortName } from "./clipart.ts";
 import { popup } from "./dialogs";
 import { catalog, download, drawing, files, keepPiece, MINE, removePiece } from "./store";
 import { h } from "./dom";
@@ -56,6 +56,7 @@ function picture(source: string, alt: string): HTMLImageElement {
 }
 
 const SIZE = "flare.artSize";
+const COLORING = "flare.artColoring";
 
 const ownName = (path: string) => path.slice(path.indexOf("/") + 1).replace(/\.\w+$/, "");
 
@@ -70,13 +71,26 @@ export function setUpLibrary(
   const search = h("input", { type: "text", placeholder: t("Search clipart") });
   /** The buttons: what the repository lists, and any folder it does not. */
   const all = (): [string, string][] => {
-    const listed: [string, string][] = CATALOG.map((c) => [c.category, categoryName(c, language())]);
+    const listed: [string, string][] = CATALOG.filter((c) => !!c.coloring === coloring)
+      .map((c) => [c.category, shortName(c, language())]);
     const others: [string, string][] = [...new Set(PIECES.map((p) => p.category))]
-      .filter((id) => !CATALOG.some((c) => c.category === id))
+      .filter((id) => !coloring && !CATALOG.some((c) => c.category === id))
       .map((id) => [id, t(id[0].toUpperCase() + id.slice(1))]);
     return [["", t("All")], ["mine", t("Mine")], ...listed, ...others];
   };
   let chosen = "";
+  // Painted clipart or pages to colour in. The choice is offered once there are both.
+  let coloring = localStorage.getItem(COLORING) === "yes";
+  const modes = ([[false, t("Colour")], [true, t("Colouring")]] as const).map(([lines, name]) => {
+    const button = h("button", { textContent: name });
+    button.onclick = () => {
+      coloring = lines;
+      localStorage.setItem(COLORING, lines ? "yes" : "no");
+      choose("");
+    };
+    return [lines, button] as const;
+  });
+  const kinds = h("div", { className: "chips", id: "art-kinds" }, ...modes.map(([, button]) => button));
   // The categories stay out of the way until asked for.
   const chips = h("div", { className: "chips", hidden: true });
   const current = h("button", { className: "category" });
@@ -118,6 +132,7 @@ export function setUpLibrary(
   list.replaceChildren(
     h("div", { className: "row" }, search),
     h("div", { className: "row" }, fetching, said),
+    kinds,
     current,
     chips,
     h("label", { className: "art-size" }, h("span", {}, t("Picture size")), size),
@@ -236,10 +251,15 @@ export function setUpLibrary(
   }
 
   function show() {
+    const both = CATALOG.some((c) => c.coloring);
+    if (!both) coloring = false;
+    kinds.hidden = !both;
+    for (const [lines, button] of modes) button.setAttribute("aria-pressed", String(lines === coloring));
+    const here = PIECES.filter((p) => isColoring(CATALOG, p.category) === coloring);
     // Only categories that have something in them.
     chips.replaceChildren(
       ...all()
-        .filter(([id]) => id === "" || id === "mine" || PIECES.some((p) => p.category === id))
+        .filter(([id]) => id === "" || id === "mine" || here.some((p) => p.category === id))
         .map(([id, name]) => {
           const b = h("button", { textContent: name, onclick: () => choose(id) });
           b.setAttribute("aria-pressed", String(id === chosen));
@@ -256,7 +276,7 @@ export function setUpLibrary(
           remove: () => void removePiece(path).then(refresh).then(show),
         }),
       ),
-      ...PIECES.filter((p) => (chosen === "" || chosen === p.category) && matches(t(p.name))).map((p) =>
+      ...here.filter((p) => (chosen === "" || chosen === p.category) && matches(t(p.name))).map((p) =>
         item(t(p.name), p.views[0][1], () => read(p.views[0][1]), { piece: p }),
       ),
     );

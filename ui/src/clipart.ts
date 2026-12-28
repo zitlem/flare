@@ -10,6 +10,8 @@ export type Category = {
   scene?: boolean;
   /** Its pieces are offered turned a little first. */
   turned?: boolean;
+  /** Its pieces are line art to colour in, listed apart from the painted ones. */
+  coloring?: boolean;
 };
 
 /** The kinds of content this Flare can use. Others are left alone. */
@@ -18,6 +20,18 @@ export const KINDS = ["clipart", "texture"];
 /** The category's name in `language`, or the nearest thing to one. */
 export const categoryName = (c: Category, language: string) =>
   c.name?.[language] ?? c.name?.en ?? c.category[0].toUpperCase() + c.category.slice(1);
+
+/** Whether a folder's pieces are for colouring in. A folder the repository does not list is not. */
+export const isColoring = (categories: Category[], category: string) =>
+  categories.some((c) => c.category === category && c.coloring);
+
+/** A colouring category's name without the "Colouring:" that older versions need to tell it apart. */
+export const shortName = (c: Category, language: string) => {
+  const name = categoryName(c, language);
+  if (!c.coloring) return name;
+  const short = name.slice(name.indexOf(":") + 1).trim();
+  return short ? short[0].toUpperCase() + short.slice(1) : name;
+};
 
 /** A scene cut to the shape of a canvas and sized to cover it. */
 export function covering(svg: string, width: number, height: number): string {
